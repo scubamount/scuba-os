@@ -8,7 +8,7 @@ make -j"$J" > make.log 2>&1 || { grep error make.log | head; exit 1; }; make DES
 REV=$(awk '$1=="tinyx"{print $2}' /w/guest/git.lock); T=/b/src/tinyx; rm -rf $T; mkdir -p /b/src
 [ -d /w/build/dl/tinyx.git ] || git clone -q --bare https://github.com/tinycorelinux/tinyx /w/build/dl/tinyx.git
 git config --global --add safe.directory '*'; mkdir -p $T; git -C /w/build/dl/tinyx.git archive "$REV" | tar -C $T -xf -; cd $T
-patch -s -p1 < /w/guest/patches/tinyx-riscv.patch
+for p in /w/guest/patches/tinyx-*.patch; do patch -s -p1 < "$p"; done
 cp /w/guest/xserver/scuba.c kdrive/linux/linux.c; : > kdrive/linux/keyboard.c; : > kdrive/linux/mouse.c
 autoreconf -fi > auto.log 2>&1 || { tail -20 auto.log; exit 1; }
 sed -i "s|^prefix=.*|prefix=$P/usr|" $P/usr/lib/pkgconfig/xfont.pc

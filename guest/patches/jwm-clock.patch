@@ -1,0 +1,30 @@
+Redraw the clock only when its text changes. Before, each timer tick drew it again, about three times a second.
+--- a/src/clock.c
++++ b/src/clock.c
+@@ -31,6 +31,7 @@
+    char *zone;                   /**< The time zone to use (NULL = local). */
+    struct ActionNode *actions;   /**< Actions */
+    TimeType lastTime;            /**< Currently displayed time. */
++   char lastText[80];         /**< The text on the screen. */
+ 
+    /* The following are used to control popups. */
+    int mousex;                /**< Last mouse x-coordinate. */
+@@ -257,10 +258,17 @@
+    int width;
+    int rwidth;
+ 
+-   /* Only draw if the time changed. */
++   /* Only draw if the text changed. */
+    if(now->seconds == clk->lastTime.seconds) {
+       return;
+    }
++   timeString = GetTimeString(clk->format, clk->zone);
++   if(clk->lastTime.seconds && !strncmp(timeString, clk->lastText, sizeof(clk->lastText) - 1)) {
++      clk->lastTime = *now;
++      return;
++   }
++   clk->lastTime = *now;
++   strncpy(clk->lastText, timeString, sizeof(clk->lastText) - 1);
+ 
+    /* Clear the area. */
+    cp = clk->cp;

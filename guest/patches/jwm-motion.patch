@@ -1,0 +1,110 @@
+Keep pointer events in order during a move or a resize.
+1. The main loop took motion events from behind a button press, so a drag that started while JWM was busy lost its motions. Merge only motions that follow each other.
+2. The pointer is grabbed on the root window, so its events never matched np->window and the newest position was dropped.
+--- a/src/event.c
++++ b/src/event.c
+@@ -90,6 +90,21 @@
+ static void HandleShapeEvent(const XShapeEvent *event);
+ #endif
+ 
++/** Take the next event only if it is a motion event. Events keep their order. */
++static char NextMotion(XEvent *event)
++{
++   XEvent next;
++   if(JXPending(display) == 0) {
++      return 0;
++   }
++   XPeekEvent(display, &next);
++   if(next.type != MotionNotify) {
++      return 0;
++   }
++   JXNextEvent(display, event);
++   return 1;
++}
++
+ /** Wait for an event and process it. */
+ char WaitForEvent(XEvent *event)
+ {
+@@ -292,7 +307,7 @@
+       HandleEnterNotify(&event->xcrossing);
+       break;
+    case MotionNotify:
+-      while(JXCheckTypedEvent(display, MotionNotify, event));
++      while(NextMotion(event));
+       UpdateTime(event);
+       HandleMotionNotify(&event->xmotion);
+       break;
+@@ -323,7 +338,7 @@
+ {
+    XEvent temp;
+    JXSync(display, False);
+-   while(JXCheckTypedEvent(display, MotionNotify, &temp)) {
++   while(NextMotion(&temp)) {
+       UpdateTime(&temp);
+       SetMousePosition(temp.xmotion.x_root, temp.xmotion.y_root,
+                        temp.xmotion.window);
+--- a/src/move.c
++++ b/src/move.c
+@@ -154,7 +154,7 @@
+          break;
+       case MotionNotify:
+ 
+-         DiscardMotionEvents(&event, np->window);
++         DiscardMotionEvents(&event, rootWindow);
+ 
+          np->x = event.xmotion.x_root - startx;
+          np->y = event.xmotion.y_root - starty;
+@@ -331,7 +331,7 @@
+    UpdateMoveWindow(np);
+ 
+    MoveMouse(rootWindow, np->x, np->y);
+-   DiscardMotionEvents(&event, np->window);
++   DiscardMotionEvents(&event, rootWindow);
+ 
+    if(np->state.status & STAT_SHADED) {
+       height = 0;
+@@ -385,13 +385,13 @@
+          }
+ 
+          MoveMouse(rootWindow, np->x, np->y);
+-         DiscardMotionEvents(&event, np->window);
++         DiscardMotionEvents(&event, rootWindow);
+ 
+          moved = 1;
+ 
+       } else if(event.type == MotionNotify) {
+ 
+-         DiscardMotionEvents(&event, np->window);
++         DiscardMotionEvents(&event, rootWindow);
+ 
+          np->x = event.xmotion.x;
+          np->y = event.xmotion.y;
+--- a/src/resize.c
++++ b/src/resize.c
+@@ -191,7 +191,7 @@
+ 
+          SetMousePosition(event.xmotion.x_root, event.xmotion.y_root,
+                           event.xmotion.window);
+-         DiscardMotionEvents(&event, np->window);
++         DiscardMotionEvents(&event, rootWindow);
+ 
+          UpdateSize(np, context, event.xmotion.x, event.xmotion.y,
+                     startx, starty, oldx, oldy, oldw, oldh);
+@@ -303,7 +303,7 @@
+       startx = np->x + np->width / 2;
+    }
+    MoveMouse(rootWindow, startx, starty);
+-   DiscardMotionEvents(&event, np->window);
++   DiscardMotionEvents(&event, rootWindow);
+ 
+    for(;;) {
+ 
+@@ -368,7 +368,7 @@
+ 
+          SetMousePosition(event.xmotion.x_root, event.xmotion.y_root,
+                           event.xmotion.window);
+-         DiscardMotionEvents(&event, np->window);
++         DiscardMotionEvents(&event, rootWindow);
+ 
+          UpdateSize(np, context, event.xmotion.x, event.xmotion.y,
+                     startx, starty, oldx, oldy, oldw, oldh);

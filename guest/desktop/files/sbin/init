@@ -7,7 +7,7 @@ keep() { while :; do "$@"; sleep 1; done; }   # restart a service that stops
 keep scuba-agentd &
 session() {
   rm -f /tmp/.X11-unix/X0 /tmp/.X0-lock
-  Xfbdev :0 -nolisten tcp -br -dpi 96 -fp built-ins >/run/x.log 2>&1 & X=$!
+  Xfbdev :0 -nozap -nolisten tcp -br -dpi 96 -fp built-ins >/run/x.log 2>&1 & X=$!
   while [ ! -S /tmp/.X11-unix/X0 ]; do kill -0 $X 2>/dev/null || return 1; usleep 4000; done
   jwm >/run/jwm.log 2>&1 & wait $X
 }

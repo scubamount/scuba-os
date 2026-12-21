@@ -1,0 +1,13 @@
+Deliver every motion event while the pointer is grabbed.
+Before, a motion that ended in another window made only Enter and Leave events. During a drag the grab owner missed that step, so a window stopped short of the pointer.
+--- a/dix/events.c
++++ b/dix/events.c
+@@ -2003,7 +2003,7 @@
+             FatalError("bogus pointer event from ddx");
+         }
+     }
+-    else if (!CheckMotion(xE))
++    else if (!CheckMotion(xE) && !grab)
+         return;
+     if (grab)
+         DeliverGrabbedEvent(xE, mouse, deactivateGrab, count);

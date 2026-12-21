@@ -10,6 +10,7 @@ const waitFor = async <T>(what: string, f: () => Promise<T | undefined | false>,
 const win = (re: RegExp) => waitFor(String(re), async () => (await vm.windows()).find((w) => re.test(w.title)));
 
 test('X, the window manager and the agent run', async () => { const ps = (await vm.exec('ps')).stdout; for (const p of ['Xfbdev', 'jwm', 'scuba-agentd']) assert.match(ps, new RegExp(p)); assert.equal((await vm.exec('cat /sys/class/net/*/address')).stdout.trim(), '00:00:00:00:00:00'); });
+test('an idle desktop is quiet', async () => { const a = await vm.stats(), t = performance.now(); await vm.waitForIdle({ quietMs: 1500, timeoutMs: 6000 }); const mips = ((await vm.stats()).instructions - a.instructions) / (performance.now() - t) / 1000; assert.ok(mips < 3, `an idle desktop used ${mips.toFixed(1)} MIPS`); });
 test('the terminal opens from the taskbar and takes keyboard input', async () => {
   await vm.click(16, 752); await win(/^st$/); await vm.waitForIdle();
   await vm.type(`echo "Typed: ~!@#$%^&*()_+{}|:<>?" > /tmp/typed; uname -m >> /tmp/typed\n`); await waitFor('typed', async () => /riscv64/.test(await vm.readText('/tmp/typed').catch(() => '')));
@@ -29,10 +30,10 @@ test('the editor opens a file, edits it and saves it', async () => {
   await waitFor('save', async () => (await vm.readText('/root/note.txt')).includes('line two')); assert.match(await vm.readText('/root/note.txt'), /^line one\nline two\n?$/);
   await vm.key('alt+F4'); await waitFor('close', async () => !(await vm.windows()).some((x) => /note/.test(x.title)));
 });
-test('the file manager lists the home folder', async () => { await vm.click(46, 752); const w = await win(/Xfe/); assert.ok(w.width > 300 && w.width < 1000, `size ${w.width}x${w.height}`); await vm.key('alt+F4'); });
-test('a window moves with the mouse', async () => {
-  const w = await win(/^st$/); await vm.drag({ x: w.x + 200, y: w.y - 12 }, { x: w.x + 320, y: w.y + 88 }); await vm.waitForIdle();
-  const m = await win(/^st$/); assert.deepEqual([m.x - w.x, m.y - w.y], [120, 100]);
+test('the file manager lists the home folder', async () => { await vm.click(46, 752); const w = await win(/Xfe/); assert.ok(w.width > 300 && w.width < 1000, `size ${w.width}x${w.height}`); await vm.waitForIdle(); await vm.key('alt+F4'); await waitFor('close', async () => !(await vm.windows()).some((x) => /Xfe/.test(x.title))); await vm.waitForIdle(); });
+test('a window follows the mouse to the last step, both ways', async () => {
+  // The way back failed every time while the X server dropped a motion that left the title bar.
+  for (const d of [1, -1]) { const w = await win(/^st$/); await vm.drag({ x: w.x + 200, y: w.y - 12 }, { x: w.x + 200 + 120 * d, y: w.y - 12 + 100 * d }); await vm.waitForIdle(); const m = await win(/^st$/); assert.deepEqual([m.x - w.x, m.y - w.y], [120 * d, 100 * d]); }
 });
 test('screenshots are PNG files and regions are checked', async () => {
   const png = await vm.screenshot({ x: 0, y: 736, width: 200, height: 32 }), v = new DataView(png.buffer); assert.deepEqual([...png.subarray(1, 4)], [80, 78, 71]); assert.deepEqual([v.getUint32(16), v.getUint32(20)], [200, 32]);

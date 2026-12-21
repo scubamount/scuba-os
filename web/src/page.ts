@@ -31,7 +31,7 @@ function stopped(reason: string, message?: string): void { if (reason === 'kille
 
 const current = (id?: string) => { for (const b of list.querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.id === id); };
 async function snapshot(): Promise<void> {
-  const s = await vm!.snapshot(`Snapshot ${++taken}`), li = document.createElement('li'), b = document.createElement('button'), time = new Date(s.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const s = await vm!.snapshot(`Snapshot ${++taken}`), li = document.createElement('li'), b = document.createElement('button'), time = new Date(s.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
   b.type = 'button'; b.dataset.id = s.id; b.textContent = time; b.title = `Go back to ${time}`; b.setAttribute('aria-label', b.title); b.onclick = () => void goTo(s.id, time).catch(fail('Could not go back.')); li.append(b); list.append(li); current(s.id); li.scrollIntoView({ inline: 'end', block: 'nearest' }); say(`Snapshot taken in ${Math.max(1, Math.round(s.tookMs))} ms.`);
 }
 async function goTo(id: string, time: string): Promise<void> {
