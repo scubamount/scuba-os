@@ -64,6 +64,9 @@ export class Sandbox {
   type(text: string): Promise<void> { return this.call('type', [text]); }
   key(combo: string): Promise<void> { return this.call('key', [combo]); }
   waitForIdle(o?: { quietMs?: number; timeoutMs?: number }): Promise<{ guestMs: number }> { return this.call('waitForIdle', [o]); }
+  setClipboard(text: string): Promise<void> { return this.call('setClipboard', [text]); }
+  getClipboard(): Promise<string> { return this.call('getClipboard'); }
+  paste(text: string): Promise<void> { return this.call('paste', [text]); }
   streamSerial(f: (text: string) => void): () => void { const d = new TextDecoder(); return this.on((e) => { if (e.type === 'serial') f(d.decode(e.data, { stream: true })); }); }
   writeSerial(data: string): Promise<void> { return this.call('writeSerial', [data]); }
   serialTail(): Promise<string> { return this.call('serialTail'); }

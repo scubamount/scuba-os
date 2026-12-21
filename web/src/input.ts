@@ -1,0 +1,31 @@
+/** Maps browser input to guest evdev events. The canvas must have focus for keys. */
+import { CODE } from './keys.ts';
+import type { Sandbox } from './sandbox.ts';
+type Ev = [number, number, number, number];
+const BUTTONS = [0x110, 0x112, 0x111], DIGIT = /^Numpad(\d)$/, mac = /Mac|iP(hone|ad)/.test(navigator.platform);
+export interface InputHooks { onPaste(text: string): void; onCopy(): void; onRelease(): void }
+/** Returns a function that removes the listeners. */
+export function attachInput(el: HTMLCanvasElement, vm: () => Sandbox | undefined, hooks: InputHooks): () => void {
+  const stop = new AbortController(), on = <K extends keyof HTMLElementEventMap>(t: K, f: (e: HTMLElementEventMap[K]) => void) => el.addEventListener(t, f, { signal: stop.signal, passive: false });
+  const send = (ev: Ev[]) => vm()?.input(ev), down = new Set<number>(); let move: PointerEvent | undefined, raf = 0, wheel = 0;
+  const code = (e: KeyboardEvent) => { const n = DIGIT.exec(e.code)?.[1]; return CODE.get(n !== undefined && e.key === n ? `Digit${n}` : e.code); };
+  const releaseAll = () => { if (down.size) send([...down].map((c): Ev => [0, 1, c, 0])); down.clear(); };
+  const pos = (e: PointerEvent): Ev[] => { const r = el.getBoundingClientRect(), s = (v: number, m: number) => Math.min(32767, Math.max(0, Math.round((v / m) * 32767))); return [[1, 3, 0, s(e.clientX - r.left, r.width)], [1, 3, 1, s(e.clientY - r.top, r.height)]]; };
+  const flush = () => { cancelAnimationFrame(raf); raf = 0; if (move) send(pos(move)); move = undefined; };
+  on('keydown', (e) => {
+    if (e.ctrlKey && e.altKey && e.code === 'KeyQ') { e.preventDefault(); releaseAll(); hooks.onRelease(); return; }
+    if ((mac ? e.metaKey : e.ctrlKey && e.shiftKey) && e.code === 'KeyV') { releaseAll(); return; }  // the browser then fires a paste event
+    e.preventDefault(); if (mac && e.metaKey && e.code === 'KeyC') { hooks.onCopy(); return; }
+    const c = code(e); if (c === undefined) return; if (!down.has(c)) { down.add(c); send([[0, 1, c, 1]]); } else if (e.repeat) send([[0, 1, c, 2]]);
+  });
+  on('keyup', (e) => { e.preventDefault(); if (e.key === 'Meta') { releaseAll(); return; } const c = code(e); if (c !== undefined && down.delete(c)) send([[0, 1, c, 0]]); });  // macOS sends no keyup while Cmd is held
+  on('blur', releaseAll);
+  document.addEventListener('paste', (e) => { if (document.activeElement !== el) return; e.preventDefault(); const t = e.clipboardData?.getData('text/plain'); if (t) hooks.onPaste(t); }, { signal: stop.signal });
+  on('pointermove', (e) => { move = e; if (!raf) raf = requestAnimationFrame(flush); });
+  on('pointerdown', (e) => { e.preventDefault(); el.focus({ preventScroll: true }); el.setPointerCapture(e.pointerId); move = e; flush(); const b = BUTTONS[e.button]; if (b) send([[1, 1, b, 1]]); });
+  const up = (e: PointerEvent) => { move = e; flush(); const b = BUTTONS[e.button]; if (b) send([[1, 1, b, 0]]); };
+  on('pointerup', up); on('pointercancel', (e) => { for (const b of BUTTONS) send([[1, 1, b, 0]]); e.preventDefault(); });
+  on('contextmenu', (e) => e.preventDefault());
+  on('wheel', (e) => { e.preventDefault(); wheel += e.deltaMode ? e.deltaY * 40 : e.deltaY; const n = Math.trunc(wheel / 60); if (n) { wheel -= n * 60; send([[1, 2, 8, Math.max(-5, Math.min(5, -n))]]); } });
+  return () => { stop.abort(); releaseAll(); cancelAnimationFrame(raf); };
+}

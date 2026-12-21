@@ -15,7 +15,7 @@ const disk = (name: string, path: string): string | undefined => {
   if (!existsSync(root + path)) return undefined;
   const raw = readFileSync(root + path), parts: Buffer[] = [], chunks: ImageIndex['chunks'] = [];
   for (let o = 0; o < raw.length; o += CHUNK) { const b = raw.subarray(o, o + CHUNK); if (!b.some((v) => v)) { chunks.push([0, '']); continue; } const c = z(b); parts.push(c); chunks.push([c.length, sha(c).slice(0, 32)]); }
-  const body = Buffer.concat(parts), hotFile = `${root}guest/desktop/${name}.hot.json`, hot = existsSync(hotFile) ? (JSON.parse(readFileSync(hotFile, 'utf8')) as number[]).filter((i) => i < chunks.length) : undefined;
+  const body = Buffer.concat(parts), hotFile = `${root}guest/out/${name}.hot.json`, hot = existsSync(hotFile) ? (JSON.parse(readFileSync(hotFile, 'utf8')) as number[]).filter((i) => i < chunks.length) : undefined;
   console.log(`${name}: ${raw.length} -> ${body.length} in ${parts.length} of ${chunks.length} chunks`);
   const index: ImageIndex = { format: 1, size: raw.length, chunkSize: CHUNK, file: put(name, 'scz', body), chunks, hot }; return put(name, 'json', Buffer.from(JSON.stringify(index)));
 };

@@ -134,8 +134,8 @@ uint32_t sc_console_in(uint32_t port, uint32_t len) {
   con_pump(port); return n;
 }
 int32_t sc_input(uint32_t i, uint32_t type, uint32_t code, int32_t value) {
-  if (i > 1 || S.inw[i] - S.inr[i] >= 512) return -1;
-  S.inq[i][S.inw[i]++ & 511] = {(u16)type, (u16)code, value}; if (type == 0) in_pump(i); return 0;
+  if (i > 1 || S.inw[i] - S.inr[i] >= INQ) return -1;
+  S.inq[i][S.inw[i]++ & (INQ - 1)] = {(u16)type, (u16)code, value}; if (type == 0) in_pump(i); return 0;
 }
 void sc_blk_done(uint32_t tag, uint32_t ok) { if (tag < 256 && breq[tag].used) blk_finish(tag, ok); }
 uint32_t sc_blk_inflight(void) { return S.blk_inflight; }

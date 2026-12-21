@@ -1,0 +1,7 @@
+Hold 2048 input events for each reader, not 64.
+The host can deliver a burst of input after a pause, and evdev drops what does not fit.
+--- a/drivers/input/evdev.c
++++ b/drivers/input/evdev.c
+@@ -12,1 +12,1 @@
+-#define EVDEV_MIN_BUFFER_SIZE	64U
++#define EVDEV_MIN_BUFFER_SIZE	2048U

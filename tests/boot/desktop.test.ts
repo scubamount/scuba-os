@@ -1,6 +1,7 @@
 /** Phase 2 gate, headless half: the guest boots to X, a window manager and three real programs. */
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { charKey } from '../../web/src/keys.ts';
 import { launch, type Sandbox } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'desktop' }); console.log(`# desktop in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
@@ -12,6 +13,14 @@ test('X, the window manager and the agent run', async () => { const ps = (await 
 test('the terminal opens from the taskbar and takes keyboard input', async () => {
   await vm.click(16, 752); await win(/^st$/); await vm.waitForIdle();
   await vm.type(`echo "Typed: ~!@#$%^&*()_+{}|:<>?" > /tmp/typed; uname -m >> /tmp/typed\n`); await waitFor('typed', async () => /riscv64/.test(await vm.readText('/tmp/typed').catch(() => '')));
+  // A slow host sends keys in a burst. The guest's input layer holds 64 events, so the core must not hand over more than the guest has read.
+  const text = 'abcdefghij'.repeat(30), sum = (await vm.exec(`echo ${text} | md5sum`)).stdout;
+  for (const busy of [false, true]) {
+    if (busy) await vm.exec('(while :; do :; done) > /dev/null 2>&1 & echo $! > /tmp/busy');
+    for (const c of `echo ${text} | md5sum > /tmp/burst-${busy}\n`) { const k = charKey(c); if (k.shift) vm.input([[0, 1, 42, 1]]); vm.input([[0, 1, k.code, 1]]); vm.input([[0, 1, k.code, 0]]); if (k.shift) vm.input([[0, 1, 42, 0]]); }
+    await waitFor(`burst, busy ${busy}`, async () => (await vm.exec(`cat /tmp/burst-${busy}`)).stdout === sum);
+  }
+  await vm.exec('kill $(cat /tmp/busy)');
   assert.equal(await vm.readText('/tmp/typed'), 'Typed: ~!@#$%^&*()_+{}|:<>?\nriscv64\n');
 });
 test('the editor opens a file, edits it and saves it', async () => {

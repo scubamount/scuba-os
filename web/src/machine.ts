@@ -22,7 +22,7 @@ export interface SnapshotInfo { id: string; label?: string; createdAt: number; t
 export interface WindowInfo { id: string; title: string; x: number; y: number; width: number; height: number; focused: boolean }
 export interface Observation { png: Uint8Array<ArrayBuffer>; width: number; height: number; pointer: { x: number; y: number }; windows: WindowInfo[]; focused?: string }
 export interface Stats { instructions: number; mips: number; guestMs: number; idle: boolean; ramMib: number; snapshotBytes: number; storage: string; counters: Record<string, number>; disk: { fetchedBytes: number; requests: number; cacheHits: number } }
-export type MachineEvent = { type: 'serial'; data: Uint8Array } | { type: 'exit'; reason: 'poweroff' | 'reboot' | 'panic' | 'fault' | 'killed'; message?: string } | { type: 'display'; memory: WebAssembly.Memory; offset: number; width: number; height: number; control: SharedArrayBuffer };
+export type MachineEvent = { type: 'stage'; stage: 'download' | 'linux' | 'desktop' } | { type: 'serial'; data: Uint8Array } | { type: 'exit'; reason: 'poweroff' | 'reboot' | 'panic' | 'fault' | 'killed'; message?: string } | { type: 'display'; memory: WebAssembly.Memory; offset: number; width: number; height: number; control: SharedArrayBuffer };
 
 const tick: () => Promise<void> = typeof setImmediate === 'function' ? () => new Promise((r) => setImmediate(r)) : (() => { const c = new MessageChannel(), q: Array<() => void> = []; c.port1.onmessage = () => q.shift()?.(); return () => new Promise<void>((r) => { q.push(r); c.port2.postMessage(0); }); })();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
@@ -32,8 +32,8 @@ export type Button = keyof typeof BTN;
 export class Machine {
   private core!: Core; private agent!: AgentClient; private snaps!: SnapshotManager; private disks: CowDisk[] = []; private images: ChunkedImage[] = [];
   private opt!: Required<Pick<BootOptions, 'mode' | 'ramMib' | 'width' | 'height' | 'clock'>> & BootOptions;
-  private state: 'new' | 'running' | 'dead' = 'new'; private holds = 0; private wakeUp?: () => void; private frozen = 0;
-  private toGuest: Array<{ port: number; bytes: Uint8Array }> = []; private mips = 200; private slice = 400_000; private t0 = 0; private lastFb = 0; private lastBusyUs = 0; private lastFbUs = 0; private idle = false;
+  private state: 'new' | 'running' | 'dead' = 'new'; private holds = 0; private wakeUp?: () => void; private frozen = 0; private sleeps = 0;
+  private netQueue: Uint8Array[] = []; private toGuest: Array<{ port: number; bytes: Uint8Array }> = []; private mips = 200; private slice = 400_000; private t0 = 0; private lastFb = 0; private lastBusyUs = 0; private lastFbUs = 0; private idle = false;
   private ctl!: Int32Array; private pointer = { x: 0, y: 0 }; private ws?: WebSocket; private blkErrors = 0; private bootArgs?: BootOptions; private serialLog = '';
   private readonly assets: Assets; private readonly emit: (e: MachineEvent) => void;
   constructor(assets: Assets, emit: (e: MachineEvent) => void) { this.assets = assets; this.emit = emit; }
@@ -44,6 +44,7 @@ export class Machine {
     const start = performance.now(), im = o.from; this.bootArgs = { ...o, from: undefined };
     this.opt = { ...o, mode: (im?.mode as 'shell') ?? o.mode ?? 'shell', ramMib: im?.ramMib ?? o.ramMib ?? 128, width: im?.width ?? o.width ?? 1024, height: im?.height ?? o.height ?? 768, clock: (im?.clock as 'wall') ?? o.clock ?? 'wall' };
     const { ramMib, width, height } = this.opt; if (ramMib < 32 || ramMib > 512 || width % 8 || width > 1920 || height > 1200) throw new SandboxError('invalid', 'ramMib must be 32 to 512, and the screen at most 1920x1200');
+    this.emit({ type: 'stage', stage: 'download' });
     const m = JSON.parse(new TextDecoder().decode(await this.assets.bytes('manifest.json'))) as Manifest;
     const [coreMod, zMod, kz, iz] = await Promise.all([this.assets.bytes(o.dispatch === 'tail' ? m.coreTail : m.core).then((b) => WebAssembly.compile(b)), this.assets.bytes(m.zstd).then((b) => WebAssembly.compile(b)), im ? null : this.assets.bytes(m.kernel.file), im ? null : this.assets.bytes(m.initramfs.file)]);
     const unzip = zstdDecoder(zMod);
@@ -70,10 +71,10 @@ export class Machine {
       this.core.boot(unzip(kz!, m.kernel.size), unzip(iz!, m.initramfs.size), `quiet console=hvc0 panic=-1 scuba.mode=${this.opt.mode} ${o.cmdline ?? ''}`.trim(), crypto.getRandomValues(new Uint8Array(64)));
     }
     this.emit({ type: 'display', memory: this.core.memory, offset: this.core.ram + this.core.x.sc_fb_offset(), width, height, control: this.ctl.buffer as SharedArrayBuffer });
-    void this.loop();
+    this.emit({ type: 'stage', stage: 'linux' }); void this.loop();
     if (im) await this.resync();
     else await this.within(o.bootTimeoutMs ?? 60_000, 'boot', async () => {
-      await this.agent.whenReady();
+      await this.agent.whenReady(); this.emit({ type: 'stage', stage: 'desktop' });
       if (this.opt.mode === 'desktop') { const r = await this.agent.exec('i=0; while [ ! -e /run/desktop-ready ]; do i=$((i+1)); [ $i -gt 3000 ] && exit 1; sleep 0.01; done', { timeoutMs: 60_000 }); if (r.exitCode) throw new SandboxError('agent-unavailable', `desktop did not start: ${this.serialLog.slice(-400)}`); }
     });
     return { bootMs: performance.now() - start, instructions: this.core.x.sc_counter(0) };
@@ -99,29 +100,30 @@ export class Machine {
       while (this.state === 'running' && core === this.core) {
         if (this.frozen || (virt && !this.holds && !this.agent.inflight && !this.toGuest.length)) { this.idle = true; await this.pause(); continue; }
         while (this.toGuest.length) { const q = this.toGuest[0]!, n = this.core.consoleIn(q.port, q.bytes); if (n === q.bytes.length) this.toGuest.shift(); else { q.bytes = q.bytes.subarray(n); break; } }
+        while (this.netQueue.length && this.core.netIn(this.netQueue[0]!)) this.netQueue.shift();  // keep what the guest cannot take yet
         const a = performance.now(), i0 = x.sc_counter(0), slice = this.slice, r = x.sc_run(slice, (a - this.t0) * 1000), ms = performance.now() - a, n = x.sc_counter(0) - i0;
         if (n > 50_000 && ms > 0.05) { this.mips += 0.1 * (n / ms / 1000 - this.mips); this.slice = Math.min(4e6, Math.max(1e5, this.mips * 4000)); if (!virt) x.sc_set_ipt(Math.max(1, Math.round(this.mips / 10))); }
         const us = this.guestUs(); if (n > slice / 2) this.lastBusyUs = us;
         if (a - this.lastFb > 8) { this.lastFb = a; this.publishFrame(us); }
         if (r >= RUN.POWEROFF) { this.stop(r === RUN.POWEROFF ? 'poweroff' : r === RUN.PANIC || /Kernel panic/.test(this.serialLog) ? 'panic' : 'reboot', true, this.serialLog.slice(-600)); return; }
-        this.idle = r === RUN.IDLE;
+        this.idle = r === RUN.IDLE; if (this.idle) this.sleeps++;
         if (r === RUN.IDLE && !this.toGuest.length) { const w = x.sc_idle_us() / 1000; if (virt && w >= 0) await tick(); else if (w < 0) { this.publishFrame(us); await this.pause(this.holds ? 20 : 250); } else if (w > 0.7) await this.pause(Math.min(w, 20)); else await tick(); } else await tick();
       }
     } catch (e) { this.stop('fault', true, String((e as Error).stack ?? e)); }
   }
   private publishFrame(us: number): void {
     const { x } = this.core; if (!x.sc_fb_collect()) return; this.lastFbUs = us;
-    const words = this.ctl.length - 1, src = new Int32Array(this.core.memory.buffer, x.sc_scratch(), words); for (let i = 0; i < words; i++) if (src[i]) Atomics.or(this.ctl, i + 1, src[i]!); Atomics.add(this.ctl, 0, 1);
+    const words = this.ctl.length - 1, src = new Int32Array(this.core.memory.buffer, x.sc_scratch(), words); for (let i = 0; i < words; i++) if (src[i]) Atomics.or(this.ctl, i + 1, src[i]!); Atomics.add(this.ctl, 0, 1); Atomics.notify(this.ctl, 0);
   }
   private onConsole(port: number, b: Uint8Array): void { if (port === 1) { this.agent.receive(b); return; } this.serialLog = (this.serialLog + new TextDecoder().decode(b)).slice(-16384); this.emit({ type: 'serial', data: b }); }
   private onBlk(dev: number, type: number, sector: number, segs: Uint32Array, tag: number): number {
     const d = this.disks[dev], { core } = this; if (!d) return -1; if (type === 4) { d.flush(); return 0; }
     let off = sector * 512; const wait: Array<Promise<void>> = [];
-    for (let i = 0; i < segs.length; i += 2) { const at = core.ram + segs[i]!, v = core.u8.subarray(at, at + segs[i + 1]!), r = type === 1 ? d.write(off, v) : d.read(off, v); if (r !== true) wait.push(r); off += segs[i + 1]!; }
+    try { for (let i = 0; i < segs.length; i += 2) { const at = core.ram + segs[i]!, v = core.u8.subarray(at, at + segs[i + 1]!), r = type === 1 ? d.write(off, v) : d.read(off, v); if (r !== true) wait.push(r); off += segs[i + 1]!; } } catch { this.blkErrors++; return -1; }  // for example a full OPFS quota
     if (!wait.length) return 0;
     Promise.all(wait).then(() => core.x.sc_blk_done(tag, 1), () => { this.blkErrors++; core.x.sc_blk_done(tag, 0); }).then(() => this.wake()); return 1;
   }
-  private connect(url: string): void { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onmessage = (e) => { if (this.state === 'running') { this.core.netIn(new Uint8Array(e.data as ArrayBuffer)); this.wake(); } }; this.ws = w; }
+  private connect(url: string): void { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onmessage = (e) => { if (this.state === 'running') { this.netQueue.push(new Uint8Array(e.data as ArrayBuffer)); this.wake(); } }; this.ws = w; }
 
   // ---- commands and files ----
   exec(cmd: string | string[], o: ExecOptions = {}, onData?: (s: 'stdout' | 'stderr', b: Uint8Array) => void): Promise<ExecResult> { const env = this.opt.mode === 'desktop' ? { DISPLAY: ':0', HOME: '/root', ...o.env } : o.env; return this.within((o.timeoutMs ?? 30_000) + 5_000, 'exec', () => this.agent.exec(cmd, { ...o, env }, onData)); }
@@ -153,9 +155,14 @@ export class Machine {
   async screenshot(r: { x?: number; y?: number; width?: number; height?: number } = {}): Promise<Uint8Array<ArrayBuffer>> { this.live(); const x = r.x ?? 0, y = r.y ?? 0, w = r.width ?? this.core.width - x, h = r.height ?? this.core.height - y; if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > this.core.width || y + h > this.core.height) throw new SandboxError('invalid', 'region is outside the screen'); return encodePng(this.core.readFramebuffer(x, y, w, h), w, h); }
   async windows(): Promise<WindowInfo[]> { if (this.opt.mode !== 'desktop') return []; const r = await this.exec(['scuba-windows'], { timeoutMs: 5000 }); return r.stdout.split('\n').filter(Boolean).map((l) => { const [id, x, y, w, h, f, ...t] = l.split('\t'); return { id: id!, x: Number(x), y: Number(y), width: Number(w), height: Number(h), focused: f === '1', title: t.join('\t') }; }); }
   async observe(): Promise<Observation> { const windows = await this.windows(), png = await this.screenshot(); return { png, width: this.core.width, height: this.core.height, pointer: { ...this.pointer }, windows, focused: windows.find((w) => w.focused)?.title }; }
+  /** Host text to both guest selections, then Shift+Insert, which every program on the desktop accepts. */
+  async paste(text: string): Promise<void> { await this.setClipboard(text); await this.key('shift+Insert'); }
+  async setClipboard(text: string): Promise<void> { for (const sel of ['clipboard', 'primary']) await this.exec(['xclip', '-selection', sel], { stdin: text, timeoutMs: 5000 }); }
+  async getClipboard(): Promise<string> { const r = await this.exec('xclip -o -selection clipboard 2>/dev/null || xclip -o -selection primary 2>/dev/null', { timeoutMs: 5000 }); return r.stdout; }
   /** Raw evdev events, for the page. dev 0 keyboard, 1 pointer. */
   input(ev: Array<[dev: number, type: number, code: number, value: number]>): void { if (this.state !== 'running') return; const used = new Set<number>(); for (const [d, t, c, v] of ev) { used.add(d); this.core.x.sc_input(d, t, c, v); if (d === 1 && t === 3) this.pointer[c ? 'y' : 'x'] = Math.round((v * ((c ? this.core.height : this.core.width) - 1)) / 32767); } for (const d of used) this.core.x.sc_input(d, 0, 0, 0); this.wake(); }
-  private settle(guestMs: number): Promise<void> { const until = this.guestUs() + guestMs * 1000; return this.within(5_000 + guestMs * 4, 'input', async () => { while (this.guestUs() < until) { this.wake(); await (this.opt.clock === 'virtual' ? tick() : sleep(2)); } }); }
+  /** Waits some guest time, and until the guest had the CPU for that long or went to sleep. A loaded host can let time pass without running the guest. */
+  private settle(guestMs: number): Promise<void> { const until = this.guestUs() + guestMs * 1000, sleeps = this.sleeps, work = this.core.x.sc_counter(0) + guestMs * 2e5; return this.within(5_000 + guestMs * 4, 'input', async () => { while (this.guestUs() < until || (this.sleeps === sleeps && this.core.x.sc_counter(0) < work)) { this.wake(); await (this.opt.clock === 'virtual' ? tick() : sleep(2)); } }); }
   private abs(x: number, y: number): Array<[number, number, number, number]> { if (!(x >= 0 && y >= 0 && x < this.core.width && y < this.core.height)) throw new SandboxError('invalid', `(${x}, ${y}) is outside the ${this.core.width}x${this.core.height} screen`); const s = (v: number, m: number) => Math.min(32767, Math.ceil((v * 32767) / (m - 1))); return [[1, 3, 0, s(x, this.core.width)], [1, 3, 1, s(y, this.core.height)]]; }
   async move(x: number, y: number): Promise<void> { this.live(); this.input(this.abs(x, y)); await this.settle(10); }
   async click(x: number, y: number, o: { button?: Button; count?: number } = {}): Promise<void> { await this.move(x, y); const b = BTN[o.button ?? 'left']; for (let i = 0; i < (o.count ?? 1); i++) { this.input([[1, 1, b, 1]]); await this.settle(20); this.input([[1, 1, b, 0]]); await this.settle(30); } }

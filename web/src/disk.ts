@@ -49,7 +49,7 @@ export class ChunkedImage {
   }
 }
 
-/** Append-only store for overlay blocks. Slots are never rewritten while a snapshot can refer to them. */
+/** Store for overlay blocks, in numbered slots. */
 export interface BlockLog { append(b: Uint8Array): number; read(slot: number, dst: Uint8Array): void; write(slot: number, b: Uint8Array): void; flush(): void; close(): void; readonly kind: 'opfs' | 'memory' }
 export class MemoryLog implements BlockLog {
   readonly kind = 'memory'; private segs: Uint8Array[] = []; private n = 0; private static readonly PER = 256;
@@ -61,7 +61,9 @@ export interface DiskSnapshot { map: Map<number, number> }
 
 export class CowDisk {
   readonly size: number; readonly readonly: boolean; readonly base?: ChunkedImage; readonly log: BlockLog;
-  private map = new Map<number, number>(); private frozen = 0; private slots = 0;
+  private map = new Map<number, number>();
+  /** How many maps, live or in a snapshot, use each slot. A shared slot is never rewritten, and an unused one is taken again. */
+  private refs: number[] = []; private free: number[] = [];
   constructor(o: { size: number; readonly?: boolean; base?: ChunkedImage; log?: BlockLog }) { this.size = o.size; this.readonly = !!o.readonly; this.base = o.base; this.log = o.log ?? new MemoryLog(); }
   /** Chunks that must load before `read` can run synchronously. */
   private missing(off: number, len: number): Promise<void> | undefined {
@@ -92,15 +94,19 @@ export class CowDisk {
       const a = Math.floor(off / BLOCK) * BLOCK, e = Math.ceil((off + src.length) / BLOCK) * BLOCK, buf = new Uint8Array(e - a), copy = src.slice(), r = this.read(a, buf);
       const fin = () => { buf.set(copy, off - a); this.write(a, buf); }; if (r === true) { fin(); return true; } return r.then(fin);
     }
-    for (let i = 0; i < src.length; i += BLOCK) { const b = (off + i) / BLOCK, s = this.map.get(b), d = src.subarray(i, i + BLOCK); if (s !== undefined && s >= this.frozen) this.log.write(s, d); else { const n = this.log.append(d); this.map.set(b, n); this.slots = n + 1; } }
+    for (let i = 0; i < src.length; i += BLOCK) { const b = (off + i) / BLOCK, s = this.map.get(b), d = src.subarray(i, i + BLOCK); if (s !== undefined && this.refs[s] === 1) this.log.write(s, d); else { this.map.set(b, this.store(d)); if (s !== undefined) this.refs[s]!--; } }
     return true;
   }
+  private store(d: Uint8Array): number { const s = this.free.pop(); if (s === undefined) { const n = this.log.append(d); this.refs[n] = 1; return n; } this.log.write(s, d); this.refs[s] = 1; return s; }
+  private drop(m: Map<number, number>): void { for (const s of m.values()) if (!--this.refs[s]!) this.free.push(s); }
+  private share(m: Map<number, number>): Map<number, number> { for (const s of m.values()) this.refs[s]!++; return new Map(m); }
   flush(): void { this.log.flush(); }
-  /** Blocks written so far become immutable. */
-  snapshot(): DiskSnapshot { this.frozen = this.slots; return { map: new Map(this.map) }; }
-  restore(s: DiskSnapshot): void { this.map = new Map(s.map); this.frozen = this.slots; }
+  snapshot(): DiskSnapshot { return { map: this.share(this.map) }; }
+  restore(s: DiskSnapshot): void { const m = this.share(s.map); this.drop(this.map); this.map = m; }
+  /** The snapshot is no longer needed. */
+  release(s: DiskSnapshot): void { this.drop(s.map); s.map = new Map(); }
   /** Overlay content of a snapshot, for export and fork. */
   dump(s: DiskSnapshot): Array<[number, Uint8Array<ArrayBuffer>]> { return [...s.map].map(([b, slot]) => { const d = new Uint8Array(BLOCK); this.log.read(slot, d); return [b, d]; }); }
-  load(blocks: Array<[number, Uint8Array]>): void { this.map.clear(); for (const [b, d] of blocks) { const n = this.log.append(d); this.map.set(b, n); this.slots = n + 1; } }
+  load(blocks: Array<[number, Uint8Array]>): void { this.drop(this.map); this.map = new Map(blocks.map(([b, d]) => [b, this.store(d)])); }
   get overlayBytes(): number { return this.map.size * BLOCK; }
 }

@@ -42,7 +42,7 @@ export class SnapshotManager {
   private setCurrent(s: Snapshot): void { const old = this.current; this.current = s; if (old && old !== s && !this.all.has(old.id)) for (const i of old.table) this.store.drop(i); }
   get(id: string): Snapshot | undefined { return this.all.get(id); }
   list(): Snapshot[] { return [...this.all.values()]; }
-  delete(id: string): boolean { const s = this.all.get(id); if (!s) return false; this.all.delete(id); if (s !== this.current) for (const i of s.table) this.store.drop(i); return true; }
+  delete(id: string): boolean { const s = this.all.get(id); if (!s) return false; this.all.delete(id); this.disks.forEach((d, i) => d.release(s.disks[i]!)); if (s !== this.current) for (const i of s.table) this.store.drop(i); return true; }
   get storedBytes(): number { return this.store.livePages * PAGE; }
   dump(s: Snapshot, meta: { ramMib: number; clock: string; mode: string }): SnapshotImage {
     const used: number[] = []; s.table.forEach((v, p) => { if (v) used.push(p); });

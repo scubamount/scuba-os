@@ -3,11 +3,12 @@
 set -euo pipefail
 V=$(awk '$1=="linux"{print $2}' /w/guest/sources.lock); S=$(awk '$1=="linux"{print $3}' /w/guest/sources.lock)
 SRC=/b/linux-$V; OUT=/b/kernel-out
-if [ ! -f "$SRC/.ok" ]; then
+PATCHES=$(cat /w/guest/patches/linux/*.patch | sha256sum)
+if [ "$(cat "$SRC/.ok" 2>/dev/null)" != "$PATCHES" ]; then
   echo "$S  /w/build/dl/linux-$V.tar.xz" | sha256sum -c -
   rm -rf "$SRC"; tar -C /b -xf "/w/build/dl/linux-$V.tar.xz"
-  for p in /w/guest/patches/linux/*.patch; do [ -e "$p" ] && patch -d "$SRC" -p1 < "$p"; done
-  touch "$SRC/.ok"
+  for p in /w/guest/patches/linux/*.patch; do patch -d "$SRC" -p1 < "$p"; done
+  echo "$PATCHES" > "$SRC/.ok"
 fi
 mkdir -p "$OUT" /w/guest/out
 export KBUILD_BUILD_TIMESTAMP='2026-01-01 00:00:00 UTC' KBUILD_BUILD_USER=scuba KBUILD_BUILD_HOST=scuba KBUILD_BUILD_VERSION=1

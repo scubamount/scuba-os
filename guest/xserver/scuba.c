@@ -50,13 +50,14 @@ static void Pointer(unsigned long flags)
 	KdEnqueueMouseEvent(kdMouseInfo, flags, (int)((long)absPos[0] * (s->width - 1) / absMax[0]), (int)((long)absPos[1] * (s->height - 1) / absMax[1]));
 }
 
+/* One batch for each wakeup. The server's own event queue holds 256 and drops the rest; it empties before the next wakeup. */
 static void PointerRead(int fd, void *closure)
 {
 	struct input_event ev[64];
 	static int wheel, dirty;
 	int n, i;
 
-	while ((n = read(fd, ev, sizeof ev)) > 0)
+	if ((n = read(fd, ev, sizeof ev)) > 0)
 		for (i = 0; i < n / (int)sizeof ev[0]; i++) {
 			struct input_event *e = &ev[i];
 
@@ -155,7 +156,7 @@ static void KeyboardRead(int fd, void *closure)
 	struct input_event ev[64];
 	int n, i;
 
-	while ((n = read(fd, ev, sizeof ev)) > 0)
+	if ((n = read(fd, ev, sizeof ev)) > 0)
 		for (i = 0; i < n / (int)sizeof ev[0]; i++)
 			if (ev[i].type == EV_KEY && ev[i].code <= 127)	/* value 2 is auto-repeat */
 				KdEnqueueKeyboardEvent(ev[i].code, ev[i].value == 0);

@@ -8,6 +8,7 @@ $B mount -t proc proc /proc; $B mount -t sysfs sys /sys
 $B mount -t devpts -o mode=620,ptmxmode=666 devpts /dev/pts
 $B mount -t tmpfs -o mode=1777 tmp /tmp; $B mount -t tmpfs run /run; $B mount -t tmpfs -o mode=1777 shm /dev/shm
 $B ifconfig lo 127.0.0.1 up 2>/dev/null
+[ -e /sys/class/net/eth0 ] && ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up && route add default gw 10.0.2.2 && echo 'nameserver 10.0.2.3' > /etc/resolv.conf  # only with an egress proxy
 MODE=shell; for a in $($B cat /proc/cmdline); do case $a in scuba.mode=*) MODE=${a#*=};; esac; done
 if [ "$MODE" = desktop ] && [ -b /dev/vda ]; then exec /sbin/start-root; fi
 [ -x /sbin/scuba-agentd ] && /sbin/scuba-agentd &

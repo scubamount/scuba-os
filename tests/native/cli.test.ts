@@ -1,0 +1,39 @@
+/** The command line, the process sandbox and the static server of the native binary. */
+import assert from 'node:assert/strict';
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+const bin = process.env.SCUBA_BIN ?? fileURLToPath(new URL('../../native/target/release/scuba', import.meta.url)), run = (args: string[], input = '') => { const r = spawnSync(bin, args, { input, encoding: 'utf8' }); return { code: r.status, out: r.stdout, err: r.stderr }; };
+
+test('run passes on output, exit codes, input and files', () => {
+  assert.deepEqual(run(['run', 'echo out; echo err >&2; exit 5']), { code: 5, out: 'out\n', err: 'err\n' }); assert.equal(run(['run', '--stdin', 'wc -c'], 'x'.repeat(100_000)).out.trim(), '100000'); assert.equal(run(['run', '--', 'printf', '%s|', 'a b', '*']).out, 'a b|*|');
+  const f = join(mkdtempSync(join(tmpdir(), 'scuba-')), 'job.sh'); writeFileSync(f, 'echo "job $1"'); assert.equal(run(['run', '--put', `${f}:/tmp/job.sh`, 'sh /tmp/job.sh 7']).out, 'job 7\n'); assert.equal(run(['run', '--timeout', '1', 'sleep 20']).code, 124); assert.equal(run(['run', 'kill -9 $$']).code, 137);
+});
+test('bad options stop with a clear message', () => { for (const [a, m] of [[['run'], /say what to run/], [['nope'], /unknown command/], [['run', '--ram', '9', 'ls'], /32 to 512/], [['run', '--allow', 'http://x', 'ls'], /bad port|bad host/], [['run', '--frob', 'ls'], /unknown option/], [['run', '--dist', '/nope', 'ls'], /manifest/]] as const) { const r = run([...a]); assert.equal(r.code, 125, a.join(' ')); assert.match(r.err, m); } });
+test('the console works through a pipe', () => assert.match(run(['shell'], 'echo $((6*7)) > /tmp/a; cat /tmp/a; poweroff -f\n').out, /\n42\r?\n/));
+
+const frame = (j: unknown) => { const b = Buffer.from(JSON.stringify(j)), h = Buffer.alloc(8); h.writeUInt32LE(b.length); return Buffer.concat([h, b]); };
+/** The machine process ends when its input closes, so the input stays open until the answer is here. */
+const probe = (os_sandbox: boolean) => new Promise<string[]>((ok, no) => { const p = spawn(bin, ['vm'], { stdio: ['pipe', 'pipe', 'inherit'] }); let b = Buffer.alloc(0); p.stdout.on('data', (d: Buffer) => { b = Buffer.concat([b, d]); }).on('close', () => { try { ok(JSON.parse(b.subarray(8).toString()).leaks); } catch (e) { no(e as Error); } }); p.stdin.write(frame({ mode: 'shell', dist: fileURLToPath(new URL('../../dist', import.meta.url)), probe: true, os_sandbox })); });
+test('the machine process cannot use files, network or programs', async () => { assert.deepEqual(await probe(true), []); assert.deepEqual(await probe(false), ['read a file', 'write a file', 'open a server socket', 'reach the network', 'start a program'], 'the probe itself must be able to fail'); });
+
+describe('serve', () => {
+  let p: ChildProcess, base = '', port = 0;
+  before(async () => { p = spawn(bin, ['serve', '--listen', '127.0.0.1:0', '--allow', 'example.com', '--origin', 'https://app.example.com'], { stdio: ['ignore', 'pipe', 'ignore'] }); base = await new Promise((r) => p.stdout!.once('data', (d) => r(String(d).split('\n')[0]!))); port = Number(new URL(base).port); });
+  after(() => { p.kill(); });
+  test('sends the policy headers, caches hashed files, and serves ranges', async () => {
+    const a = await fetch(base); assert.equal(a.headers.get('cross-origin-opener-policy'), 'same-origin'); assert.equal(a.headers.get('cross-origin-embedder-policy'), 'require-corp'); assert.match(a.headers.get('content-security-policy')!, /default-src 'none'.*connect-src 'self'/); assert.equal(a.headers.get('cache-control'), 'no-cache');
+    const m = await (await fetch(`${base}images/manifest.json`)).json() as { core: string; kernel: { file: string } }, k = await fetch(`${base}images/${m.kernel.file}`, { headers: { Range: 'bytes=10-19' } }); assert.equal(k.status, 206); assert.equal((await k.arrayBuffer()).byteLength, 10); assert.match(k.headers.get('cache-control')!, /immutable/); assert.match(k.headers.get('content-range')!, /^bytes 10-19\/\d+$/);
+    assert.equal((await fetch(`${base}images/${m.core}`)).headers.get('content-type'), 'application/wasm'); assert.equal((await fetch(`${base}images/${m.core}`, { headers: { Range: 'bytes=99999999-' } })).status, 416); assert.equal((await fetch(base, { method: 'POST' })).status, 405);
+  });
+  const raw = (text: string) => new Promise<string>((r) => { let o = ''; const c = connect(port, '127.0.0.1', () => c.write(text)); c.on('data', (d) => { o += d; if (o.includes('\r\n\r\n')) c.end(); }).on('close', () => r(o)); });
+  test('never leaves its folder', async () => { for (const t of ['/../package.json', '/images/../../package.json', '/%2e%2e/package.json', '//etc/hosts', '/.git/config', '/..\\package.json']) assert.match(await raw(`GET ${t} HTTP/1.1\r\nHost: localhost\r\n\r\n`), /^HTTP\/1.1 404/, t); });
+  test('only accepts network connections from its own page or a listed origin', async () => {
+    const ws = (host: string, origin: string) => raw(`GET /net HTTP/1.1\r\nHost: ${host}\r\n${origin && `Origin: ${origin}\r\n`}Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`).then((r) => r.slice(9, 12)); // gitleaks:allow, the sample from RFC 6455
+    assert.equal(await ws(`localhost:${port}`, `http://localhost:${port}`), '101'); assert.equal(await ws(`localhost:${port}`, 'https://app.example.com'), '101'); for (const [h, o] of [[`localhost:${port}`, 'https://evil.example'], [`localhost:${port}`, ''], [`evil.example:${port}`, `http://evil.example:${port}`], [`localhost:${port}`, 'null'], [`localhost:${port}`, `http://localhost:${port + 1}`]] as const) assert.equal(await ws(h, o), '403', `${h} ${o}`);
+  });
+});

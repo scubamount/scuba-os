@@ -122,7 +122,7 @@ static void blk_notify(u32 dev) {
 // ---- input ----
 static void in_pump(u32 i) {
   VDev &d = S.vd[DEV_KBD + i];
-  while (S.inr[i] != S.inw[i] && vq_pop(d, d.q[0])) { InEv ev = S.inq[i][S.inr[i]++ & 511]; vq_push(d, d.q[0], ch.head, chain_in((u8 *)&ev, 8)); }
+  while (S.inr[i] != S.inw[i] && vq_pop(d, d.q[0])) { InEv ev = S.inq[i][S.inr[i]++ & (INQ - 1)]; vq_push(d, d.q[0], ch.head, chain_in((u8 *)&ev, 8)); }
 }
 static u8 in_cfg(u32 i, u32 off) {
   static u8 b[136]; const u32 sel = S.in_sel[i] & 255, sub = S.in_sel[i] >> 8 & 255; u32 n = 0; mset(b, 0, sizeof b); u8 *p = b + 8;

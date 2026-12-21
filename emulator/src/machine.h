@@ -47,6 +47,7 @@ struct Ring { u32 r, w; u8 b[65536]; };
 struct BlkReq { u8 used, dev; u16 head; u32 len; u64 status_pa; u16 nseg; u16 write; sc_seg seg[130]; };
 struct InEv { u16 type, code; i32 value; };
 
+enum { INQ = 2048 };
 // ---- everything a snapshot must hold: plain data only ----
 struct State {
   u64 x[32], f[32];
@@ -63,7 +64,7 @@ struct State {
   VDev vd[6];
   u64 disk_sectors[2]; u32 disk_ro[2];
   Ring rx[2]; u8 port_open[2]; u8 ctrl_q[16][8]; u32 ctrl_n;
-  InEv inq[2][512]; u32 inr[2], inw[2]; u32 in_sel[2];
+  InEv inq[2][INQ]; u32 inr[2], inw[2]; u32 in_sel[2];
   u32 blk_inflight;
 };
 

@@ -3,5 +3,5 @@ Welcome to scuba-os.
 This is a real Linux system. It runs in a browser tab, on a RISC-V
 computer that is emulated in WebAssembly. It has no network by default.
 
-Nothing here is kept. Close the tab and the machine is gone. To keep a
-state, take a snapshot from the toolbar or from the API.
+Nothing here is kept. Close the tab and the machine is gone. While it is
+open, a snapshot lets you go back to an earlier state.
