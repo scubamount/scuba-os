@@ -1,0 +1,39 @@
+# ADR-005: Range-loaded base image, block-level copy-on-write, page-level snapshots
+
+Status: accepted, 2026-12-21
+
+## Disks
+Every disk is a `CowDisk`: a read-only base plus a write overlay, in 4 KiB blocks.
+
+- **vda**: EROFS root image, read-only in the guest.
+- **vdb**: preformatted ext4 scratch disk. The guest mounts overlayfs with vda below and vdb above.
+
+**Compression belongs to the transport, not to the filesystem.** The image is cut into 128 KiB chunks. Each chunk is compressed with zstd on its own, and the chunks are concatenated into one file with an index. The host decompresses them at near-native speed. The guest sees a plain EROFS image and spends no emulated instructions on decompression. EROFS is chosen over squashfs because its uncompressed layout is page-aligned, so a file page maps to one disk block.
+
+## Base loader
+Chunks are fetched with HTTP `Range` on the single compressed file. The file name contains its SHA-256, so it is immutable and caches forever. Chunks are kept in an OPFS cache file with a presence bitmap.
+
+| Failure | Behaviour |
+|---|---|
+| Server ignores `Range` (status 200) | Use the full body, and split it locally |
+| Network error | Retry 3 times with backoff, then return `VIRTIO_BLK_S_IOERR` to the guest |
+| Chunk hash mismatch | Discard it, fetch once more, then fail the read. Hashes come from the image manifest |
+| OPFS unavailable or full | Continue with a memory cache, and report `storage: "memory"` |
+
+## Overlay
+- Browser: OPFS through `FileSystemSyncAccessHandle` in the VM worker. Data is an append-only block log, and the block map lives in memory.
+- Tests in Node: the same code over a memory store. The native host has its own store (ADR-008).
+- Ephemeral by default: a session's overlay is deleted on `kill()`. Persistence is opt-in.
+
+## Snapshots
+A snapshot is CPU state, device state, RAM pages and the overlay map.
+- The core tracks dirty pages through the write TLB: the first store to a clean page takes the slow path and marks it.
+- `restore()` to the last snapshot copies back only the pages dirtied since then.
+- The overlay is append-only, so a snapshot stores the block map and the log length. Restoring truncates nothing that another snapshot uses.
+- Zero pages are elided, and the exported form is compressed.
+
+A snapshot is refused while a disk request is in flight. The host drains requests first.
+
+## Consequences
+- RAM and disk are always restored together, so the guest page cache cannot disagree with the disk.
+- A restored clone has the same random state as its parent. The host reseeds the guest and corrects the clock after each restore (ADR-006).

@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<JWM>
+  <StartupCommand>touch /run/desktop-ready</StartupCommand>
+  <IconPath>/usr/share/xfe/icons/default-theme</IconPath>
+  <RootMenu onroot="123" height="24">
+    <Program icon="shell_32x32.png" label="Terminal">st</Program>
+    <Program icon="xfe.png" label="Files">xfe</Program>
+    <Program icon="xfw.png" label="Text editor">xfw</Program>
+    <Separator/>
+    <Restart label="Reload desktop"/>
+  </RootMenu>
+  <Group><Class>st-256color</Class><Option>icon:shell_32x32.png</Option></Group>
+  <Group><Option>tiled</Option></Group>
+  <Tray x="0" y="-1" height="32">
+    <TrayButton popup="Terminal" icon="shell_32x32.png">exec:st</TrayButton>
+    <TrayButton popup="Files" icon="xfe.png">exec:xfe</TrayButton>
+    <TrayButton popup="Text editor" icon="xfw.png">exec:xfw</TrayButton>
+    <Spacer width="6"/>
+    <TaskList maxwidth="220"/>
+    <Clock format="%H:%M"/>
+    <Spacer width="6"/>
+  </Tray>
+  <WindowStyle decorations="flat">
+    <Font>Liberation Sans-10</Font><Width>3</Width><Height>24</Height><Corner>0</Corner>
+    <Foreground>#93A1AD</Foreground><Background>#26323C</Background><Outline>#141B21</Outline>
+    <Active><Foreground>#F2F6F8</Foreground><Background>#1F6F78</Background><Outline>#103B40</Outline></Active>
+  </WindowStyle>
+  <TrayStyle decorations="flat"><Font>Liberation Sans-10</Font><Foreground>#D5DEE4</Foreground><Background>#18212A</Background><Outline>#0E1419</Outline></TrayStyle>
+  <TrayButtonStyle><Foreground>#D5DEE4</Foreground><Background>#18212A</Background><Active><Foreground>#FFFFFF</Foreground><Background>#1F6F78</Background></Active></TrayButtonStyle>
+  <TaskListStyle><Font>Liberation Sans-10</Font><Foreground>#B4C0C9</Foreground><Background>#222D37</Background><Active><Foreground>#FFFFFF</Foreground><Background>#1F6F78</Background></Active><Minimized><Foreground>#7D8B96</Foreground><Background>#18212A</Background></Minimized></TaskListStyle>
+  <ClockStyle><Font>Liberation Sans-10</Font><Foreground>#D5DEE4</Foreground><Background>#18212A</Background></ClockStyle>
+  <MenuStyle decorations="flat"><Font>Liberation Sans-10</Font><Foreground>#D5DEE4</Foreground><Background>#1D2731</Background><Outline>#0E1419</Outline><Active><Foreground>#FFFFFF</Foreground><Background>#1F6F78</Background></Active></MenuStyle>
+  <PopupStyle><Font>Liberation Sans-9</Font><Foreground>#F2F6F8</Foreground><Background>#26323C</Background><Outline>#0E1419</Outline></PopupStyle>
+  <Desktops width="1" height="1"><Background type="gradient">#24485A:#0E1C26</Background></Desktops>
+  <DoubleClickSpeed>400</DoubleClickSpeed><DoubleClickDelta>4</DoubleClickDelta>
+  <FocusModel>click</FocusModel><SnapMode distance="8">border</SnapMode><MoveMode>opaque</MoveMode><ResizeMode>opaque</ResizeMode>
+  <Key mask="A" key="Tab">nextstacked</Key><Key mask="A" key="F4">close</Key><Key mask="A" key="F10">maximize</Key><Key mask="CA" key="t">exec:st</Key><Key mask="A" key="F2">exec:xfe</Key>
+  <Mouse context="root" button="4">none</Mouse><Mouse context="root" button="5">none</Mouse>
+</JWM>

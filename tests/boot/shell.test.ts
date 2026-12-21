@@ -1,0 +1,40 @@
+/** Phase 1 gate: real Linux boots to a working shell, headless, and runs real commands. */
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { after, before, test } from 'node:test';
+import { launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
+let vm: Sandbox;
+before(async () => { vm = await launch({ mode: 'shell' }); console.log(`# booted in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
+after(() => vm?.kill());
+const sh = async (c: string) => { const r = await vm.exec(c); assert.equal(r.exitCode, 0, r.stderr); return r.stdout.trim(); };
+
+test('uname reports the kernel we built', async () => assert.match(await sh('uname -a'), /^Linux scuba 6\.18\.70-scuba .*riscv64/));
+test('the interactive shell on the virtio console answers', async () => {
+  let out = ''; const off = vm.streamSerial((t) => { out += t; }); await vm.writeSerial('echo con$((40+2))sole\n');
+  for (let i = 0; i < 100 && !out.includes('con42sole'); i++) await new Promise((r) => setTimeout(r, 20)); off(); assert.match(out, /con42sole/);
+});
+test('files round trip through the shell and through the API', async () => {
+  assert.equal(await sh('echo "hello disk" > /tmp/a && cat /tmp/a'), 'hello disk');
+  const data = crypto.getRandomValues(new Uint8Array(60000)), big = new Uint8Array(600000); for (let i = 0; i < 10; i++) big.set(data, i * 60000);
+  await vm.writeFile('/tmp/deep/dir/blob', big, 0o640); assert.deepEqual(await vm.readFile('/tmp/deep/dir/blob'), big);
+  assert.equal((await sh('sha256sum /tmp/deep/dir/blob')).split(' ')[0], createHash('sha256').update(big).digest('hex'));
+  assert.equal((await vm.stat('/tmp/deep/dir/blob')).mode, 0o640); assert.deepEqual((await vm.list('/tmp/deep')).map((e) => [e.name, e.type]), [['dir', 'dir']]);
+});
+test('integer and floating point math match the host', async () => {
+  assert.equal(await sh('echo $((123456789 * 987654321 % 1000007))'), String((123456789n * 987654321n) % 1000007n));
+  const want = Array.from({ length: 200 }, (_, i) => Math.sin(i) * Math.sqrt(i) + Math.exp(-i / 50)).reduce((a, b) => a + b, 0);
+  assert.equal(Number(await sh(`awk 'BEGIN { for (i = 0; i < 200; i++) s += sin(i) * sqrt(i) + exp(-i / 50); printf "%.10f", s }'`)).toFixed(8), want.toFixed(8));
+});
+test('exec separates streams, exit codes, signals, stdin and timeouts', async () => {
+  const r = await vm.exec('echo out; echo err >&2; exit 3'); assert.deepEqual([r.exitCode, r.stdout, r.stderr], [3, 'out\n', 'err\n']);
+  assert.equal((await vm.exec(['printf', '%s|', 'a b', '$HOME'])).stdout, 'a b|$HOME|'); assert.equal((await vm.exec('tr a-z A-Z', { stdin: 'shout' })).stdout, 'SHOUT');
+  assert.equal((await vm.exec('kill -TERM $$')).signal, 15); const t = await vm.exec('sleep 30', { timeoutMs: 200 }); assert.ok(t.timedOut && t.signal === 9);
+  assert.equal((await vm.exec('pwd; echo $X', { cwd: '/tmp', env: { X: 'y z' } })).stdout, '/tmp\ny z\n');
+  const big = await vm.exec('yes | head -c 300000', { maxOutputBytes: 1000 }); assert.ok(big.truncated && big.stdout.length === 1000);
+  const many = await Promise.all(Array.from({ length: 8 }, (_, i) => vm.exec(`sleep 0.0${i}; echo ${i}`))); assert.deepEqual(many.map((m) => m.stdout.trim()), ['0', '1', '2', '3', '4', '5', '6', '7']);
+});
+test('errors are typed', async () => {
+  await assert.rejects(vm.readFile('/nope'), (e) => e instanceof SandboxError && e.code === 'not-found'); await assert.rejects(vm.exec(['no-such-program']), (e) => e instanceof SandboxError && e.code === 'not-found');
+});
+test('the guest has no network interface except loopback', async () => assert.equal(await sh('ls /sys/class/net'), 'lo'));
+test('poweroff reports an exit event', async () => { const v = await launch(); const gone = new Promise<string>((r) => v.on((e) => { if (e.type === 'exit') r(e.reason); })); v.exec('poweroff -f').catch(() => {}); assert.equal(await gone, 'poweroff'); v.kill(); });

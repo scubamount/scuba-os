@@ -1,0 +1,7 @@
+#!/bin/busybox sh
+# Desktop root: a read-only EROFS image under a writable ext4 scratch disk.
+B=/bin/busybox; $B mkdir -p /ro /rw /new
+$B mount -t erofs -o ro /dev/vda /ro && $B mount -t ext4 -o noatime /dev/vdb /rw && $B mkdir -p /rw/upper /rw/work \
+  && $B mount -t overlay -o lowerdir=/ro,upperdir=/rw/upper,workdir=/rw/work,volatile overlay /new || { echo "scuba-os: no root filesystem"; exec /bin/sh; }
+for m in dev proc sys run tmp; do $B mount -o move /$m /new/$m; done
+exec $B switch_root /new /sbin/init

@@ -1,0 +1,15 @@
+#!/bin/busybox sh
+# PID 1 for scuba-os. Mounts the basics, starts the agent, then runs a shell or hands over to the desktop root.
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=linux
+B=/bin/busybox
+$B mount -t devtmpfs dev /dev; $B mkdir -p /dev/pts /dev/shm
+exec </dev/console >/dev/console 2>&1
+$B mount -t proc proc /proc; $B mount -t sysfs sys /sys
+$B mount -t devpts -o mode=620,ptmxmode=666 devpts /dev/pts
+$B mount -t tmpfs -o mode=1777 tmp /tmp; $B mount -t tmpfs run /run; $B mount -t tmpfs -o mode=1777 shm /dev/shm
+$B ifconfig lo 127.0.0.1 up 2>/dev/null
+MODE=shell; for a in $($B cat /proc/cmdline); do case $a in scuba.mode=*) MODE=${a#*=};; esac; done
+if [ "$MODE" = desktop ] && [ -b /dev/vda ]; then exec /sbin/start-root; fi
+[ -x /sbin/scuba-agentd ] && /sbin/scuba-agentd &
+echo "scuba-os: shell ready"
+while :; do $B setsid -c /bin/sh -l </dev/hvc0 >/dev/hvc0 2>&1; done

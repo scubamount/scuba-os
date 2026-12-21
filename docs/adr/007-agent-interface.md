@@ -1,0 +1,35 @@
+# ADR-007: AI agents are first-class users
+
+Status: accepted, 2026-12-21. Amended by ADR-008: the MCP server and the headless host are native.
+
+## Context
+Most sandboxes give an agent a shell, or a screen. An emulator owns the whole machine, so it can offer things a normal VM cannot: exact idleness, exact restore, and control of time.
+
+## Decision
+Agents get one set of operations in two places. In a browser tab, the TypeScript SDK exposes them. Outside a browser, the native `scuba` binary exposes them through an MCP server (ADR-008).
+
+### Structured first, pixels second
+| Need | Call | Returns |
+|---|---|---|
+| Run a command | `exec` | Exit code, separate stdout and stderr, duration, truncation flag, timeout flag |
+| Move files | `readFile`, `writeFile` | Bytes, not terminal escapes |
+| See the screen | `observe` | PNG, window list with titles and geometry, focused window, pointer position |
+| Act | `click`, `drag`, `type`, `key`, `scroll` | Absolute framebuffer pixels, the same coordinates as the PNG |
+| Know when to look | `waitForIdle` | Resolves when the hart is halted and the framebuffer is quiet |
+| Try something risky | `snapshot`, `restore`, `fork` | Millisecond undo |
+
+`exec` does not scrape a terminal. A guest daemon, `scuba-agentd`, speaks a framed binary protocol on its own virtio-serial port.
+
+### Protocol
+Frame: `u32 length, u8 type, u32 request id, payload`. Control payloads are NUL-separated `key=value` pairs, so the guest needs no JSON parser. Streams are raw bytes. Requests are concurrent, matched by id.
+
+### Two clocks
+- `wall`: guest time follows real time.
+- `virtual`: guest time advances with executed instructions, and an idle hart jumps to its next timer. `sleep 60` returns at once, and the same inputs give the same run. This is the mode for tests and unattended agents.
+
+### Limits an agent can rely on
+Every call has a timeout. Output is capped, with an explicit flag when it was cut. Errors are typed (`timeout`, `guest-exited`, `not-found`), so an agent can branch on them.
+
+## Consequences
+- Guest text reaches a model. The MCP server labels it as untrusted output (ADR-006).
+- X11 is preferred over Wayland partly for its window introspection (ADR-004).

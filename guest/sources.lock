@@ -1,0 +1,6 @@
+# name	version	sha256	license	url
+linux	6.18.70	92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c	GPL-2.0-only WITH Linux-syscall-note	https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.70.tar.xz
+fox	1.6.59	48f33d2dd5371c2d48f6518297f0ef5bbf3fcd37719e99f815dc6fc6e0f928ae	LGPL-2.1-or-later	http://fox-toolkit.org/ftp/fox-1.6.59.tar.gz
+jwm	2.4.6	b5871ec28317594b3fa22b83ed5524cc911d498c455eaab3ae68def195dd802d	MIT	https://github.com/joewing/jwm/releases/download/v2.4.6/jwm-2.4.6.tar.xz
+libXfont	1.5.4	59be6eab53f7b0feb6b7933c11d67d076ae2c0fd8921229c703fc7a4e9a80d6e	MIT	https://www.x.org/releases/individual/lib/libXfont-1.5.4.tar.gz
+zstd	1.5.7	eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3	BSD-3-Clause	https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz

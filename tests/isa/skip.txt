@@ -1,0 +1,2 @@
+# test	reason
+rv64mi-p-pmpaddr	The hart implements zero PMP entries, which the privileged spec allows. The test needs at least one.

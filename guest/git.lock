@@ -1,0 +1,4 @@
+# name	commit	license	url	used by
+tinyx	feab72ca891bc04b18763763e15ee4e532369cdf	MIT	https://github.com/tinycorelinux/tinyx	guest
+berkeley-softfloat-3	c7108fe3ed4138751b141840b1cc359af0f1d445	BSD-3-Clause	https://github.com/ucb-bar/berkeley-softfloat-3	core
+riscv-tests	d11abcf43810c3f3abcb3e033d4b7de165cd07e7	BSD-3-Clause	https://github.com/riscv-software-src/riscv-tests	tests only

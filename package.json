@@ -1,0 +1,25 @@
+{
+  "name": "scuba-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "description": "A real Linux desktop in a browser tab, as an ephemeral sandbox for people and AI agents.",
+  "exports": {
+    ".": "./web/src/node.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "build": "node tools/scripts/build-web.ts",
+    "dev": "node tools/scripts/serve.ts",
+    "test:boot": "node --test tests/boot/*.test.ts",
+    "test:e2e": "playwright test -c tests/e2e",
+    "bench": "node tests/bench/bench.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

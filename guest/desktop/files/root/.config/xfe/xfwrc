@@ -1,0 +1,15 @@
+[SETTINGS]
+iconpath=/usr/share/xfe/icons/default-theme
+normalfont=Liberation Sans,90,normal,regular
+textfont=Liberation Mono,90,normal,regular
+[PROGS]
+txteditor=xfw
+txtviewer=xfw -r
+xterm=st
+[OPTIONS]
+width=620
+height=440
+xpos=110
+ypos=110
+root_warn=0
+use_startup_notification=0

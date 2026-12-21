@@ -1,0 +1,111 @@
+--- a/src/font.c
++++ b/src/font.c
+@@ -34,6 +34,8 @@
+ 
+ #ifdef USE_PANGO
+ static const char *DEFAULT_FONT = "12";
++#elif defined(USE_XFT)
++static const char *DEFAULT_FONT = "sans-10";
+ #else
+ static const char *DEFAULT_FONT = "fixed";
+ #endif
+@@ -63,6 +65,8 @@
+ static int font_ascents[FONT_COUNT];
+ static PangoFontMap *font_map;
+ static PangoContext *font_context;
++#elif defined(USE_XFT)
++static XftFont *fonts[FONT_COUNT];
+ #else
+ static XFontStruct *fonts[FONT_COUNT];
+ #endif
+@@ -167,6 +171,16 @@
+         font_ascents[x] = 0;
+         font_heights[x] = 0;
+       }
++#elif defined(USE_XFT)
++      if(fontNames[x]) {
++         fonts[x] = JXftFontOpenName(display, rootScreen, fontNames[x]);
++         if(JUNLIKELY(!fonts[x])) {
++            Warning(_("could not load font: %s"), fontNames[x]);
++         }
++      }
++      if(!fonts[x]) {
++         fonts[x] = JXftFontOpenName(display, rootScreen, DEFAULT_FONT);
++      }
+ #else /* USE_PANGO */
+       if(fontNames[x]) {
+          fonts[x] = JXLoadQueryFont(display, fontNames[x]);
+@@ -194,6 +208,9 @@
+ #ifdef USE_PANGO
+          g_object_unref(fonts[x]);
+          fonts[x] = NULL;
++#elif defined(USE_XFT)
++         JXftFontClose(display, fonts[x]);
++         fonts[x] = NULL;
+ #else
+          JXFreeFont(display, fonts[x]);
+          fonts[x] = NULL;
+@@ -310,6 +327,16 @@
+ #endif
+ }
+ 
++#if defined(USE_XFT) && !defined(USE_PANGO)
++/** Get the advance width of UTF-8 text. */
++static int XftWidth(FontType ft, const char *str, int len)
++{
++   XGlyphInfo extents;
++   XftTextExtentsUtf8(display, fonts[ft], (const FcChar8*)str, len, &extents);
++   return extents.xOff;
++}
++#endif
++
+ /** Get the width of a string. */
+ int GetStringWidth(FontType ft, const char *str)
+ {
+@@ -328,6 +355,8 @@
+    pango_layout_set_width(fonts[ft], -1);
+    pango_layout_get_extents(fonts[ft], NULL, &rect);
+    result = (rect.width + PANGO_SCALE - 1) / PANGO_SCALE;
++#elif defined(USE_XFT)
++   result = XftWidth(ft, utf8String, strlen(utf8String));
+ #else
+    result = XTextWidth(fonts[ft], utf8String, strlen(utf8String));
+ #endif
+@@ -373,6 +402,10 @@
+    XftDraw *xd;
+    PangoLayoutLine *line;
+    XftColor *xc;
++#elif defined(USE_XFT)
++   XftDraw *xd;
++   static const char ELLIPSIS[] = "\342\200\246";
++   int textWidth;
+ #else
+    XGCValues gcValues;
+    unsigned long gcMask;
+@@ -415,6 +448,26 @@
+       y * PANGO_SCALE + font_ascents[font]);
+ 
+    JXftDrawDestroy(xd);
++#elif defined(USE_XFT)
++
++   xd = XftDrawCreate(display, d, rootVisual, rootColormap);
++   JXftDrawSetClip(xd, renderRegion);
++   textWidth = XftWidth(font, utf8String, len);
++   if(textWidth > width) {
++      /* Drop whole characters until the text and an ellipsis fit. */
++      const int dots = XftWidth(font, ELLIPSIS, 3);
++      while(len > 0 && textWidth + dots > width) {
++         do {
++            len -= 1;
++         } while(len > 0 && (utf8String[len] & 0xC0) == 0x80);
++         textWidth = XftWidth(font, utf8String, len);
++      }
++      XftDrawStringUtf8(xd, GetXftColor(color), fonts[font], x + textWidth,
++         y + fonts[font]->ascent, (const FcChar8*)ELLIPSIS, 3);
++   }
++   XftDrawStringUtf8(xd, GetXftColor(color), fonts[font], x,
++      y + fonts[font]->ascent, (const FcChar8*)utf8String, len);
++   JXftDrawDestroy(xd);
+ #else
+ 
+    gcMask = GCGraphicsExposures;

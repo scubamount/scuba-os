@@ -1,0 +1,5 @@
+NAME="scuba-os"
+ID=scuba
+ID_LIKE=alpine
+VERSION_ID=0.1.0
+PRETTY_NAME="scuba-os 0.1.0"
