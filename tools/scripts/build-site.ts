@@ -50,6 +50,23 @@ const bundle = async (entry: string) => Buffer.from((await build({ entryPoints: 
 const css = (await build({ stdin: { contents: (text(`${site}style.css`) + lanes).replaceAll('FONT_HOST', fonts.host!.replace('assets/', '')).replaceAll('FONT_MARTIAN', fonts.martian!.replace('assets/', '')), loader: 'css' }, minify: true, write: false })).outputFiles[0]!.text;
 Object.assign(values, { fontHost: fonts.host!, fontMartian: fonts.martian!, css: put('assets', 'site', 'css', css), first: put('app', 'first', 'js', await bundle('first.ts')), main: put('app', 'site', 'js', await bundle('main.ts')) });
 writeFileSync(`${out}index.html`, text(`${site}index.html`).replace(/\{\{(\w+)\}\}/g, (_, k: string) => { const v = values[k]; if (v === undefined || /NaN|undefined/.test(v)) throw new Error(`site/index.html asks for {{${k}}}: ${v}`); return v; }));
+// Without this file, Cloudflare Pages answers each wrong address with the front page. The address can have any depth, so the links start at the root of the site.
+const base = url ? new URL(url).pathname : '/';
+writeFileSync(`${out}404.html`, `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Page not found: scuba-os</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="${base}${values.css}">
+</head>
+<body class="lost">
+<main><h1>This page does not exist.</h1><p>The computer is still here.</p><a class="act" href="${base}">Go to the computer</a></main>
+</body>
+</html>
+`);
 writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/'));
 const headers = text(`${root}web/public/_headers`).replace("img-src 'self' data:;", "img-src 'self' data:; font-src 'self'; manifest-src 'self';"); if (!headers.includes('font-src')) throw new Error('web/public/_headers changed: no img-src to extend');
 writeFileSync(`${out}licenses.txt`, text(`${root}guest/NOTICES.txt`));  // whoever serves the guest also gives its licenses

@@ -9,6 +9,8 @@
 
 A Linux desktop that runs inside a browser tab. It has a terminal, a text editor and a file manager, and no server runs it. Close the tab and the computer stops.
 
+**[Try it now](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
+
 The same computer is one program for your terminal, and an MCP server for your AI agent. Use it to try a command, test a script, or give an agent a machine that it can break.
 
 ```bash

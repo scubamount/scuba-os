@@ -254,3 +254,6 @@ html:not(.js) { scrollbar-width: auto; }
 /* On the narrowest phones the mark stands for the name. */
 @media (max-width: 374px) { .name span { display: none; } .chart { padding: 16px 14px; } .who { font-size: 1rem; white-space: nowrap; } .when b { font-size: 1rem; } .bill dt { font-size: .75rem; } }
 @media (forced-colors: active) { :root { scrollbar-width: auto; } .gauge { display: none; } .track i { background: CanvasText; } }
+/* 404.html */
+.lost main { min-height: 100vh; min-height: 100svh; display: grid; align-content: center; justify-items: start; gap: 28px; padding: 40px clamp(20px, 6vw, 96px); color: var(--foam); }
+.lost h1 { font-size: clamp(2.5rem, 8vw, 6.5rem); max-width: 12ch; } .lost p { font-size: 1.25rem; margin: 0; }

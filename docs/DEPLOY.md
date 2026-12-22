@@ -24,18 +24,24 @@ Use an origin that holds nothing else of value. `SharedArrayBuffer` gives precis
 
 ## Hosts
 
-Only `scuba serve` was tested. The other settings follow the documentation of each host. After you deploy, run the check at the end of this page.
+Only `scuba serve` and Cloudflare Pages were tested. The other settings follow the documentation of each host. After you deploy, run the check at the end of this page.
 
 ### Cloudflare Pages
 
 The website, with the desktop at `/computer/`:
 
 ```bash
+npx wrangler login
+npx wrangler pages project create <project> --production-branch main --force
 SITE_URL=https://<project>.pages.dev/ npm run site
-npx wrangler pages deploy dist-site --project-name <project>
+npx wrangler pages deploy dist-site --project-name <project> --branch main
 ```
 
-`wrangler` asks you to sign in, and makes the project the first time. For the desktop alone, upload `dist/`. Cloudflare reads the `_headers` file of the folder. `! Cache-Control` in it removes the value of an earlier rule before the new one is set.
+Create the project once. Without `--force`, `wrangler` 4.177 tries to make a Worker instead, and stops with an error. https://scubaos.pages.dev/ is made this way. On 2026-12-22 Cloudflare Pages ignored `Range` for the disk image, so the page downloads the whole image once, 7.7 MB.
+
+Whoever serves the guest also gives its source. If the release is not public, put `scuba-os-<version>-source.tar` on the site too. A file on Cloudflare Pages can have 25 MiB at most, so split it.
+
+For the desktop alone, upload `dist/`. Cloudflare reads the `_headers` file of the folder. `! Cache-Control` in it removes the value of an earlier rule before the new one is set.
 
 Netlify also reads a file with this name, but `!` is Cloudflare syntax. Delete those lines there, and check the headers of each file type.
 
