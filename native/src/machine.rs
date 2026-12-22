@@ -39,7 +39,9 @@ pub fn main() -> Result<(), String> {
         let size = im.size; let cow = Cow::new(im, i == 0); blocks.push(cow.blocks.clone()); disks.push((Box::new(cow), size, i == 0));
     } }
     let (tx, rx) = mpsc::sync_channel(256);
-    std::thread::spawn(move || { let mut r = io::stdin().lock(); while let Ok(m) = wire::recv(&mut r) { if tx.send(m).is_err() { return; } } std::process::exit(0) });  // the parent is gone
+    let (up, begun) = mpsc::channel();
+    std::thread::spawn(move || { let _ = up.send(()); let mut r = io::stdin().lock(); while let Ok(m) = wire::recv(&mut r) { if tx.send(m).is_err() { return; } } std::process::exit(0) });  // the parent is gone
+    let _ = begun.recv();  // glibc registers a new thread with the kernel, and the sandbox does not allow that: the thread must run first
     if cfg["os_sandbox"] != false { lockdown::apply().map_err(|e| format!("the operating system sandbox did not start: {e}"))?; }
     if cfg["probe"] == true { return wire::send(&mut io::stdout(), &json!({ "leaks": lockdown::leaks() }), &[]).map_err(|e| e.to_string()); }
 

@@ -19,6 +19,8 @@ test('the console works through a pipe', () => assert.match(run(['shell'], 'echo
 const frame = (j: unknown) => { const b = Buffer.from(JSON.stringify(j)), h = Buffer.alloc(8); h.writeUInt32LE(b.length); return Buffer.concat([h, b]); };
 /** The machine process ends when its input closes, so the input stays open until the answer is here. */
 const probe = (os_sandbox: boolean) => new Promise<string[]>((ok, no) => { const p = spawn(bin, ['vm'], { stdio: ['pipe', 'pipe', 'inherit'] }); let b = Buffer.alloc(0); p.stdout.on('data', (d: Buffer) => { b = Buffer.concat([b, d]); }).on('close', () => { try { ok(JSON.parse(b.subarray(8).toString()).leaks); } catch (e) { no(e as Error); } }); p.stdin.write(frame({ mode: 'shell', dist: fileURLToPath(new URL('../../dist', import.meta.url)), probe: true, os_sandbox })); });
+// On one processor, the sandbox used to close before the input thread had started, and glibc then stopped the process.
+test('a machine starts on a computer with one processor', { skip: process.platform !== 'linux' && 'needs taskset' }, () => { for (let i = 0; i < 10; i++) { const r = spawnSync('taskset', ['-c', '0', bin, 'run', 'echo', 'up'], { encoding: 'utf8', timeout: 20_000 }); assert.equal(r.stdout, 'up\n', r.stderr); } });
 test('the machine process cannot use files, network or programs', async () => { assert.deepEqual(await probe(true), []); assert.deepEqual(await probe(false), ['read a file', 'write a file', 'open a server socket', 'reach the network', 'start a program'], 'the probe itself must be able to fail'); });
 
 describe('serve', () => {
