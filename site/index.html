@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>scuba-os: a real Linux computer in a browser tab</title>
-<meta name="description" content="A Linux desktop in a browser tab. {{all}} MB in all, and no server runs it. For people, and for AI agents that need a computer they can break.">
+<meta name="description" content="A Linux desktop in a browser tab, and an MCP server that gives an AI agent a computer it can break and put back. {{all}} MB in all.">
 <meta name="theme-color" content="#0b1e24">
 <meta property="og:type" content="website">
 <meta property="og:title" content="scuba-os: a real Linux computer in a browser tab">
-<meta property="og:description" content="A Linux desktop in {{all}} MB. It starts in {{start}} ms on an Apple M4 Pro, and one click puts it back when you break it.">
+<meta property="og:description" content="A Linux desktop in {{all}} MB. It starts in {{start}} ms on an Apple M4 Pro, and one click puts it back when you break it. An AI agent can use it over MCP.">
 <meta property="og:image" content="{{url}}assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -16,6 +16,7 @@
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
 <link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="alternate" type="text/markdown" href="llms.txt" title="For AI agents">
 <link rel="manifest" href="assets/site.webmanifest">
 <link rel="preload" href="{{fontHost}}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{css}}">
@@ -26,7 +27,7 @@
 <header class="bar">
   <a class="name" href="#top" aria-label="scuba-os, to the top"><svg viewBox="0 0 32 32" aria-hidden="true"><path class="mask" d="M7 6h18a5 5 0 0 1 5 5v7a7 7 0 0 1-7 7h-2.5L16 19.5 11.5 25H9a7 7 0 0 1-7-7v-7a5 5 0 0 1 5-5z"/><path class="prompt" d="M9 10.5l4 3.5-4 3.5M18.2 10.4h6.2v6.2h-6.2z"/></svg><span>scuba-os</span></a>
   <output class="live" id="live">A picture of the computer</output>
-  <nav class="nav" aria-label="Sections"><a href="#speed">Speed</a><a href="#undo">Undo</a><a href="#size">Size</a><a href="#agents">Agents</a><a href="#limits">Limits</a></nav>
+  <nav class="nav" aria-label="Sections"><a href="#uses">Uses</a><a href="#agents">Agents</a><a href="#tools">Tools</a><a href="#undo">Undo</a><a href="#speed">Speed</a><a href="#size">Size</a><a href="#limits">Limits</a></nav>
   <a class="act get" href="#start">Get scuba</a>
   <button class="menu" type="button" popovertarget="contents">Menu</button>
 </header>
@@ -36,10 +37,13 @@
   <p>Contents</p>
   <ul>
     <li><a href="#top">Use the computer</a></li>
-    <li><a href="#speed">How fast it starts</a></li>
+    <li><a href="#uses">What it is good for</a></li>
+    <li><a href="#agents">Agents at work in it</a></li>
+    <li><a href="#copies">Two copies, two ideas</a></li>
+    <li><a href="#tools">The twelve tools</a></li>
     <li><a href="#undo">Break it and undo</a></li>
+    <li><a href="#speed">How fast it starts</a></li>
     <li><a href="#size">What is in {{all}} MB</a></li>
-    <li><a href="#agents">For AI agents</a></li>
     <li><a href="#start">Get scuba</a></li>
     <li><a href="#limits">What it does not do</a></li>
   </ul>
@@ -52,8 +56,8 @@
     <div class="intro" id="intro">
       <h1><span><i>A real Linux <b>computer,</b></i></span> <span><i>in this tab.</i></span></h1>
       <div class="side">
-        <p class="lead">A whole desktop that runs inside your browser. No server runs it. Use it, hand it to an AI agent, or break it and put it back.</p>
-        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="computer/">Open full screen</a></p>
+        <p class="lead">A whole desktop inside your browser, with no server. Use it yourself, or give your AI agent its own to break and restore.</p>
+        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="#agents">See an agent use it</a></p>
         <dl class="proof"><div><dt>the whole computer</dt><dd>{{all}} MB</dd></div><div><dt>to a desktop, Apple&nbsp;M4&nbsp;Pro</dt><dd>{{start}} ms</dd></div><div><dt>to undo a mistake</dt><dd>{{restore}} ms</dd></div></dl>
       </div>
       <button class="link" id="hold" type="button" hidden>Stop the typing</button>
@@ -81,6 +85,89 @@
   </div>
 </section>
 
+<section class="uses" id="uses" data-ask="use">
+  <div class="wrap">
+    <div class="say">
+      <h2 data-in>What it is good for</h2>
+      <p class="lead" data-in>Work that you do not want on your real computer. There is a real run behind each of these.</p>
+    </div>
+    <ul>
+      <li data-in><h3>Give an agent its own computer</h3><p>It runs commands, edits files and tests scripts in there. It sees only the files that somebody puts in.</p><a href="#agents" data-job="sh">See it test a script</a></li>
+      <li data-in><h3>Break things on purpose</h3><p>Try <code>rm -rf</code>, a bad setting, or an upgrade that you do not trust. Take a snapshot first, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
+      <li data-in><h3>Look inside an installer</h3><p>Run the script here first, and list each file that it makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
+      <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines. Try a different idea in each.</p><a href="#copies">See both copies</a></li>
+      <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen. Your own desktop stays as it is.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
+      <li data-in><h3>Repeat a test from the same start</h3><p>{{trialCount}} trials took {{trials}}&nbsp;s, and each one began from the same state. Use it to score agents, or to chase a test that fails sometimes.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">Read how</a></li>
+      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour finished in {{hour}}&nbsp;ms. The clock inside showed the full hour. For timers and time limits, from JavaScript.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">Read how</a></li>
+      <li data-in><h3>Do one job, then throw it away</h3><p>A new machine for one command. Ten of them, all at once, took {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
+      <li data-in><h3>Try a RISC-V build</h3><p>A Go program, built on a Mac for RISC-V Linux, ran in {{riscv}}&nbsp;s. That includes the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">Read how</a></li>
+      <li data-in><h3>Put Linux in a web page</h3><p>For a demo, a lesson, or a manual with commands that run. Visitors install nothing.</p><a href="#start">See the code</a></li>
+    </ul>
+  </div>
+</section>
+
+<section class="agents" id="agents" data-ask="use">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-in>Give your agent a computer it can break</h2>
+      <p class="lead" data-in>The <code>scuba</code> program is an MCP server, so an AI agent can use the computer as its own. These are real sessions of Claude Code: each request, each call, and the time it took.</p>
+    </div>
+    <div class="session" id="session" data-in>
+      <div class="jobs">{{tabs}}<button type="button" class="link" id="pause">Pause</button></div>
+{{jobs}}
+    </div>
+  </div>
+</section>
+
+<section class="copies" id="copies" data-ask="use">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-in>Try two ideas from the same moment</h2>
+      <p class="lead" data-in>One call copies a running machine. Here the agent has a slow script to improve. It saves the machine, makes two copies, tries a different fix in each, and keeps the better one.</p>
+    </div>
+    <div class="split" data-in>
+      <div class="origin"><h3>The script as it was</h3><pre>while read -r l; do
+  grep -qxF "$l" out.txt ||
+    echo "$l" &gt;&gt; out.txt
+done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a snapshot, in {{snapTime}}.</p></div>
+      <i class="fork" aria-hidden="true"></i>
+      <div class="branch kept"><h3>First copy</h3><p>Running in {{copyA}}</p><pre>awk '!seen[$0]++' in.txt</pre><p class="time">{{timeA}} s</p><p class="end">Same output. Kept.</p></div>
+      <div class="branch lost-one"><h3>Second copy</h3><p>Running in {{copyB}}</p><pre>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</pre><p class="time">{{timeB}} s</p><p class="end">Same output. Deleted.</p></div>
+    </div>
+    <p class="source">A real session too. The agent first gave the name of the snapshot instead of its number, and two calls failed. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Every call of all five sessions</a></p>
+  </div>
+</section>
+
+<section class="tools" id="tools" data-ask="ease">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-in>Twelve tools, one line to add them</h2>
+      <p class="lead" data-in>This line is for Claude Code. Another MCP client needs the same command: <code>scuba mcp</code>. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Read the agent guide</a></p>
+    </div>
+    <p class="line" data-in><code id="c5">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c5">Copy</button></p>
+    <div class="kit" data-in>
+{{tools}}
+    </div>
+    <ul class="notes" data-in>
+      <li><b>No network</b> until you name the hosts that a machine may reach.</li>
+      <li><b>{{memory}} MB</b> of memory for a machine with its desktop open. There is no browser behind it.</li>
+      <li><b>8 machines</b> at the same time, or more if you allow it.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="undo" id="undo" data-ask="use">
+  <div class="wrap">
+    <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
+    <div class="say">
+            <p class="lead" data-in>This is the computer from the top of the page, not a film. Delete its whole system, then go back to the moment before.</p>
+      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
+      <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
+    </div>
+    <div class="slot" id="slot-undo" data-moment="undo"><img src="assets/poster.webp" width="960" height="640" alt="" loading="lazy" decoding="async"></div>
+  </div>
+</section>
+
 <section class="speed" id="speed" data-ask="speed">
   <div class="wrap">
     <div class="head">
@@ -105,18 +192,6 @@
   </div>
 </section>
 
-<section class="undo" id="undo" data-ask="use">
-  <div class="wrap">
-    <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
-    <div class="say">
-            <p class="lead" data-in>This is the computer from the top of the page, not a film. Delete its whole system, then go back to the moment before.</p>
-      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
-      <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
-    </div>
-    <div class="slot" id="slot-undo" data-moment="undo"><img src="assets/poster.webp" width="960" height="640" alt="" loading="lazy" decoding="async"></div>
-  </div>
-</section>
-
 <section class="size" id="size" data-ask="size">
   <div class="pin">
     <div class="wrap">
@@ -131,26 +206,6 @@
       </dl>
     </div>
     <canvas id="squares" data-squares="{{squares}}" role="img" aria-label="{{allKb}} squares, one for each kilobyte. The processor is {{core}} of them."></canvas>
-  </div>
-</section>
-
-<section class="agents" id="agents" data-ask="use">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-in>Give your agent a computer it can break</h2>
-      <p class="lead" data-in>One program, <code>scuba</code>, is also an MCP server. An agent starts a machine, runs commands, looks at the screen, and undoes its own mistakes. This is a recorded session, with its real answers and times.</p>
-    </div>
-    <div class="session" id="session" data-in>
-      <ol class="calls">
-{{calls}}
-      </ol>
-      <div class="seen"><img id="seen" src="assets/agent-0.webp" width="960" height="640" alt="What the agent sees: the screen of its machine after this step." loading="lazy" decoding="async"><p id="said"><b>vm_create</b> desktop, 960 x 640</p><p class="acts"><button type="button" class="quiet" id="pause">Pause the session</button></p></div>
-    </div>
-    <ul class="notes" data-in>
-      <li><b>No network</b> until you name the hosts it may reach.</li>
-      <li><b>A copy of a machine</b> takes one call, so an agent can try two ideas from the same point.</li>
-      <li><b>{{memory}} MB</b> of memory for a machine with its desktop open, without a browser.</li>
-    </ul>
   </div>
 </section>
 
@@ -189,6 +244,7 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
     <ul>
       <li><a href="https://github.com/scubamount/scuba-os">Source on GitHub</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/releases">Releases</a></li>
+      <li><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Guide for agents</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/ARCHITECTURE.md">How it works</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/THIRD_PARTY.md">Parts and licenses</a></li>
       <li><a href="licenses.txt">Guest licenses</a></li>

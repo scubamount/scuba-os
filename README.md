@@ -23,18 +23,9 @@ curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba
 
 Then open http://localhost:8080. The program is one file, for macOS on Apple silicon or Linux on x86-64 with glibc 2.39 or later. For one command in a clean machine, use `./scuba run uname -a`. It starts a machine, runs the command and deletes the machine, in about 100 ms.
 
-## Delete everything, then undo it
-
-A snapshot holds the memory and the disk. This is `rm -rf /*` on the live computer, at true speed.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/undo-phone-still.webp">
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/undo-still.webp">
-  <source media="(max-width: 600px)" srcset="docs/media/undo-phone.webp">
-  <img src="docs/media/undo.webp" width="100%" alt="Break it. Put it back. A click deletes the whole system, and the terminal cannot find ls. Another click brings back the memory and the disk in about 3 ms.">
-</picture>
-
 ## Give your agent a computer that it can break
+
+`scuba` is an MCP server with 12 tools. An agent makes a machine, runs commands, clicks, types, looks at the screen, and goes back when something goes wrong.
 
 ```bash
 claude mcp add scuba -- "$PWD/scuba" mcp
@@ -49,13 +40,48 @@ claude mcp add scuba -- "$PWD/scuba" mcp
 
 </details>
 
-The agent gets 12 tools. It makes machines, runs commands, reads and writes files, looks at the screen, clicks, types, and goes back when something goes wrong. A machine has no network until you name a host with `--allow <host>`.
+This is Claude Code with a real request. The calls, the pictures and the times are from the recording.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/agent-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/agent-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/agent-phone.webp">
-  <img src="docs/media/agent.webp" width="100%" alt="A recorded session with eight MCP calls: create a machine, write a file, run it, take a snapshot, open a terminal, delete the system, restore, and check the files. Each call shows its real answer and time.">
+  <img src="docs/media/agent.webp" width="100%" alt="The request: with only the mouse and the keyboard, write a shopping list in the text editor and save it. Six calls follow: create a machine, look at the screen, three times use the mouse and the keyboard, and check the file with a command. The answer: the list is saved, and a command shows that the file is right.">
+</picture>
+
+**One call copies a running machine.** An agent can try two fixes from the same moment and keep the better one. Here it made a slow script faster:
+
+<picture>
+  <source media="(max-width: 600px)" srcset="docs/media/copies-phone.webp">
+  <img src="docs/media/copies.webp" width="100%" alt="The script as it was takes 7.52 seconds. After a snapshot there are two copies. The first copy uses awk, takes 0.06 seconds, and is kept. The second copy uses sort, takes 0.40 seconds, and is deleted.">
+</picture>
+
+A machine has no network until you name a host with `--allow <host>`. [The guide for agents](docs/MCP.md) has the tools, the setup and the limits, and [every call of five sessions](docs/agent-sessions.md) is there to read.
+
+## What it is good for
+
+| Use | How |
+|---|---|
+| Let an agent run commands, edit files and test scripts away from your real computer | [A session](docs/MCP.md#test-a-script) |
+| Break things on purpose, then go back | [A session](docs/MCP.md#break-things-on-purpose) |
+| See what an install script changes before you run it | [A session](docs/MCP.md#look-inside-an-installer) |
+| Try two fixes from one snapshot | [A session](docs/MCP.md#compare-two-fixes) |
+| Test a program with windows, while your own desktop stays as it is | [A session](docs/MCP.md#test-a-program-with-windows) |
+| Repeat a test from the same start: 100 trials in 1.2 s | [How](docs/MCP.md#repeat-a-test-from-the-same-start) |
+| Skip the waiting: a script that sleeps for an hour, done in 31 ms | [How](docs/MCP.md#skip-the-waiting) |
+| Do one job in a new machine: ten at once in 0.15 s | [`scuba run`](docs/MCP.md#do-one-job-then-throw-it-away) |
+| Test a RISC-V build without the hardware | [How](docs/MCP.md#try-a-risc-v-build) |
+| Put a working Linux in a demo, a lesson or a manual | [The code](#put-it-in-your-page) |
+
+## Delete everything, then undo it
+
+A snapshot holds the memory and the disk. This is `rm -rf /*` on the live computer, at true speed.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/undo-phone-still.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/undo-still.webp">
+  <source media="(max-width: 600px)" srcset="docs/media/undo-phone.webp">
+  <img src="docs/media/undo.webp" width="100%" alt="Break it. Put it back. A click deletes the whole system, and the terminal cannot find ls. Another click brings back the memory and the disk in about 3 ms.">
 </picture>
 
 ## From nothing to a desktop
@@ -115,6 +141,7 @@ The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the me
 
 | To learn about | Read |
 |---|---|
+| How to give it to an agent | [docs/MCP.md](docs/MCP.md) |
 | The parts, and how they work together | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | The decisions, and their reasons | [docs/adr](docs/adr) |
 | How to build, test and change it | [CONTRIBUTING.md](CONTRIBUTING.md) |

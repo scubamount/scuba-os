@@ -25,7 +25,7 @@ function start(): Promise<Sandbox> {
     const lacks = missingFeatures(); if (lacks.length) { status('This browser cannot run it here'); throw new Error(`This browser lacks ${lacks.join(', ')}.`); }
     status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; use.hidden = false; off(back, true); off(wreck, false); };
     try {
-      const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms, in this tab`, true); yours(ms);
+      const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: ', in this tab' })); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
       await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); vm = window.scuba = m; $('#whole').textContent = 'It never stopped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
     } catch (e) { drop(); status('The computer did not start. Try again.'); throw e; }
@@ -145,14 +145,18 @@ function draw(force = false): void {
 }
 watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
 
-// ---- agents
-const steps = $$<HTMLButtonElement>('.calls button'), pause = $<HTMLButtonElement>('#pause'), picture = $<HTMLImageElement>('#seen'), said = $('#said'); let step = 0, timer = 0, held = false, paused = still;
-function show(i: number): void { step = i; steps.forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); picture.src = `assets/agent-${i}.webp`; const c = steps[i]!; said.replaceChildren(Object.assign(document.createElement('b'), { textContent: c.querySelector('b')!.textContent }), ` ${c.querySelector('.args')!.textContent}`); }
-const tick = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % steps.length); tick(); }, step === steps.length - 1 ? 5200 : steps[step]!.querySelector('b')!.textContent === 'act' ? 3400 : 1700); };  // only `act` changes the picture
-const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play the session' : 'Pause the session'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; show((step + 1) % steps.length); tick(); } };  // the pointer is on the button, and that must not hold the session
-steps.forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; });  // a step that the visitor chose stays
-const session = $('#session'); session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
-watch(session, (on) => { if (on) { steps.forEach((_, i) => { new Image().src = `assets/agent-${i}.webp`; }); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
+// ---- agents: one session at a time, one step at a time
+const asked = $$('.job'), tabs = $$<HTMLButtonElement>('.jobs button[aria-pressed]'), pause = $<HTMLButtonElement>('#pause'), session = $('#session'); let job = 0, step = 0, timer = 0, held = false, paused = still;
+const steps = () => [...asked[job]!.querySelectorAll<HTMLButtonElement>('.calls button')], backs = () => [...asked[job]!.querySelectorAll<HTMLElement>('.back')]; step = steps().findIndex((b) => b.hasAttribute('aria-current'));
+function show(i: number): void { step = i; steps().forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); backs().forEach((b, j) => { b.toggleAttribute('data-on', i === j); }); }
+const tick = () => { clearTimeout(timer); const all = steps(); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % all.length); tick(); }, step === all.length - 1 ? 5200 : backs()[step]!.matches('pre') || all[step]!.textContent!.startsWith('act') ? 3000 : 1300); };
+const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play' : 'Pause'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; show((step + 1) % steps().length); tick(); } };  // the pointer is on the button, and that must not hold the session
+const ready = () => { for (const i of asked[job]!.querySelectorAll('img')) i.loading = 'eager'; };
+tabs.forEach((t, j) => { t.onclick = () => { job = j; tabs.forEach((x, k) => { x.setAttribute('aria-pressed', String(k === j)); }); asked.forEach((x, k) => { x.toggleAttribute('data-on', k === j); }); step = steps().findIndex((b) => b.hasAttribute('aria-current')); if (!paused) { held = false; show(0); tick(); } ready(); }; });
+for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); $(`[data-tab=${a.dataset.job}]`).click(); session.scrollIntoView(); $(`[data-tab=${a.dataset.job}]`).focus({ preventScroll: true }); held = false; });
+asked.forEach((x) => { x.querySelectorAll<HTMLButtonElement>('.calls button').forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; }); });  // a step that the visitor chose stays
+session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
+watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
 
 // ---- copy
 for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const code = $(`#${b.dataset.copy}`); try { await navigator.clipboard.writeText(code.textContent!); b.textContent = 'Copied'; } catch { getSelection()!.selectAllChildren(code); b.textContent = 'Selected'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
@@ -170,7 +174,7 @@ command.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventD
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
 
 // ---- the gauge, and the place in the page
-const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], LIGHT = new Set(['speed', 'undo', 'start', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
+const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], LIGHT = new Set(['uses', 'copies', 'speed', 'undo', 'start', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
 for (const s of sections) if (s.id !== 'top') { const i = document.createElement('i'); i.dataset.for = s.id; rail.prepend(i); }
 function where(): void {
   pending = 0; const max = root.scrollHeight - innerHeight, room = rail.clientHeight - 44; gauge.style.setProperty('--at', `${(scrollY / Math.max(1, max)) * room}px`);

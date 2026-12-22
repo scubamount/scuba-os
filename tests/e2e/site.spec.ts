@@ -62,8 +62,8 @@ test('the keyboard focus never gets lost, and the page says what happened', asyn
   await to(page, '#start'); await page.locator('#command').fill('poweroff -f'); await page.locator('#run').click(); await expect(page.locator('#answer')).toHaveText(/^The computer stopped/, { timeout: 25_000 });
 });
 test('Play moves the session while the pointer and the focus are on the button', async ({ page }) => {
-  await page.goto('/'); await to(page, '#agents'); await page.locator('.calls button').nth(2).click(); await page.waitForTimeout(3000); await expect(page.locator('.calls button').nth(2)).toHaveAttribute('aria-current', 'step');
-  await page.locator('#pause').click(); await expect(page.locator('#pause')).toHaveText('Pause the session'); await expect(page.locator('.calls button').nth(3)).toHaveAttribute('aria-current', 'step'); await expect(page.locator('.calls button').nth(4)).toHaveAttribute('aria-current', 'step', { timeout: 5000 });
+  await page.goto('/'); await to(page, '#agents'); await page.locator('.job[data-on] .calls button').nth(2).click(); await page.waitForTimeout(3000); await expect(page.locator('.job[data-on] .calls button').nth(2)).toHaveAttribute('aria-current', 'step');
+  await page.locator('#pause').click(); await expect(page.locator('#pause')).toHaveText('Pause'); await expect(page.locator('.job[data-on] .calls button').nth(3)).toHaveAttribute('aria-current', 'step'); await expect(page.locator('.job[data-on] .calls button').nth(4)).toHaveAttribute('aria-current', 'step', { timeout: 5000 });
 });
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -80,12 +80,20 @@ test('scrolling takes the computer apart and puts it together again, both ways',
   for (const [share, part] of [[0, undefined], [0.3, 'screen'], [0.43, 'linux'], [0.56, 'processor'], [0.69, 'memory'], [0.81, 'disk'], [1, 'all'], [0.43, 'linux'], [0, undefined]] as const) { await to(page, '#top', share); await expect.poll(now, `at ${share}`).toEqual(part ? [part] : []); }
 });
 test('the agent session, the contents and the copy buttons work', async ({ page }) => {
-  await page.goto('/'); await to(page, '#agents'); await page.locator('.calls button').nth(5).click(); await expect(page.locator('#seen')).toHaveAttribute('src', 'assets/agent-5.webp'); await expect(page.locator('.calls [aria-current]')).toHaveCount(1);
+  await page.goto('/'); await to(page, '#agents'); await page.locator('.job[data-on] .calls button').nth(3).click(); await expect(page.locator('.job[data-on] .back:visible img')).toHaveAttribute('src', 'assets/agents/gui-3.webp'); await expect(page.locator('.back:visible')).toHaveCount(1); await expect(page.locator('.job[data-on] .calls [aria-current]')).toHaveCount(1);
   await page.locator('.nav a[href="#size"]').click(); await expect(page.locator('.nav a[aria-current]')).toHaveText('Size');
   await page.setViewportSize({ width: 800, height: 900 }); await page.locator('.menu').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#contents')).toBeVisible(); await page.locator('#contents a[href="#start"]').click(); await expect(page.locator('#contents')).toBeHidden(); await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('#start')!.getBoundingClientRect().top))).toBeLessThan(80);
   await page.locator('[data-copy=c2]').click(); await expect(page.locator('[data-copy=c2]')).toHaveText(/Copied|Selected/);
   for (const a of await page.locator('a[href^="#"]').all()) expect(await page.locator((await a.getAttribute('href'))!).count(), (await a.getAttribute('href'))!).toBe(1);
 });
+test('each use leads to its own session', async ({ page }) => {
+  await page.goto('/'); const links = page.locator('#uses a[data-job]'); expect(await links.count()).toBe(4);
+  for (const a of await links.all()) { const id = (await a.getAttribute('data-job'))!; await a.click(); await expect(page.locator('.job:visible')).toHaveCount(1); await expect(page.locator(`.job[data-job=${id}]`)).toBeVisible(); await expect(page.locator(`[data-tab=${id}]`)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.jobs')).toBeInViewport(); }
+});
+test('a script that sleeps for an hour does not take an hour', async ({ page }) => {
+  await page.goto('/computer/'); const r = await page.evaluate(async () => { const { launch } = await import(new URL('../app/scuba.js', location.href).href) as typeof import('../../web/src/browser.ts'), vm = await launch({ mode: 'shell', clock: 'virtual' }), a = performance.now(), x = await vm.exec('a=$(date +%s); sleep 3600; b=$(date +%s); echo $((b-a))', { timeoutMs: 8_000_000 }); vm.kill(); return { out: x.stdout, ms: performance.now() - a }; }); expect(r.out).toBe('3600\n'); expect(r.ms).toBeLessThan(5000);
+});
+test('agents get a text of their own', async ({ request }) => { const r = await request.get('/llms.txt'), t = await r.text(); expect(r.status()).toBe(200); expect(t.match(/^- \w+: /gm)!.length).toBeGreaterThanOrEqual(12); expect(t).not.toMatch(/\{\{|NaN|undefined/); });
 test('a visitor can change the command in the page and run it', async ({ page }) => {
   await page.goto('/'); await live(page); await to(page, '#start'); const c = page.locator('#command'); await c.scrollIntoViewIfNeeded(); await page.waitForTimeout(700);
   await page.locator('#run').click(); await expect(page.locator('#answer')).toContainText(/Exit code 0, in [\d.,]+ ms\s*Linux scuba .*riscv64/);

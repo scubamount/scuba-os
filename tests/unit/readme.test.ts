@@ -12,3 +12,13 @@ test('the README has the medians of docs/BENCHMARKS.md', () => {
 });
 test('every file that the README names is there', () => { const named = [...readme.matchAll(/\]\((?!http)([^)#]+)\)|(?:src|srcset)="([^"]+)"/g)].map((m) => m[1] ?? m[2]!); assert.ok(named.length > 25); for (const f of named) assert.ok(existsSync(new URL(f, root)), f); });
 test('every picture in docs/media is used', () => { for (const f of readdirSync(new URL('docs/media/', root))) assert.ok(readme.includes(`docs/media/${f}`), f); });
+test('the agent guide lists the tools of the server, and the options of the program', () => {
+  const guide = text('docs/MCP.md'), tools = [...text('native/src/mcp.rs').matchAll(/^\s*tool\("(\w+)"/gm)].map((m) => m[1]); assert.equal(tools.length, 12);
+  assert.deepEqual([...guide.matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]), tools); for (const m of guide.matchAll(/^\| `(--[\w-]+)/gm)) assert.ok(text('native/src/main.rs').includes(m[1]!), m[1]);
+});
+test('the times of the uses are the measured ones', () => {
+  const u = JSON.parse(text('site/uses.json')) as Record<string, number>, s = (n: number, d: number) => (n / 1000).toFixed(d);
+  for (const doc of [readme, text('docs/MCP.md')]) { assert.match(doc, new RegExp(`${u.trialCount} trials (?:in|took) ${s(u.trials!, 1)} s`)); assert.ok(doc.includes(s(u.ten!, 2)), 'ten machines'); assert.ok(doc.includes(`in ${u.hour} ms`), 'the hour'); } assert.ok(text('docs/MCP.md').includes(`ran in ${s(u.riscv!, 2)} seconds`));
+});
+test('docs/agent-sessions.md is made from the recordings', async () => { assert.equal(text('docs/agent-sessions.md'), (await import('../../tools/scripts/agent-story.ts')).sessions()); });
+test('the links inside the agent guide lead somewhere', () => { const anchors = [...text('docs/MCP.md').matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-')); for (const doc of [readme, text('docs/MCP.md'), text('site/index.html')]) for (const m of doc.matchAll(/(?:MCP\.md|\]\()#([\w-]+)/g)) if (m[0].startsWith('MCP') || doc.startsWith('# Give')) assert.ok(anchors.includes(m[1]!), m[1]); });

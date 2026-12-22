@@ -1,0 +1,58 @@
+# scuba-os
+
+> A real Linux computer for people and AI agents. It runs in a browser tab with no server behind it, and as one program, `scuba`, that is also an MCP server. An agent can make a machine, run commands, use programs with windows, break it, and go back to a snapshot.
+
+## Give it to an agent
+
+Get the program (macOS on Apple silicon, or Linux on x86-64):
+
+    curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz
+
+Claude Code:
+
+    claude mcp add scuba -- "$PWD/scuba" mcp
+
+Another MCP client: run the command `scuba mcp` as a local server over standard input and output.
+
+## The 12 tools
+
+{{toolText}}
+
+## Good for
+
+- Run commands, edit files and test scripts away from the real computer.
+- Break things on purpose, then restore a snapshot.
+- List what an install script changes before somebody runs it for real.
+- Copy one snapshot into two machines and compare two fixes.
+- Test a program with windows, with clicks, keys and pictures.
+- Repeat a test from the same start: {{trialCount}} trials took {{trials}} s.
+- Skip idle time (JavaScript only): a script that sleeps for an hour finished in {{hour}} ms.
+- Do one job in a new machine: `scuba run <command>`.
+- Test a program that was built for 64-bit RISC-V Linux.
+- Put a working Linux in a web page.
+
+## Numbers
+
+Apple M4 Pro, middle of three runs.
+
+- Start to a shell: {{shellNative}} ms with the program, {{shellChromium}} ms in Chromium.
+- Start to a desktop: {{desktopNative}} ms with the program, {{start}} ms in Chromium.
+- Take a snapshot: {{snapshotNative}} ms with the program, {{snapshot}} ms in Chromium.
+- Go back to a snapshot: {{restoreNative}} ms with the program, {{restore}} ms in Chromium.
+- `scuba run`, one command from start to end: {{run}} ms.
+- Size of the whole computer: {{all}} MB. Memory with a desktop open: {{memory}} MB with the program.
+
+## Limits
+
+- No network, unless the person who starts it allows named hosts with `--allow <host>`.
+- One emulated processor core, about {{mips}} million instructions a second. Too slow for large builds and video.
+- Programs must be built for riscv64, static or with musl. There is no package manager.
+- Machines and snapshots end with the program or the tab.
+- The security review of the native program is not finished. Do not make it the only wall between hostile code and a computer that matters.
+
+## Read more
+
+- [Guide for agents](https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md)
+- [Five recorded sessions, every call](https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md)
+- [All measurements](https://github.com/scubamount/scuba-os/blob/main/docs/BENCHMARKS.md)
+- [Source](https://github.com/scubamount/scuba-os)

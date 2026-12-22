@@ -1,6 +1,6 @@
 /** Records the pictures of the README from the built site, with its live machine. Every frame keeps the time at which the browser drew it, so the films have the true speed.
  *  Each picture has a version for wide pages and one for phones, and each film has a still for people who asked for less motion.
- *  Usage: node tools/scripts/readme-media.ts [hero undo agent speed size ...]. Needs dist-site/, the scuba binary, Chromium, ffmpeg, cwebp and img2webp. */
+ *  Usage: node tools/scripts/readme-media.ts [hero undo agent copies speed size ...]. Needs dist-site/, the scuba binary, Chromium, ffmpeg, cwebp and img2webp. */
 import { execFile, spawn } from 'node:child_process';
 import { mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -11,10 +11,10 @@ const server = spawn(`${root}native/target/release/scuba`, ['serve', '--dist', `
 mkdirSync(out, { recursive: true });
 
 /** What a picture in a README does not need: controls that nobody can click, and small text that the README says itself. */
-const CSS = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .stage #parts li p:not(.fact), .chart .yours { display: none !important; }
+const CSS = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .jobs, .stage #parts li p:not(.fact), .chart .yours { display: none !important; }
   .proof { margin-top: 12px !important; gap: 22px !important; } .proof dd { font-size: 40px !important; } .proof div { display: flex !important; flex-direction: column; gap: 4px; } .proof dt { font-size: 19px !important; } .proof dt br { display: none; }
   .parts .fact { font-size: 26px !important; } .parts h2 { font-size: 40px !important; }`;
-const PHONE = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .chart .yours { display: none !important; } .proof { display: grid !important; grid-template-columns: 1fr 1fr 1fr; gap: 12px !important; } .calls .args { display: none !important; } .intro { padding-top: 28px !important; }`;
+const PHONE = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .jobs, .chart .yours { display: none !important; } .proof { display: grid !important; grid-template-columns: 1fr 1fr 1fr; gap: 12px !important; } .calls .args { display: none !important; } .intro { padding-top: 28px !important; }`;
 interface Shot { page: Page; phone: boolean; box: { width: number; height: number }; close: () => Promise<void> }
 /** A page with two real pixels for each CSS pixel. The scale is a setting of the browser itself: a screencast ignores the emulated one. */
 async function open(width: number, height: number): Promise<Shot> {
@@ -55,10 +55,15 @@ const scenes: Record<string, { wide: [number, number]; phone: [number, number]; 
   } },
   // The recorded session of an agent, one call after the other.
   agent: { wide: [1100, 760], phone: [390, 1100], shoot: async (s) => {
-    const p = s.page; await to(p, '#agents'); await p.waitForTimeout(1200); const n = await p.locator('.calls button').count(), show = (i: number) => p.evaluate((j) => { document.querySelectorAll<HTMLButtonElement>('.calls button')[j]!.click(); }, i);
+    const p = s.page; await to(p, '#agents'); await p.waitForTimeout(1200); const n = await p.locator('.job[data-on] .calls button').count(), show = (i: number) => p.evaluate((j) => { document.querySelectorAll<HTMLButtonElement>('.job[data-on] .calls button')[j]!.click(); }, i);
     for (let i = 0; i < n; i++) { await show(i); await p.waitForTimeout(120); } await show(0); await p.evaluate(() => { (document.activeElement as HTMLElement).blur(); const e = document.querySelector('#session')!.getBoundingClientRect(); scrollTo({ top: e.top + scrollY - 8, behavior: 'instant' }); }); await p.waitForTimeout(500);
     const crop = await area(p, '#session'); crop.height = Math.min(crop.height, s.box.height - crop.y);
-    await film('agent', s, { fps: 10, q: 80, still: 0.62, crop }, async () => { for (let i = 0; i < n; i++) { await show(i); await p.waitForTimeout(i === n - 1 ? 3200 : 1700); } });
+    await film('agent', s, { fps: 10, q: 80, still: 0.7, crop }, async () => { for (let i = 0; i < n; i++) { await show(i); await p.waitForTimeout(i === n - 1 ? 3200 : 1700); } });
+  } },
+  // One machine becomes two.
+  copies: { wide: [1200, 760], phone: [390, 1100], shoot: async (s) => {
+    const p = s.page; await to(p, '#copies'); await p.waitForTimeout(3000); await p.evaluate(() => { const e = document.querySelector('.split')!.getBoundingClientRect(); scrollTo({ top: e.top + scrollY - 20, behavior: 'instant' }); }); await p.waitForTimeout(300);
+    const c = await area(p, '.split'), id = `copies${s.phone ? '-phone' : ''}`, png = `${root}build/${id}.png`; await p.screenshot({ path: png, clip: { x: c.x - 12, y: c.y - 12, width: c.width + 24, height: c.height + 24 } }); await run('cwebp', ['-quiet', '-q', '88', '-sharp_yuv', png, '-o', `${out}${id}.webp`]); console.log(id, kb(`${out}${id}.webp`));
   } },
   // Each bar takes as long as the start that it shows.
   speed: { wide: [1000, 640], phone: [390, 700], shoot: async (s) => {

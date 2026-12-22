@@ -2,10 +2,9 @@
  * Records what the site shows, from the real product, into site/assets/. Nothing in there is drawn or typed by hand.
  * Run it after a build: `npm run site:capture`. It needs dist/, the `scuba` binary and cwebp.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, deflateSync } from 'node:zlib';
 import { launch } from '../../web/src/node.ts';
@@ -42,28 +41,4 @@ const manifest = JSON.parse(readFileSync(`${root}dist/images/manifest.json`, 'ut
   const { pages, ramMib } = await vm.exportSnapshot(), map = new Uint8Array(ramMib * 256); for (const p of pages) map[p] = 255; put('memory.png', shades(map, 256, map.length / 256, [20, 66, 76], [198, 232, 229])); put('memory.json', JSON.stringify({ used: pages.length, total: map.length }));
   const s = await vm.snapshot(); await vm.type('rm -rf /*\n'); await vm.waitForIdle({ quietMs: 700, timeoutMs: 30_000 }); await line(vm, 'ls'); await line(vm, 'uname'); screen('wrecked', await vm.screenshot());
   console.log('restore', await vm.restore(s.id)); vm.kill();
-}
-
-// A session of an agent with the MCP server. The calls and the answers are the real ones.
-{
-  const p = spawn(`${root}native/target/release/scuba`, ['mcp', '--dist', `${root}dist`], { stdio: ['pipe', 'pipe', 'inherit'] }), wait = new Map<number, (v: never) => void>(); let id = 0;
-  createInterface({ input: p.stdout }).on('line', (l) => { const m = JSON.parse(l) as { id?: number; result?: unknown; error?: unknown }; if (m.error) throw new Error(JSON.stringify(m.error)); if (m.id !== undefined) wait.get(m.id)?.(m.result as never); });
-  const send = (method: string, params: unknown) => new Promise<{ content: Array<{ type: string; text?: string; data?: string }>; isError?: boolean; structuredContent?: Record<string, unknown> }>((ok) => { wait.set(++id, ok as never); p.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); });
-  await send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'site-capture', version: '1' } }); p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-  const steps: Array<{ tool: string; args: Record<string, unknown>; ms: number; answer: string; picture: string }> = []; let vmId = '';
-  const call = async (tool: string, args: Record<string, unknown>, say: (r: Record<string, unknown>) => string) => {
-    const t = performance.now(), r = await send('tools/call', { name: tool, arguments: vmId ? { vm: vmId, ...args } : args }), ms = performance.now() - t; if (r.isError) throw new Error(JSON.stringify(r.content));
-    const v = r.structuredContent ?? {}; vmId ||= String(v.vm); const pic = await send('tools/call', { name: 'screenshot', arguments: { vm: vmId } }), n = `agent-${steps.length}`; screen(n, Buffer.from(pic.content.find((c) => c.type === 'image')!.data!, 'base64'));
-    steps.push({ tool, args, ms: Math.round(ms * 10) / 10, answer: say(v), picture: `${n}.webp` }); return v;
-  };
-  await call('vm_create', { mode: 'desktop', width: 960, height: 640 }, (v) => `${v.vm}, desktop, no network`);
-  await call('write_file', { path: '/root/total.awk', content: '{ sum += $2 }\nEND { print "total", sum }\n' }, () => 'written');
-  await call('exec', { command: "printf 'tea 3\\nrice 4\\nfish 9\\n' > shop.txt; awk -f total.awk shop.txt", cwd: '/root' }, (v) => String(v.stdout).trim());
-  await call('snapshot', { label: 'before' }, (v) => String(v.snapshot ?? v.id));
-  const snap = steps.at(-1)!.answer;
-  await call('act', { actions: [{ type: 'click', x: 16, y: 624 }, { type: 'wait_idle' }, { type: 'type', text: 'awk -f total.awk shop.txt\n' }, { type: 'wait_idle' }] }, () => 'screenshot');
-  await call('act', { actions: [{ type: 'type', text: 'rm -rf /bin /usr /root/*\n' }, { type: 'wait_idle', quiet_ms: 400 }, { type: 'type', text: 'ls\n' }, { type: 'wait_idle' }] }, () => 'screenshot');
-  await call('restore', { snapshot: snap }, (v) => `${Number(v.restore_ms).toFixed(1)} ms`);
-  await call('exec', { command: 'ls /root' }, (v) => String(v.stdout).trim().replaceAll('\n', '  '));
-  put('agent.json', `${JSON.stringify(steps, null, 1)}\n`); p.stdin.end();
 }
