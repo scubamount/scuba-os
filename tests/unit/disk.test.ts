@@ -33,5 +33,14 @@ test('a damaged chunk is fetched again, and never used', async () => {
 test('nothing is read or written past the end of a disk', async () => { const d = new CowDisk({ size: SIZE }); await assert.rejects(async () => d.write(SIZE - 4096, new Uint8Array(8192)), /past the end/); await assert.rejects(async () => d.read(SIZE, new Uint8Array(512)), /past the end/); assert.equal(d.overlayBytes, 0); });
 test('a server without Range sends the file once', async () => {
   let bodies = 0, asked = 0; const get = async () => { asked++; await new Promise((r) => setTimeout(r, 2)); return new Response(new ReadableStream({ async pull(c) { bodies++; await new Promise((r) => setTimeout(r, 5)); c.enqueue(plain.slice()); c.close(); } }, { highWaterMark: 0 }), { status: 200 }); };
-  const range = rangeFetcher(get), parts = await Promise.all([0, 1, 2, 3].map((i) => range('x', i * 100, i * 100 + 50))); parts.forEach((p, i) => assert.deepEqual(p, plain.subarray(i * 100, i * 100 + 50))); await range('x', 9, 10); assert.equal(asked, 4); assert.equal(bodies, 1);
+  const range = rangeFetcher(get), parts = await Promise.all([0, 1, 2, 3].map((i) => range('x', i * 100, i * 100 + 50))); parts.forEach((p, i) => assert.deepEqual(p, plain.subarray(i * 100, i * 100 + 50))); await range('x', 9, 10); assert.equal(asked, 1); assert.equal(bodies, 1);
+});
+test('a server with Range gets one request for each read, and only the first is alone', async () => {
+  const file = Uint8Array.from({ length: 100 }, (_, i) => i); let now = 0, most = 0, asked = 0;
+  const read = rangeFetcher(async (_n, init) => { asked++; most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 5)); now--; const [, a, b] = /(\d+)-(\d+)/.exec(new Headers(init.headers).get('Range')!)!; return new Response(file.slice(Number(a), Number(b) + 1), { status: 206 }); });
+  const parts = await Promise.all([0, 10, 20, 30].map((a) => read('disk', a, a + 10))); parts.forEach((p, i) => assert.deepEqual([...p], [...file.subarray(i * 10, i * 10 + 10)])); assert.equal(asked, 4); assert.equal(most, 3);
+});
+test('a failed first request does not block the next one', async () => {
+  let n = 0; const read = rangeFetcher(async () => { if (!n++) throw new Error('offline'); return new Response(new Uint8Array(4), { status: 206 }); });
+  const [a, b] = await Promise.allSettled([read('disk', 0, 4), read('disk', 4, 8)]); assert.equal(a.status, 'rejected'); assert.equal(b.status, 'fulfilled'); assert.equal((await read('disk', 0, 4)).length, 4);
 });

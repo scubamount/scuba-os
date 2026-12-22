@@ -1,9 +1,9 @@
 [package]
 name = "scuba"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.89"
-license-file = "../LICENSE"
+license = "Apache-2.0"
 description = "Runs scuba-os machines natively, with an MCP server for AI agents."
 publish = false
 

@@ -8,10 +8,11 @@ export type Decompress = (src: Uint8Array, size: number) => Uint8Array;
 export interface ChunkCache { get(chunk: number, offset: number, length: number): Uint8Array | undefined; put(chunk: number, offset: number, bytes: Uint8Array): void }
 /** Reads parts of files over HTTP. When the server ignores `Range`, one answer is kept and serves every later read. */
 export function rangeFetcher(get: (name: string, init: RequestInit) => Promise<Response>): (name: string, a: number, b: number) => Promise<Uint8Array> {
-  const whole = new Map<string, Promise<Uint8Array>>();
+  const whole = new Map<string, Promise<Uint8Array>>(), first = new Map<string, Promise<unknown>>();  // the first answer says what the server can do, so the other reads wait for it
   return async (name, a, b) => {
-    const old = whole.get(name); if (old) return (await old).subarray(a, b);
-    const r = await get(name, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
+    const one = first.get(name); if (one) await one.catch(() => {}); const old = whole.get(name); if (old) return (await old).subarray(a, b);
+    const ask = get(name, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (!first.has(name)) { first.set(name, ask); ask.catch(() => first.delete(name)); }
+    const r = await ask; if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
     let all = whole.get(name); if (all) void r.body?.cancel(); else { all = r.arrayBuffer().then((x) => new Uint8Array(x)); whole.set(name, all); all.catch(() => whole.delete(name)); }
     return (await all).subarray(a, b);
   };

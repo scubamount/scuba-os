@@ -1,0 +1,17 @@
+scuba-os
+Copyright 2026 scubamount
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+These parts have another license:
+
+1. Third-party code keeps its own license. THIRD_PARTY.md has the texts.
+
+2. guest/patches/linux/ is licensed under GPL-2.0-only, like the kernel.
+   The other patches in guest/patches/ have the license of the program that
+   they change. guest/xserver/scuba.c is licensed under the MIT license.
+
+3. The guest images that this repository builds are collections of separate
+   programs. Many of them are under the GPL or the LGPL. Whoever gives an image
+   to another person must also offer the matching source. docs/DEPENDENCIES.md
+   says how to find it, and guest/NOTICES.txt has the license texts.

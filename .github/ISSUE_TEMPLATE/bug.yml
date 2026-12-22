@@ -1,0 +1,23 @@
+name: Something does not work
+description: The page, the scuba program or the guest does something wrong.
+body:
+  - type: markdown
+    attributes:
+      value: Do not report a vulnerability here. Use "Report a vulnerability" on the Security tab.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Give the steps or the command. A screenshot helps.
+    validations: { required: true }
+  - type: input
+    id: where
+    attributes:
+      label: Browser and system
+      placeholder: Firefox 162 on Ubuntu 24.04, or the scuba program on macOS 15
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: Messages
+      description: For the page, open Details and copy the text. For the program, copy its output. Remove anything private.

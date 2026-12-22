@@ -13,11 +13,11 @@ tools/scripts/guest-lock.sh
 pack() { # <name> <folder>: the same bytes for the same content
   find "$2" -exec touch -h -t 202601010000 {} +; (cd "$2" && find . -mindepth 1 -type f | sort | sed 's|^\./||' > "$T/list" && tar --format ustar --uid 0 --gid 0 --uname root --gname root -cf - -T "$T/list" | gzip -n9 > "$OLDPWD/$O/$1"); }
 for x in "Darwin-arm64:$1" "Linux-x86_64:$2"; do
-  b=${x#*:}; d="$T/${x%%:*}"; mkdir "$d"; install -m755 "$b" "$d/scuba"; cp LICENSE THIRD_PARTY.md "$d/"; cp guest/NOTICES.txt "$d/GUEST-NOTICES.txt"
+  b=${x#*:}; d="$T/${x%%:*}"; mkdir "$d"; install -m755 "$b" "$d/scuba"; cp LICENSE NOTICE THIRD_PARTY.md "$d/"; cp guest/NOTICES.txt "$d/GUEST-NOTICES.txt"
   LC_ALL=C grep -aq 'images/manifest.json' "$b" && [ "$(wc -c < "$b")" -gt 10000000 ] || { echo "$b does not carry the guest" >&2; exit 1; }
   ! LC_ALL=C grep -aq '/Users/' "$b" || [ "$(LC_ALL=C grep -ao '/Users/[a-z]*' "$b" | sort -u)" = /Users/runner ] || { echo "$b has a personal path in it" >&2; exit 1; }
   pack "scuba-${x%%:*}.tar.gz" "$d"
 done
-mkdir "$T/site"; cp -R dist-site/. "$T/site/"; cp LICENSE "$T/site/LICENSE.txt"; pack "scuba-os-$V-site.tar.gz" "$T/site"
+mkdir "$T/site"; cp -R dist-site/. "$T/site/"; cp LICENSE "$T/site/LICENSE.txt"; cp NOTICE "$T/site/NOTICE.txt"; cp THIRD_PARTY.md "$T/site/THIRD_PARTY.txt"; pack "scuba-os-$V-site.tar.gz" "$T/site"
 for f in $O/scuba-Darwin-arm64.tar.gz $O/scuba-Linux-x86_64.tar.gz $O/scuba-os-$V-site.tar.gz $O/scuba-os-$V-source.tar; do [ "$(tar -tvf "$f" | awk '{print $3, $4}' | sort -u)" = "root root" ] || { echo "$f has the name of a user in it" >&2; exit 1; }; done
 (cd $O && shasum -a 256 scuba-Darwin-arm64.tar.gz scuba-Linux-x86_64.tar.gz "scuba-os-$V-site.tar.gz" "scuba-os-$V-source.tar" > SHA256SUMS && cat SHA256SUMS && du -h ./*)

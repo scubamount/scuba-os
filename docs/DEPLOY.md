@@ -6,7 +6,7 @@
 
 1. **Send COOP and COEP.** The machine uses `SharedArrayBuffer`. A browser gives it only to a page with these two headers. Without them, the page shows an error that names them.
 2. **Use HTTPS.** `localhost` is the only exception.
-3. **Answer `Range` requests** for `images/*.scz`. Without them the page still works, but it downloads the whole root image, about 8 MB, before the desktop starts.
+3. **Answer `Range` requests** for `images/*.scz`. Without them the page still works, but it downloads the whole root image once, about 8 MB, before the desktop starts.
 4. **Not change the files.** The page checks the SHA-256 of each image chunk. `.scz` and `.zst` files are compressed already.
 5. **Cache by name.** Files with a hash in the name never change. `index.html`, `app/scuba.js` and `images/manifest.json` must be checked on each visit.
 
@@ -28,7 +28,14 @@ Only `scuba serve` was tested. The other settings follow the documentation of ea
 
 ### Cloudflare Pages
 
-Upload `dist/`. Cloudflare reads `dist/_headers`. `! Cache-Control` in that file removes the value of an earlier rule before the new one is set.
+The website, with the desktop at `/computer/`:
+
+```bash
+SITE_URL=https://<project>.pages.dev/ npm run site
+npx wrangler pages deploy dist-site --project-name <project>
+```
+
+`wrangler` asks you to sign in, and makes the project the first time. For the desktop alone, upload `dist/`. Cloudflare reads the `_headers` file of the folder. `! Cache-Control` in it removes the value of an earlier rule before the new one is set.
 
 Netlify also reads a file with this name, but `!` is Cloudflare syntax. Delete those lines there, and check the headers of each file type.
 
