@@ -107,7 +107,7 @@ Upload the new hashed files first and the `index.html` files last. Keep the old 
 1. Set the version in `package.json` and `native/Cargo.toml`. Commit, push, and wait until all CI jobs pass.
 2. Download the `scuba-macos-15` and `scuba-ubuntu-24.04` artifacts of that run. They are the files that CI tested, with the guest and the page inside. Do not release a binary from your own computer: it contains the paths of your home folder.
 3. `node tools/scripts/source-bundle.ts` collects the source of the GPL and LGPL programs in the guest. A release without it breaks their licenses.
-4. `npm run images && npm run build && npm run site`. If you know the address of the published site, put `SITE_URL=https://<address>/` before the last command. Without it, link previews have no picture.
+4. Download the `dist` artifact of the same run, put it in place of `dist/`, and run `npm run site`. A `dist/` that you build is not the same: the list of disk chunks to load early is measured in each build, and can differ by a chunk. If you know the address of the published site, put `SITE_URL=https://<address>/` before the last command. Without it, link previews have no picture.
 5. `tools/scripts/package-release.sh <Darwin-arm64 binary> <Linux-x86_64 binary>` puts everything in `release/`, with `SHA256SUMS`. It stops when a file is for another system or another commit, is not complete, or has the name of a user in it.
 6. Unpack each archive on its own system and run `./scuba run uname -a` in an empty folder.
 7. Write what changed in `release/NOTES.md`. Then, with the version in `V`: `(cd release && gh release create v$V --notes-file NOTES.md SHA256SUMS scuba-Darwin-arm64.tar.gz scuba-Linux-x86_64.tar.gz scuba-os-$V-site.tar.gz scuba-os-$V-source.tar)`

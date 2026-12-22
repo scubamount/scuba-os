@@ -48,7 +48,7 @@ And the size. Each square is one kilobyte of the compressed download.
 curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz
 ```
 
-It is one file for macOS on arm64 or Linux on x86-64, with the guest and the page inside. While this repository is private, use `gh release download -R scubamount/scuba-os -p "scuba-$(uname -s)-*"` and unpack the file.
+It is one file for macOS on arm64, or Linux on x86-64 with glibc 2.39 or later, with the guest and the page inside. While this repository is private, use `gh release download -R scubamount/scuba-os -p "scuba-$(uname -s)-*"` and unpack the file.
 
 ```bash
 ./scuba run uname -a
