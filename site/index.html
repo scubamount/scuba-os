@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>scuba-os: a real Linux computer in a browser tab</title>
-<meta name="description" content="A Linux desktop in a browser tab, and an MCP server that gives an AI agent a computer it can break and put back. {{all}} MB in all.">
+<title>scuba-os: a real Linux computer for your AI agent</title>
+<meta name="description" content="An MCP server that gives an AI agent a real Linux computer to work in, break and put back. It also runs in a browser tab. {{all}} MB in all.">
 <meta name="theme-color" content="#0b1e24">
 <meta property="og:type" content="website">
-<meta property="og:title" content="scuba-os: a real Linux computer in a browser tab">
-<meta property="og:description" content="A Linux desktop in {{all}} MB. It starts in {{start}} ms on an Apple M4 Pro, and one click puts it back when you break it. An AI agent can use it over MCP.">
+<meta property="og:title" content="scuba-os: a real Linux computer for your AI agent">
+<meta property="og:description" content="Twelve MCP tools, a whole desktop in {{all}} MB, and a snapshot that puts it all back in {{restore}} ms. Try it in your browser.">
 <meta property="og:image" content="{{url}}assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -45,7 +45,7 @@
     <li><a href="#speed">How fast it starts</a></li>
     <li><a href="#size">What is in {{all}} MB</a></li>
     <li><a href="#start">Get scuba</a></li>
-    <li><a href="#limits">What it does not do</a></li>
+    <li><a href="#limits">Good to know</a></li>
   </ul>
   <a class="act" href="computer/">Open full screen</a>
 </nav>
@@ -54,10 +54,10 @@
 <section class="stage" id="top" data-ask="scroll">
   <div class="pin">
     <div class="intro" id="intro">
-      <h1><span><i>A real Linux <b>computer,</b></i></span> <span><i>in this tab.</i></span></h1>
+      <h1><span><i>A real Linux <b>computer,</b></i></span> <span><i>for your agent.</i></span></h1>
       <div class="side">
-        <p class="lead">A whole desktop inside your browser, with no server. Use it yourself, or give your AI agent its own to break and restore.</p>
-        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="#agents">See an agent use it</a></p>
+        <p class="lead">Your agent works in it, breaks it, and puts it back in {{restore}} ms. This one is live in your browser, with no server. Try it.</p>
+        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="#tools">Give it to your agent</a></p>
         <dl class="proof"><div><dt>the whole computer</dt><dd>{{all}} MB</dd></div><div><dt>to a desktop, Apple&nbsp;M4&nbsp;Pro</dt><dd>{{start}} ms</dd></div><div><dt>to undo a mistake</dt><dd>{{restore}} ms</dd></div></dl>
       </div>
       <button class="link" id="hold" type="button" hidden>Stop the typing</button>
@@ -89,19 +89,19 @@
   <div class="wrap">
     <div class="say">
       <h2 data-in>What it is good for</h2>
-      <p class="lead" data-in>Work that you do not want on your real computer. There is a real run behind each of these.</p>
+      <p class="lead" data-in>Ten jobs, for your agent or for you. Follow a link to see each one done.</p>
     </div>
     <ul>
-      <li data-in><h3>Give an agent its own computer</h3><p>It runs commands, edits files and tests scripts in there. It sees only the files that somebody puts in.</p><a href="#agents" data-job="sh">See it test a script</a></li>
-      <li data-in><h3>Break things on purpose</h3><p>Try <code>rm -rf</code>, a bad setting, or an upgrade that you do not trust. Take a snapshot first, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
-      <li data-in><h3>Look inside an installer</h3><p>Run the script here first, and list each file that it makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
-      <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines. Try a different idea in each.</p><a href="#copies">See both copies</a></li>
-      <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen. Your own desktop stays as it is.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
-      <li data-in><h3>Repeat a test from the same start</h3><p>{{trialCount}} trials took {{trials}}&nbsp;s, and each one began from the same state. Use it to score agents, or to chase a test that fails sometimes.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">Read how</a></li>
-      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour finished in {{hour}}&nbsp;ms. The clock inside showed the full hour. For timers and time limits, from JavaScript.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">Read how</a></li>
-      <li data-in><h3>Do one job, then throw it away</h3><p>A new machine for one command. Ten of them, all at once, took {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
-      <li data-in><h3>Try a RISC-V build</h3><p>A Go program, built on a Mac for RISC-V Linux, ran in {{riscv}}&nbsp;s. That includes the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">Read how</a></li>
-      <li data-in><h3>Put Linux in a web page</h3><p>For a demo, a lesson, or a manual with commands that run. Visitors install nothing.</p><a href="#start">See the code</a></li>
+      <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in its own machine, not in yours.</p><a href="#agents" data-job="sh">See it test a script</a></li>
+      <li data-in><h3>Break things on purpose</h3><p>Take a snapshot, try <code>rm -rf</code>, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
+      <li data-in><h3>Look inside an installer</h3><p>Find each file that a script makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
+      <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines, and keep the winner.</p><a href="#copies">See both copies</a></li>
+      <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
+      <li data-in><h3>Score an agent, fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">See how</a></li>
+      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in {{hour}}&nbsp;ms.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See how</a></li>
+      <li data-in><h3>Do one job, then throw it away</h3><p>Ten new machines, all at once, in {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
+      <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in {{riscv}}&nbsp;s, with the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See how</a></li>
+      <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. Visitors install nothing.</p><a href="#start">See the code</a></li>
     </ul>
   </div>
 </section>
@@ -110,7 +110,7 @@
   <div class="wrap">
     <div class="head">
       <h2 data-in>Give your agent a computer it can break</h2>
-      <p class="lead" data-in>The <code>scuba</code> program is an MCP server, so an AI agent can use the computer as its own. These are real sessions of Claude Code: each request, each call, and the time it took.</p>
+      <p class="lead" data-in>Watch Claude Code work in it, over MCP. These are real sessions, with each call and its time.</p>
     </div>
     <div class="session" id="session" data-in>
       <div class="jobs">{{tabs}}<button type="button" class="link" id="pause">Pause</button></div>
@@ -123,10 +123,10 @@
   <div class="wrap">
     <div class="head">
       <h2 data-in>Try two ideas from the same moment</h2>
-      <p class="lead" data-in>One call copies a running machine. Here the agent has a slow script to improve. It saves the machine, makes two copies, tries a different fix in each, and keeps the better one.</p>
+      <p class="lead" data-in>One call copies a running machine. This agent must speed up a slow script, so it tries a different idea in each copy and keeps the faster one.</p>
     </div>
     <div class="split" data-in>
-      <div class="origin"><h3>The script as it was</h3><pre>while read -r l; do
+      <div class="origin"><h3>The slow script</h3><pre>while read -r l; do
   grep -qxF "$l" out.txt ||
     echo "$l" &gt;&gt; out.txt
 done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a snapshot, in {{snapTime}}.</p></div>
@@ -134,7 +134,7 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
       <div class="branch kept"><h3>First copy</h3><p>Running in {{copyA}}</p><pre>awk '!seen[$0]++' in.txt</pre><p class="time">{{timeA}} s</p><p class="end">Same output. Kept.</p></div>
       <div class="branch lost-one"><h3>Second copy</h3><p>Running in {{copyB}}</p><pre>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</pre><p class="time">{{timeB}} s</p><p class="end">Same output. Deleted.</p></div>
     </div>
-    <p class="source">A real session too. The agent first gave the name of the snapshot instead of its number, and two calls failed. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Every call of all five sessions</a></p>
+    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Read every call of this session, and of the others</a></p>
   </div>
 </section>
 
@@ -142,7 +142,7 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <div class="head">
       <h2 data-in>Twelve tools, one line to add them</h2>
-      <p class="lead" data-in>This line is for Claude Code. Another MCP client needs the same command: <code>scuba mcp</code>. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Read the agent guide</a></p>
+      <p class="lead" data-in>This line is for Claude Code. Other MCP clients run <code>scuba mcp</code>. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Read the agent guide</a></p>
     </div>
     <p class="line" data-in><code id="c5">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c5">Copy</button></p>
     <div class="kit" data-in>
@@ -213,26 +213,26 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <h2 data-in>One line to start</h2>
     <ol class="ways">
-      <li data-in><div><h3>Just look</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="act dark" href="computer/">Open the computer</a></p></li>
       <li data-in><div><h3>Get the program</h3><p>One file, with the guest inside. For macOS on Apple silicon, or Linux on x86-64.</p></div><p class="line"><code id="c1">curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz</code><button type="button" class="copy" data-copy="c1">Copy</button></p></li>
-      <li data-in><div><h3>Give it to an agent</h3><p>Claude Code, or any other MCP client.</p></div><p class="line"><code id="c2">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c2">Copy</button></p></li>
+      <li data-in><div><h3>Give it to an agent</h3><p>For Claude Code. Other MCP clients run <code>scuba mcp</code>.</p></div><p class="line"><code id="c2">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c2">Copy</button></p></li>
       <li data-in><div><h3>Run one command</h3><p>A fresh machine each time, gone in {{run}} ms.</p></div><p class="line"><code id="c3">./scuba run uname -a</code><button type="button" class="copy" data-copy="c3">Copy</button></p></li>
       <li data-in><div><h3>Put it in your page</h3><p>The same machine, from JavaScript. Change the command and run it here.</p></div><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
 createScreen(canvas).attach(vm);
 await vm.exec('<span id="command" role="textbox" aria-label="Command to run in the computer">uname -a</span>');</code><button type="button" class="copy" data-copy="c4">Copy</button><button type="button" class="copy go-run" id="run">Run</button><output class="answer-box" id="answer" hidden></output></div></li>
+      <li data-in><div><h3>Just look</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="act dark" href="computer/">Open the computer</a></p></li>
     </ol>
   </div>
 </section>
 
 <section class="limits" id="limits">
   <div class="wrap">
-    <h2 data-in>What it does not do</h2>
+    <h2 data-in>Good to know</h2>
     <dl>
-      <div data-in><dt>Replace your computer</dt><dd>It has one emulated processor core, at about {{mips}} million instructions a second in a shell loop. That is right for scripts, tests and small tools, and wrong for video or large builds.</dd></div>
-      <div data-in><dt>Go online by itself</dt><dd>A machine in a tab has no network. The program can open one, for the hosts that you name.</dd></div>
-      <div data-in><dt>Keep your files</dt><dd>The machine stops when you close the tab. What it wrote to its disk can stay in this browser's storage until your next visit deletes it. Copy out what you want to keep.</dd></div>
-      <div data-in><dt>Promise a perfect wall</dt><dd>The security review of the program is not finished. Do not make it the only thing between hostile code and a computer you care about.</dd></div>
-      <div data-in><dt>Run everywhere yet</dt><dd>The tests pass in Chromium, Firefox and WebKit. Nobody has tested Safari itself, or a phone's own keyboard.</dd></div>
+      <div data-in><dt>Speed</dt><dd>One processor core, about {{mips}} million instructions a second in a shell loop. Right for scripts, tests and small tools. Use your own computer for video and large builds.</dd></div>
+      <div data-in><dt>Network</dt><dd>Off. With the program, you name the hosts that a machine may reach.</dd></div>
+      <div data-in><dt>Files</dt><dd>A machine ends with its tab or its program, so copy out what you want to keep. In a browser, parts of its disk can stay in storage until your next visit.</dd></div>
+      <div data-in><dt>Security</dt><dd>Use it as one layer, not as the only wall around hostile code. The security review of the program is open.</dd></div>
+      <div data-in><dt>Browsers</dt><dd>Tested in Chromium, Firefox and WebKit. Not tested in Safari itself.</dd></div>
     </dl>
   </div>
 </section>

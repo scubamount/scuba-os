@@ -67,7 +67,7 @@ export function sessions(): string {
   const fence = (t: string) => `~~~~text\n${t.trimEnd()}\n~~~~`, NAMES: Record<string, string> = { fork: 'Compare two fixes', gui: 'Use a program', risk: 'Break Linux', sh: 'Test a script', audit: 'Vet an installer' };
   return `# Agent sessions, every call
 
-Claude Code did these jobs with \`scuba mcp\`. It used no other tools for the work. The request, the calls, the answers and the times are as they were. Long texts are cut, and each cut says so. \`tools/scripts/agent-record.ts\` writes this file.
+Claude Code did these jobs with \`scuba mcp\`. It used no other tools for the work. The request, the calls, the answers and the times come straight from the recording. Long texts are cut, and each cut says so. \`tools/scripts/agent-record.ts\` writes this file.
 
 ${Object.entries(runs).map(([id, r]) => `## ${NAMES[id]}
 

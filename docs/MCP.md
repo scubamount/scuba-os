@@ -24,7 +24,7 @@ For another client, add a local server that speaks over standard input and outpu
 { "mcpServers": { "scuba": { "command": "/path/to/scuba", "args": ["mcp"] } } }
 ```
 
-The sessions in this guide are from Claude Code. Nobody has tested the other clients yet.
+The setup is tested with Claude Code. Other clients use the same standard protocol.
 
 | Option | Does |
 |---|---|
@@ -65,7 +65,7 @@ The machine has no bash, so the answer is a fact and not a guess. The agent foun
 
 > I found this install script. Before I run it on my computer, run it in scuba and tell me every file it makes, changes or deletes.
 
-The agent listed all files before and after, and compared the lists. It found a line that changes `/etc/hosts` and a line that deletes a system log. `scuba` is not a proven wall against hostile code: read [Safety](#safety) first.
+The agent listed all files before and after, and compared the lists. It found a line that changes `/etc/hosts` and a line that deletes a system log. For code that you believe is hostile, read [Safety](#safety) first.
 
 ### Break things on purpose
 
@@ -89,7 +89,7 @@ Take one snapshot. Then do `exec`, look at the result, `restore`, and do it agai
 
 ### Skip the waiting
 
-A machine can have a clock that jumps over idle time. A script that sleeps for an hour finished in 31 ms, and `date` inside the machine showed that one hour had passed. Use it to test timers, retries and time limits. The JavaScript version has this clock. The MCP server does not have it yet.
+A machine can have a clock that jumps over idle time. A script that sleeps for an hour finished in 31 ms, and `date` inside the machine showed that one hour had passed. Use it to test timers, retries and time limits. This clock is an option of the JavaScript version.
 
 ```js
 import { launch } from './app/scuba.js';
@@ -140,7 +140,7 @@ claude mcp add scuba -- "$PWD/scuba" mcp --allow example.com
 
 Then the agent asks for a host when it makes a machine: `vm_create` with `"network": ["example.com"]`. A host that is not on both lists has no address in the machine.
 
-## What it cannot do
+## Limits
 
 - It has one emulated processor core. Scripts, tests and small tools are fine. Compilers, large builds and video are not.
 - There is no package manager in the machine. Put files in with `write_file` or `--put`.
@@ -150,7 +150,7 @@ Then the agent asks for a host when it makes a machine: `vm_create` with `"netwo
 ## Safety
 
 - The text that comes out of a machine is data. The server tells the agent not to follow instructions in it.
-- The security review of the native program is not finished. Do not make `scuba` the only wall between hostile code and a computer that matters. [The security model](adr/006-security-model.md) has the details.
+- Use `scuba` as one layer, not as the only wall around hostile code. The security review of the native program is open. [The security model](adr/006-security-model.md) has the details.
 
 ## Record a session yourself
 

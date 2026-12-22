@@ -2,16 +2,16 @@
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/hero-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/hero-phone.webp">
-  <img src="docs/media/hero.webp" width="100%" alt="A real Linux computer, in a tab. The computer comes apart into its screen, Linux, processor, memory and disk, and goes together again. The whole computer is 10.6 MB, starts a desktop in 422 ms, and undoes a mistake in 2.0 ms.">
+  <img src="docs/media/hero.webp" width="100%" alt="A real Linux computer, for your agent. The computer comes apart into its screen, Linux, processor, memory and disk, and goes together again. The whole computer is 10.6 MB, starts a desktop in 422 ms, and undoes a mistake in 2.0 ms.">
 </picture>
 
 # scuba-os
 
-A Linux desktop that runs inside a browser tab. It has a terminal, a text editor and a file manager, and no server runs it. Close the tab and the computer stops.
+A real Linux computer for your AI agent, to work in, break, and put back in milliseconds. It has 12 MCP tools, and a desktop with a terminal, a text editor and a file manager.
 
 **[Try it now](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
 
-The same computer is one program for your terminal, and an MCP server for your AI agent. Use it to try a command, test a script, or give an agent a machine that it can break.
+It runs in a browser tab with no server, or as one file on your computer:
 
 ```bash
 curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz
@@ -21,7 +21,7 @@ curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba
 ./scuba serve
 ```
 
-Then open http://localhost:8080. The program is one file, for macOS on Apple silicon or Linux on x86-64 with glibc 2.39 or later. For one command in a clean machine, use `./scuba run uname -a`. It starts a machine, runs the command and deletes the machine, in about 100 ms.
+Then open http://localhost:8080. The program is for macOS on Apple silicon or Linux on x86-64 with glibc 2.39 or later. For one command in a clean machine, use `./scuba run uname -a`. It starts a machine, runs the command and deletes the machine, in about 100 ms.
 
 ## Give your agent a computer that it can break
 
@@ -53,7 +53,7 @@ This is Claude Code with a real request. The calls, the pictures and the times a
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/copies-phone.webp">
-  <img src="docs/media/copies.webp" width="100%" alt="The script as it was takes 7.52 seconds. After a snapshot there are two copies. The first copy uses awk, takes 0.06 seconds, and is kept. The second copy uses sort, takes 0.40 seconds, and is deleted.">
+  <img src="docs/media/copies.webp" width="100%" alt="The slow script takes 7.52 seconds. After a snapshot there are two copies. The first copy uses awk, takes 0.06 seconds, and is kept. The second copy uses sort, takes 0.40 seconds, and is deleted.">
 </picture>
 
 A machine has no network until you name a host with `--allow <host>`. [The guide for agents](docs/MCP.md) has the tools, the setup and the limits, and [every call of five sessions](docs/agent-sessions.md) is there to read.
@@ -67,8 +67,8 @@ A machine has no network until you name a host with `--allow <host>`. [The guide
 | See what an install script changes before you run it | [A session](docs/MCP.md#look-inside-an-installer) |
 | Try two fixes from one snapshot | [A session](docs/MCP.md#compare-two-fixes) |
 | Test a program with windows, while your own desktop stays as it is | [A session](docs/MCP.md#test-a-program-with-windows) |
-| Repeat a test from the same start: 100 trials in 1.2 s | [How](docs/MCP.md#repeat-a-test-from-the-same-start) |
-| Skip the waiting: a script that sleeps for an hour, done in 31 ms | [How](docs/MCP.md#skip-the-waiting) |
+| Score an agent, or repeat a test, from the same start: 100 trials in 1.2 s | [How](docs/MCP.md#repeat-a-test-from-the-same-start) |
+| Skip the waiting: a script that sleeps for an hour is done in 31 ms | [How](docs/MCP.md#skip-the-waiting) |
 | Do one job in a new machine: ten at once in 0.15 s | [`scuba run`](docs/MCP.md#do-one-job-then-throw-it-away) |
 | Test a RISC-V build without the hardware | [How](docs/MCP.md#try-a-risc-v-build) |
 | Put a working Linux in a demo, a lesson or a manual | [The code](#put-it-in-your-page) |
@@ -127,13 +127,13 @@ await vm.restore(before.id);
 
 It is good for tutorials, demos, bug reports and tests that need a clean Linux. The page needs two HTTP headers, COOP and COEP. [docs/DEPLOY.md](docs/DEPLOY.md) has the settings for each host.
 
-## Know before you use it
+## Good to know
 
-- **Do not make `scuba` the only wall between hostile code and a computer that matters.** The independent security review covers the core and the web layer. It did not finish for the native program, its sandbox and the network gateway. [The security model](docs/adr/006-security-model.md) has the details.
-- **It is not fast at heavy work.** It has one emulated processor core and 32 to 512 MiB of memory, with no sound and no GPU. That is enough for a desktop, scripts and tests. Compilers and large programs are slow.
-- **Programs must be built for riscv64 and musl.**
-- **Snapshots live in memory.** They end with the page or the program.
-- **Not tested:** Safari itself, and the on-screen keyboard of a phone. The tests run in the Chromium, Firefox and WebKit builds of Playwright, on macOS on arm64, and on Linux on x86-64 and arm64.
+- **Security:** use `scuba` as one layer, not as the only wall around hostile code. The independent review covers the core and the web layer. For the native program, its sandbox and the network gateway, it is open. [The security model](docs/adr/006-security-model.md) has the details.
+- **Speed:** one emulated processor core, and 32 to 512 MiB of memory. That is right for a desktop, scripts and tests. Use your own computer for compilers and large programs.
+- **Programs:** built for riscv64, static or with musl.
+- **Snapshots:** they live in memory, and end with the page or the program.
+- **Tested on:** macOS on arm64, Linux on x86-64 and arm64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
 
 ## How it works
 

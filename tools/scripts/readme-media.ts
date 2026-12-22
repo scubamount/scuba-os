@@ -19,7 +19,7 @@ interface Shot { page: Page; phone: boolean; box: { width: number; height: numbe
 /** A page with two real pixels for each CSS pixel. The scale is a setting of the browser itself: a screencast ignores the emulated one. */
 async function open(width: number, height: number): Promise<Shot> {
   const b = await chromium.launch({ args: ['--force-device-scale-factor=2', `--window-size=${width},${height}`, '--hide-scrollbars'] }), phone = width < 600, page = await (await b.newContext({ viewport: null, bypassCSP: true })).newPage();
-  await page.goto(base); await page.addStyleTag({ content: phone ? PHONE : CSS }); await page.waitForSelector('#machine[data-live]', { state: 'attached', timeout: 40_000 }); await page.evaluate(() => { const h = document.querySelectorAll('h1 span'); h[h.length - 1]!.textContent = 'in a tab.'; document.querySelectorAll('.proof dt')[1]!.textContent = 'to a desktop'; });
+  await page.goto(base); await page.addStyleTag({ content: phone ? PHONE : CSS }); await page.waitForSelector('#machine[data-live]', { state: 'attached', timeout: 40_000 }); await page.evaluate(() => { document.querySelectorAll('.proof dt')[1]!.textContent = 'to a desktop'; });
   return { page, phone, box: { width, height }, close: () => b.close() };
 }
 const to = (p: Page, id: string, share = 0) => p.evaluate(([q, s]) => { const e = document.querySelector<HTMLElement>(q as string)!; scrollTo({ top: e.getBoundingClientRect().top + scrollY + (s as number) * (e.offsetHeight - innerHeight), behavior: 'instant' }); }, [id, share] as const);

@@ -1,6 +1,6 @@
 # scuba-os
 
-> A real Linux computer for people and AI agents. It runs in a browser tab with no server behind it, and as one program, `scuba`, that is also an MCP server. An agent can make a machine, run commands, use programs with windows, break it, and go back to a snapshot.
+> A real Linux computer for AI agents. One program, `scuba`, is an MCP server with 12 tools: an agent makes a machine, runs commands, uses programs with windows, breaks it, and goes back to a snapshot. The same computer runs in a browser tab with no server.
 
 ## Give it to an agent
 
@@ -25,7 +25,7 @@ Another MCP client: run the command `scuba mcp` as a local server over standard 
 - List what an install script changes before somebody runs it for real.
 - Copy one snapshot into two machines and compare two fixes.
 - Test a program with windows, with clicks, keys and pictures.
-- Repeat a test from the same start: {{trialCount}} trials took {{trials}} s.
+- Score an agent, or repeat a test, from the same start: {{trialCount}} trials took {{trials}} s.
 - Skip idle time (JavaScript only): a script that sleeps for an hour finished in {{hour}} ms.
 - Do one job in a new machine: `scuba run <command>`.
 - Test a program that was built for 64-bit RISC-V Linux.
@@ -48,7 +48,7 @@ Apple M4 Pro, middle of three runs.
 - One emulated processor core, about {{mips}} million instructions a second. Too slow for large builds and video.
 - Programs must be built for riscv64, static or with musl. There is no package manager.
 - Machines and snapshots end with the program or the tab.
-- The security review of the native program is not finished. Do not make it the only wall between hostile code and a computer that matters.
+- Use it as one layer, not as the only wall around hostile code. The security review of the native program is open.
 
 ## Read more
 

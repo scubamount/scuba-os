@@ -1,6 +1,6 @@
 # Agent sessions, every call
 
-Claude Code did these jobs with `scuba mcp`. It used no other tools for the work. The request, the calls, the answers and the times are as they were. Long texts are cut, and each cut says so. `tools/scripts/agent-record.ts` writes this file.
+Claude Code did these jobs with `scuba mcp`. It used no other tools for the work. The request, the calls, the answers and the times come straight from the recording. Long texts are cut, and each cut says so. `tools/scripts/agent-record.ts` writes this file.
 
 ## Compare two fixes
 
