@@ -14,7 +14,7 @@ while read -r name _ sum rest; do
   echo "ok $name"
 done < guest/sources.lock
 if want zstd "$@"; then rm -rf build/dl/zstd; mkdir -p build/dl/zstd; tar -xzf build/dl/zstd-1.5.7.tar.gz -C build/dl/zstd --strip-components=1 zstd-1.5.7/lib; fi
-rev() { awk -v n="$1" '$1==n{print $2}' guest/git.lock; }; url() { awk -v n="$1" '$1==n{print $4}' guest/git.lock; }
+rev() { awk -F'\t' -v n="$1" '$1==n{print $2}' guest/git.lock; }; url() { awk -F'\t' -v n="$1" '$1==n{print $4}' guest/git.lock; }
 if want tinyx "$@"; then
   [ -d build/dl/tinyx.git ] || git clone -q --bare "$(url tinyx)" build/dl/tinyx.git
   git -C build/dl/tinyx.git cat-file -e "$(rev tinyx)^{commit}" || git -C build/dl/tinyx.git fetch -q origin; git -C build/dl/tinyx.git cat-file -e "$(rev tinyx)^{commit}"; echo "ok tinyx"
