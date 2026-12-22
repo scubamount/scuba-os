@@ -1,0 +1,110 @@
+[
+ {
+  "tool": "vm_create",
+  "args": {
+   "mode": "desktop",
+   "width": 960,
+   "height": 640
+  },
+  "ms": 310.2,
+  "answer": "vm-1, desktop, no network",
+  "picture": "agent-0.webp"
+ },
+ {
+  "tool": "write_file",
+  "args": {
+   "path": "/root/total.awk",
+   "content": "{ sum += $2 }\nEND { print \"total\", sum }\n"
+  },
+  "ms": 2,
+  "answer": "written",
+  "picture": "agent-1.webp"
+ },
+ {
+  "tool": "exec",
+  "args": {
+   "command": "printf 'tea 3\\nrice 4\\nfish 9\\n' > shop.txt; awk -f total.awk shop.txt",
+   "cwd": "/root"
+  },
+  "ms": 8.5,
+  "answer": "total 16",
+  "picture": "agent-2.webp"
+ },
+ {
+  "tool": "snapshot",
+  "args": {
+   "label": "before"
+  },
+  "ms": 12.1,
+  "answer": "snap-1",
+  "picture": "agent-3.webp"
+ },
+ {
+  "tool": "act",
+  "args": {
+   "actions": [
+    {
+     "type": "click",
+     "x": 16,
+     "y": 624
+    },
+    {
+     "type": "wait_idle"
+    },
+    {
+     "type": "type",
+     "text": "awk -f total.awk shop.txt\n"
+    },
+    {
+     "type": "wait_idle"
+    }
+   ]
+  },
+  "ms": 903.6,
+  "answer": "screenshot",
+  "picture": "agent-4.webp"
+ },
+ {
+  "tool": "act",
+  "args": {
+   "actions": [
+    {
+     "type": "type",
+     "text": "rm -rf /bin /usr /root/*\n"
+    },
+    {
+     "type": "wait_idle",
+     "quiet_ms": 400
+    },
+    {
+     "type": "type",
+     "text": "ls\n"
+    },
+    {
+     "type": "wait_idle"
+    }
+   ]
+  },
+  "ms": 1252.3,
+  "answer": "screenshot",
+  "picture": "agent-5.webp"
+ },
+ {
+  "tool": "restore",
+  "args": {
+   "snapshot": "snap-1"
+  },
+  "ms": 1.4,
+  "answer": "0.8 ms",
+  "picture": "agent-6.webp"
+ },
+ {
+  "tool": "exec",
+  "args": {
+   "command": "ls /root"
+  },
+  "ms": 7.4,
+  "answer": "Documents  shop.txt  total.awk",
+  "picture": "agent-7.webp"
+ }
+]

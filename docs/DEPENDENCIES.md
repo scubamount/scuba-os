@@ -21,6 +21,7 @@ Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `gue
 | Berkeley SoftFloat 3 | BSD-3-Clause | `core-*.wasm`, `scuba` |
 | Zstandard 1.5.7 | BSD-3-Clause | `zstd-*.wasm`, `scuba` |
 | Rust crates | Permissive, listed in `THIRD_PARTY.md` | `scuba` |
+| Host Grotesk, Martian Mono (fonts) | OFL-1.1 | The website, with their license in `assets/fonts-license.txt` |
 
 Used only to build and test: TypeScript, esbuild, Playwright (Apache-2.0 and MIT) and the two official MCP clients (MIT).
 
@@ -46,6 +47,7 @@ Guest images contain GPL and LGPL programs, so whoever distributes an image must
 | `zstd.wasm` | Clang 23, wasm-ld | Toolchain image |
 | Kernel, guest daemon, TinyX, FOX, JWM | Clang 23 to riscv64, Alpine 3.25 sysroot | Toolchain image |
 | SDK and page | TypeScript, esbuild | Node 26 |
+| Website | TypeScript, esbuild | Node 26. Its pictures: `scuba`, `cwebp` and Chromium |
 | `scuba` | Rust 1.89 or later and Clang | macOS arm64, Linux |
 
 | Runtime | Role |

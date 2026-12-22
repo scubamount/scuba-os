@@ -20,4 +20,4 @@ find $R -exec touch -h -d @$SOURCE_DATE_EPOCH {} +
 rm -f $O/root.erofs $O/data.ext4; mkfs.erofs --quiet -T$SOURCE_DATE_EPOCH --ignore-mtime -U$ID --all-root -x-1 $O/root.erofs $R
 export E2FSPROGS_FAKE_TIME=$SOURCE_DATE_EPOCH; truncate -s 512M $O/data.ext4
 mke2fs -q -F -t ext4 -b 4096 -m 0 -N 32768 -U $ID -E hash_seed=$ID,lazy_itable_init=0,root_owner=0:0 -O ^has_journal,^resize_inode $O/data.ext4
-echo "rootfs $(du -sk $R | cut -f1) KiB"; du -k $R/usr/bin/* $R/usr/lib/* | sort -rn | head -14; sha256sum $O/root.erofs $O/data.ext4
+echo "rootfs $(du -sk $R | cut -f1) KiB"; du -k $R/usr/bin/* $R/usr/lib/* | sort -rn | sed -n 1,14p; sha256sum $O/root.erofs $O/data.ext4

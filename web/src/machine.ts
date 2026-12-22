@@ -20,7 +20,7 @@ export interface BootOptions {
 }
 export interface SnapshotInfo { id: string; label?: string; createdAt: number; tookMs: number }
 export interface WindowInfo { id: string; title: string; x: number; y: number; width: number; height: number; focused: boolean }
-export interface Observation { png: Uint8Array<ArrayBuffer>; width: number; height: number; pointer: { x: number; y: number }; windows: WindowInfo[]; focused?: string }
+export interface Observation { png: Uint8Array<ArrayBuffer>; width: number; height: number; pointer: { x: number; y: number }; windows: WindowInfo[]; /** Why the guest could not list its windows. */ windowsError?: string; focused?: string }
 export interface Stats { instructions: number; mips: number; guestMs: number; idle: boolean; ramMib: number; snapshotBytes: number; storage: string; counters: Record<string, number>; disk: { fetchedBytes: number; requests: number; cacheHits: number } }
 export type MachineEvent = { type: 'stage'; stage: 'download' | 'linux' | 'desktop' } | { type: 'serial'; data: Uint8Array } | { type: 'exit'; reason: 'poweroff' | 'reboot' | 'panic' | 'fault' | 'killed'; message?: string } | { type: 'display'; memory: WebAssembly.Memory; offset: number; width: number; height: number; control: SharedArrayBuffer };
 
@@ -170,7 +170,7 @@ export class Machine {
   // ---- screen and input ----
   async screenshot(r: { x?: number; y?: number; width?: number; height?: number } = {}): Promise<Uint8Array<ArrayBuffer>> { this.live(); const x = r.x ?? 0, y = r.y ?? 0, w = r.width ?? this.core.width - x, h = r.height ?? this.core.height - y; if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > this.core.width || y + h > this.core.height) throw new SandboxError('invalid', 'region is outside the screen'); return encodePng(this.core.readFramebuffer(x, y, w, h), w, h); }
   async windows(): Promise<WindowInfo[]> { if (this.opt.mode !== 'desktop') return []; const r = await this.exec(['scuba-windows'], { timeoutMs: 5000 }); return r.stdout.split('\n').filter(Boolean).map((l) => { const [id, x, y, w, h, f, ...t] = l.split('\t'); return { id: id!, x: Number(x), y: Number(y), width: Number(w), height: Number(h), focused: f === '1', title: t.join('\t') }; }); }
-  async observe(): Promise<Observation> { const windows = await this.windows(), png = await this.screenshot(); return { png, width: this.core.width, height: this.core.height, pointer: { ...this.pointer }, windows, focused: windows.find((w) => w.focused)?.title }; }
+  async observe(): Promise<Observation> { let windowsError: string | undefined; const windows = await this.windows().catch((e: Error) => { windowsError = e.message; return []; }), png = await this.screenshot(); return { png, windowsError, width: this.core.width, height: this.core.height, pointer: { ...this.pointer }, windows, focused: windows.find((w) => w.focused)?.title }; }
   /** Host text to both guest selections, then Shift+Insert, which every program on the desktop accepts. */
   async paste(text: string): Promise<void> { await this.setClipboard(text); await this.key('shift+Insert'); }
   async setClipboard(text: string): Promise<void> { for (const sel of ['clipboard', 'primary']) await this.exec(['xclip', '-selection', sel], { stdin: text, timeoutMs: 5000 }); }

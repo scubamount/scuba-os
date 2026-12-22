@@ -30,7 +30,7 @@ fn client(mut s: TcpStream, site: &Site, rules: &Rules, c: &Config) -> io::Resul
         while !head.windows(4).any(|w| w == b"\r\n\r\n") { let n = s.read(&mut b)?; if n == 0 || head.len() > 16384 { return Ok(()); } head.extend_from_slice(&b[..n]); }
         let head = String::from_utf8_lossy(&head).into_owned(); let mut l = head.lines(); let mut first = l.next().unwrap_or("").split(' '); let (method, target) = (first.next().unwrap_or(""), first.next().unwrap_or("/"));
         let field = |k: &str| head.lines().filter_map(|l| l.split_once(':')).find(|h| h.0.eq_ignore_ascii_case(k)).map(|h| h.1.trim().to_owned());
-        let path = target.split(['?', '#']).next().unwrap_or("/"); let name = if path == "/" { "index.html" } else { path.trim_start_matches('/') };
+        let path = target.split(['?', '#']).next().unwrap_or("/"); let folder; let name = if path.ends_with('/') { folder = format!("{path}index.html"); folder.trim_start_matches('/') } else { path.trim_start_matches('/') };
         let mut out: Vec<(String, String)> = vec![]; for (rule, set, unset) in rules { if matches(rule, path) { out.retain(|h| !unset.contains(&h.0.to_lowercase())); out.extend(set.iter().cloned()); } }
         let file = if method == "GET" || method == "HEAD" { site.get(name) } else { None };
         let (mut code, body) = match &file { Some(f) => ("200 OK", &f[..]), None if method == "GET" || method == "HEAD" => ("404 Not Found", &b"not found\n"[..]), None => ("405 Method Not Allowed", &b""[..]) }; let mut part = body;
@@ -38,7 +38,7 @@ fn client(mut s: TcpStream, site: &Site, rules: &Rules, c: &Config) -> io::Resul
             let a = a.parse().unwrap_or(usize::MAX); let b = if b.is_empty() { body.len().saturating_sub(1) } else { b.parse::<usize>().unwrap_or(0).min(body.len().saturating_sub(1)) };
             if a <= b && a < body.len() { code = "206 Partial Content"; part = &body[a..=b]; out.push(("Content-Range".into(), format!("bytes {a}-{b}/{}", body.len()))); } else { code = "416 Range Not Satisfiable"; part = b""; out.push(("Content-Range".into(), format!("bytes */{}", body.len()))); }
         }
-        let kind = match name.rsplit('.').next().unwrap_or("") { "html" => "text/html; charset=utf-8", "js" => "text/javascript", "css" => "text/css", "wasm" => "application/wasm", "json" => "application/json", _ => "application/octet-stream" };
+        let kind = match name.rsplit('.').next().unwrap_or("") { "html" => "text/html; charset=utf-8", "js" => "text/javascript", "css" => "text/css", "wasm" => "application/wasm", "json" => "application/json", "svg" => "image/svg+xml", "png" => "image/png", "webp" => "image/webp", "woff2" => "font/woff2", "txt" => "text/plain; charset=utf-8", "webmanifest" => "application/manifest+json", _ => "application/octet-stream" };
         let mut r = format!("HTTP/1.1 {code}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n", part.len()); for (k, v) in out { r += &format!("{k}: {v}\r\n"); } r += "\r\n";
         s.write_all(r.as_bytes())?; if method != "HEAD" { s.write_all(part)?; } if field("connection").is_some_and(|c| c.eq_ignore_ascii_case("close")) { return Ok(()); }
     }

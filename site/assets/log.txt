@@ -1,0 +1,85 @@
+Linux version 6.18.70-scuba (scuba@scuba) (Alpine clang version 23.1.6, LLD 23.1.6) #1 2026-01-01 00:00:00 UTC
+random: crng init done
+Machine model: scuba-os virtual machine
+SBI specification v2.0 detected
+SBI implementation ID=0x5342 Version=0x1
+SBI TIME extension detected
+SBI IPI extension detected
+SBI RFENCE extension detected
+SBI SRST extension detected
+SBI DBCN extension detected
+OF: reserved mem: Reserved memory: No reserved-memory node in the DT
+Zone ranges:
+  DMA32    [mem 0x0000000080000000-0x0000000087d9ffff]
+  Normal   empty
+Movable zone start for each node
+Early memory node ranges
+  node   0: [mem 0x0000000080000000-0x0000000087d9ffff]
+Initmem setup node 0 [mem 0x0000000080000000-0x0000000087d9ffff]
+On node 0, zone DMA32: 608 pages in unavailable ranges
+riscv: base ISA extensions acdfim
+riscv: ELF capabilities acdfim
+Ticket spinlock: enabled
+pcpu-alloc: s0 r0 d32768 u32768 alloc=1*32768
+pcpu-alloc: [0] 0 
+Kernel command line: quiet console=hvc0 panic=-1 scuba.mode=desktop
+printk: log buffer data + meta data: 131072 + 458752 = 589824 bytes
+Dentry cache hash table entries: 16384 (order: 5, 131072 bytes, linear)
+Inode-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+Built 1 zonelists, mobility grouping on.  Total pages: 32160
+mem auto-init: stack:off, heap alloc:off, heap free:off
+SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=1
+NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+riscv-intc: 64 local interrupts mapped
+clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604462750000 ns
+clocksource: riscv_clocksource: mask: 0xffffffffffffffff max_cycles: 0x24e6a1710, max_idle_ns: 440795202120 ns
+sched_clock: 64 bits at 10MHz, resolution 100ns, wraps every 4398046511100ns
+riscv-timer: Timer interrupt in S-mode is available via sstc extension
+Calibrating delay loop (skipped), value calculated using timer frequency.. 20.00 BogoMIPS (lpj=100000)
+pid_max: default: 32768 minimum: 301
+Mount-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+Mountpoint-cache hash table entries: 512 (order: 0, 4096 bytes, linear)
+ASID allocator using 16 bits (65536 entries)
+Memory: 119596K/128640K available (2842K kernel code, 658K rwdata, 782K rodata, 174K init, 235K bss, 8124K reserved, 0K cma-reserved)
+devtmpfs: initialized
+posixtimers hash table entries: 512 (order: 0, 4096 bytes, linear)
+futex hash table entries: 256 (6144 bytes on 1 NUMA nodes, total 6 KiB, linear).
+NET: Registered PF_NETLINK/PF_ROUTE protocol family
+clocksource: Switched to clocksource riscv_clocksource
+NET: Registered PF_INET protocol family
+IP idents hash table entries: 2048 (order: 2, 16384 bytes, linear)
+tcp_listen_portaddr_hash hash table entries: 512 (order: 0, 4096 bytes, linear)
+TCP established hash table entries: 1024 (order: 1, 8192 bytes, linear)
+TCP bind hash table entries: 1024 (order: 2, 16384 bytes, linear)
+TCP: Hash tables configured (established 1024 bind 1024)
+UDP hash table entries: 256 (order: 2, 16384 bytes, linear)
+UDP-Lite hash table entries: 256 (order: 2, 16384 bytes, linear)
+NET: Registered PF_UNIX/PF_LOCAL protocol family
+Unpacking initramfs...
+workingset: timestamp_bits=62 max_order=15 bucket_order=0
+riscv-plic: plic@c000000: mapped 31 interrupts with 1 handlers for 2 contexts.
+simple-framebuffer 87da0000.framebuffer: framebuffer at 0x87da0000, 0x258000 bytes
+simple-framebuffer 87da0000.framebuffer: format=x8r8g8b8, mode=960x640x32, linelength=3840
+simple-framebuffer 87da0000.framebuffer: fb0: simplefb registered!
+input: scuba keyboard as /devices/platform/soc/10004000.virtio_mmio/virtio3/input/input0
+input: scuba pointer as /devices/platform/soc/10005000.virtio_mmio/virtio4/input/input1
+virtio_blk virtio1: 1/0/0 default/read/poll queues
+virtio_blk virtio1: [vda] 34200 512-byte logical blocks (17.5 MB/16.7 MiB)
+virtio_blk virtio2: 1/0/0 default/read/poll queues
+virtio_blk virtio2: [vdb] 1048576 512-byte logical blocks (537 MB/512 MiB)
+printk: legacy console [hvc0] enabled
+goldfish_rtc 101000.rtc: registered as rtc0
+goldfish_rtc 101000.rtc: setting system clock to 2026-12-22T00:57:11 UTC (1797901031)
+NET: Registered PF_PACKET protocol family
+Freeing initrd memory: 1120K
+clk: Disabling unused clocks
+Freeing unused kernel image (initmem) memory: 172K
+Kernel memory protection not selected by kernel config.
+Run /init as init process
+  with arguments:
+    /init
+  with environment:
+    HOME=/
+    TERM=linux
+erofs (device vda): mounted with root inode @ nid 36.
+EXT4-fs (vdb): mounted filesystem 5c0ba000-0000-4000-8000-000000000001 r/w without journal. Quota mode: disabled.

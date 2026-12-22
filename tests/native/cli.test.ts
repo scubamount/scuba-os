@@ -1,7 +1,7 @@
 /** The command line, the process sandbox and the static server of the native binary. */
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +32,14 @@ describe('serve', () => {
   });
   const raw = (text: string) => new Promise<string>((r) => { let o = ''; const c = connect(port, '127.0.0.1', () => c.write(text)); c.on('data', (d) => { o += d; if (o.includes('\r\n\r\n')) c.end(); }).on('close', () => r(o)); });
   test('never leaves its folder', async () => { for (const t of ['/../package.json', '/images/../../package.json', '/%2e%2e/package.json', '//etc/hosts', '/.git/config', '/..\\package.json']) assert.match(await raw(`GET ${t} HTTP/1.1\r\nHost: localhost\r\n\r\n`), /^HTTP\/1.1 404/, t); });
+  test('serves the index of a folder, and the types that a site needs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scuba-site-')); for (const d of ['sub', 'images']) mkdirSync(join(dir, d)); writeFileSync(join(dir, '_headers'), '/*\n  X-Content-Type-Options: nosniff\n'); writeFileSync(join(dir, 'images', 'manifest.json'), '{}'); writeFileSync(join(dir, 'index.html'), 'top'); writeFileSync(join(dir, 'sub', 'index.html'), 'below'); for (const f of ['a.svg', 'a.png', 'a.webp', 'a.woff2', 'a.webmanifest']) writeFileSync(join(dir, f), 'x');
+    const p = spawn(bin, ['serve', '--dist', dir, '--listen', '127.0.0.1:0'], { stdio: ['ignore', 'pipe', 'ignore'] }); try {
+      const base = await new Promise<string>((r, no) => { p.stdout.once('data', (d) => r(String(d).split('\n')[0]!)); p.once('exit', (c) => no(new Error(`the server stopped with code ${c}`))); }), get = async (q: string) => { const r = await fetch(base + q); return [r.status, r.headers.get('content-type')?.split(';')[0], await r.text()]; };
+      assert.deepEqual(await get('sub/'), [200, 'text/html', 'below']); assert.equal((await get('sub'))[0], 404); assert.equal((await get('none/'))[0], 404); assert.equal((await get('sub/../../'))[0] === 200, true);  // the client resolves the dots, so this is the top folder
+      for (const [f, t] of [['a.svg', 'image/svg+xml'], ['a.png', 'image/png'], ['a.webp', 'image/webp'], ['a.woff2', 'font/woff2'], ['a.webmanifest', 'application/manifest+json']]) assert.deepEqual(await get(f!), [200, t, 'x']);
+    } finally { p.kill(); rmSync(dir, { recursive: true }); }
+  });
   test('only accepts network connections from its own page or a listed origin', async () => {
     const ws = (host: string, origin: string) => raw(`GET /net HTTP/1.1\r\nHost: ${host}\r\n${origin && `Origin: ${origin}\r\n`}Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n`).then((r) => r.slice(9, 12)); // gitleaks:allow, the sample from RFC 6455
     assert.equal(await ws(`localhost:${port}`, `http://localhost:${port}`), '101'); assert.equal(await ws(`localhost:${port}`, 'https://app.example.com'), '101'); for (const [h, o] of [[`localhost:${port}`, 'https://evil.example'], [`localhost:${port}`, ''], [`evil.example:${port}`, `http://evil.example:${port}`], [`localhost:${port}`, 'null'], [`localhost:${port}`, `http://localhost:${port + 1}`]] as const) assert.equal(await ws(h, o), '403', `${h} ${o}`);

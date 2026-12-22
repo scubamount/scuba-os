@@ -4,5 +4,5 @@
     "strict": true, "noUnusedLocals": true, "noImplicitReturns": true, "noFallthroughCasesInSwitch": true, "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true, "noEmit": true, "skipLibCheck": true, "types": ["node"]
   },
-  "include": ["web/src", "tests", "tools"]
+  "include": ["web/src", "site", "tests", "tools"]
 }

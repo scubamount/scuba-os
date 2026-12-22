@@ -112,8 +112,9 @@ impl Server {
     /// Remembers what a running request does, so that a cancel can stop it.
     fn track(&self, v: &Arc<Vm>, call: u64) { if let Some(k) = REQUEST.with_borrow(|k| k.clone()) { if let Some(slot) = self.running.lock().unwrap().get_mut(&k) { *slot = Some((v.clone(), call)); } } }
     fn look(&self, v: &Vm, region: &Value) -> Reply {
-        let windows = v.windows()?; let mut q = json!({ "m": "screenshot" }); for (k, x) in region.as_object().unwrap_or(&Map::new()) { q[k] = x.clone(); }
-        let (r, png) = v.call(q, &[], 20_000)?; let d = json!({ "width": r["width"], "height": r["height"], "pointer": r["pointer"], "windows": windows });
+        let (windows, lost) = match v.windows() { Ok(w) => (w, None), Err(e) => (vec![], Some(e.message)) };  // a program in the guest lists the windows, and a broken guest is worth a picture
+        let mut q = json!({ "m": "screenshot" }); for (k, x) in region.as_object().unwrap_or(&Map::new()) { q[k] = x.clone(); }
+        let (r, png) = v.call(q, &[], 20_000)?; let mut d = json!({ "width": r["width"], "height": r["height"], "pointer": r["pointer"], "windows": windows }); if let Some(e) = lost { d["windows_error"] = json!(e); }
         Ok((vec![json!({ "type": "image", "data": b64::encode(&png), "mimeType": "image/png" }), text(d.to_string())], d))
     }
 }
@@ -157,7 +158,7 @@ fn tools() -> Vec<Value> {
         tool("list_files", "List a folder", "Lists names, types and sizes.", json!({ "path": st("Absolute path") }), json!(["path"]), true, true),
         tool("snapshot", "Take a snapshot", "Saves the whole machine: memory, running programs and disk. Takes a few milliseconds. It lasts as long as the machine.", json!({ "label": st("A name for you") }), json!([]), false, true),
         tool("restore", "Go back to a snapshot", "Puts the whole machine back to a snapshot. Everything after it is lost, unless you take another snapshot first.", json!({ "snapshot": st("For example snap-1") }), json!(["snapshot"]), false, true),
-        tool("screenshot", "Look at the screen", "Returns a PNG of the screen, the pointer position, and the title and place of each window.", json!({ "region": { "type": "object", "properties": { "x": int("Left", 0, 1919), "y": int("Top", 0, 1199), "width": int("Width", 1, 1920), "height": int("Height", 1, 1200) }, "additionalProperties": false } }), json!([]), true, true),
+        tool("screenshot", "Look at the screen", "Returns a PNG of the screen, the pointer position, and the title and place of each window. If the machine cannot list its windows, windows_error says why.", json!({ "region": { "type": "object", "properties": { "x": int("Left", 0, 1919), "y": int("Top", 0, 1199), "width": int("Width", 1, 1920), "height": int("Height", 1, 1200) }, "additionalProperties": false } }), json!([]), true, true),
         tool("act", "Use mouse and keyboard", "Does a list of mouse and keyboard actions in order, waits for the screen to settle, and returns a screenshot. All actions are checked before the first one runs, except paste and wait_idle, which split the list.", json!({ "actions": { "type": "array", "items": act }, "screenshot": { "type": "boolean", "description": "Default: true" } }), json!(["actions"]), false, true),
     ]
 }
