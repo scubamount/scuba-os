@@ -74,12 +74,13 @@ function pose(now: number): void {
   const p = still ? 0 : progress(stage), ease = (x: number, to: number, tau: number) => { const v = x + (to - x) * (1 - Math.exp(-dt / tau)); return Math.abs(to - v) < 0.0004 ? to : v; };
   at = ease(at, p, 0.09); flat = ease(flat, detach ? 1 : 0, 0.07); px = ease(px, tx, 0.18); py = ease(py, ty, 0.18);
   if (detach && !still && p > 0.05 && p < LAST + 0.04) leave();
-  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.05, 0.22)) * (1 - across(win(at, LAST - 0.02, LAST + 0.06))), ending = win(at, LAST, LAST + 0.05); open_ = o;
+  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.05, 0.22)) * (1 - across(win(at, LAST - 0.02, LAST + 0.06))), ending = win(at, LAST, LAST + 0.05); open_ = o; stage.toggleAttribute('data-open', o > 0.3);
   const w = ORDER.map((_, k) => { const a = FIRST + k * STEP; return still ? 0 : across(win(at, a - 0.03, a + 0.015)) * (1 - across(win(at, a + STEP - 0.03, a + STEP + 0.015))); });
   const gap = mix(small ? 7 : 12, small ? 92 : 172, o), lift = small ? 62 : 120, h = plates[0]!.offsetHeight;
   const cx = mix(rig.offsetLeft, small ? innerWidth / 2 : Math.min(innerWidth * 0.565, innerWidth - 190 - 434 * u), o), cy = mix(rig.offsetTop, small ? innerHeight * 0.37 : innerHeight * 0.52, o);
-  const k = (1 - o) * (1 - flat), scale = mix(mix(1, Math.min(960 / plates[0]!.offsetWidth, small ? 1 : 1.07), flat), small ? 0.68 : 0.6, o);
-  rig.style.transform = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + ending * (small ? 0 : -46 * u)}px, 0) scale(${scale}) rotateX(${mix((small ? 4 : 5) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -7 : -12) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`;
+  const k = (1 - o) * (1 - flat), scale = mix(mix(1, Math.min(960 / plates[0]!.offsetWidth, small ? 1 : 1.07), flat), small ? 0.68 * Math.min(1, (innerHeight * 0.64 - 60) / (innerWidth * 1.12)) : 0.6, o);  // on a phone, the parts stay above their text
+  rig.style.transform = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + ending * (small ? 0 : -46 * u)}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`;
+  plates[0]!.style.setProperty('--thick', String(mix(small ? 56 : 96, small ? 5 : 12, o)));
   plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.opacity = String(1 - over * 0.72); });
   const gone = still ? 0 : win(at, 0.035, 0.1); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
@@ -108,6 +109,7 @@ function yours(ms: number): void { const li = $('#yours'), top = Math.ceil(ms / 
 
 // ---- undo
 const wreck = $<HTMLButtonElement>('#wreck'), back = $<HTMLButtonElement>('#back'), result = $('#result'); let saved = ''; off(back, true); back.disabled = false;
+const heading = () => $('#now').toggleAttribute('data-gone', gone);  // the headline marks the half that can be done now
 /** Opens a terminal of its own: the one on the desktop can be busy with something of the visitor. It covers that one. */
 async function terminal(m: Sandbox): Promise<void> {
   const old = await m.windows(), under = old.find((w) => w.title === 'st'), known = new Set(old.map((w) => w.id)); let w: (typeof old)[number] | undefined;
@@ -122,23 +124,23 @@ wreck.onclick = async () => {
       saved = (await m.snapshot('Before the crash')).id; await terminal(m);
       for (const c of 'rm -rf /*') { await m.type(c); await sleep(still ? 0 : 60); } result.textContent = 'Deleting every file.'; await m.type('\n'); await m.waitForIdle({ quietMs: 700, timeoutMs: 30_000 }).catch(() => {}); await m.type('ls\n'); await m.waitForIdle({ quietMs: 200, timeoutMs: 3000 }).catch(() => {});
       gone = await m.exec('ls /etc').then((r) => r.exitCode !== 0, () => true);  // the page says so only when it is true
-      if (!gone) throw new Error('The files are still there. Put it back and try again.'); result.innerHTML = '<b>It is gone.</b><br>The terminal cannot even find <code>ls</code>.';
+      heading(); if (!gone) throw new Error('The files are still there. Put it back and try again.'); result.innerHTML = '<b>It is gone.</b>The terminal cannot even find <code>ls</code>.';
     } finally { jobs--; }
   } catch (e) { result.textContent = m ? (e as Error).message : 'The computer did not start. Try again.'; }
   if (vm && vm === m && saved) off(back, false); else off(wreck, false); place();
 };
 back.onclick = async () => {
   if (isOff(back)) return; off(back, true); jobs++;
-  try { const r = await vm!.restore(saved); gone = false; result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b><br>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; } catch (e) { result.textContent = (e as Error).message; }
+  try { const r = await vm!.restore(saved); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; } catch (e) { result.textContent = (e as Error).message; }
   jobs--; off(wreck, false); place();
 };
 
 // ---- size
 const size = $('#size'), sheet = $<HTMLCanvasElement>('#squares'), groups = sheet.dataset.squares!.split(' ').map(Number), total = groups.reduce((a, b) => a + b), INK = ['#ffc629', '#e9f3f2', '#d98a6a', '#7fc4c6', '#2f8390'], WHEN = [[0.02, 0.09], [0.09, 0.16], [0.16, 0.23], [0.25, 0.46], [0.48, 0.86]]; let drawn = -1, near = false;
 function draw(force = false): void {
-  if (!near && !force) return; const p = still ? 1 : clamp((innerHeight * 0.55 - size.getBoundingClientRect().top) / (size.offsetHeight - innerHeight * 0.45)), n = groups.map((g, i) => Math.round(g * win(p, WHEN[i]![0], WHEN[i]![1]))), sum = n.reduce((a, b) => a + b); $$('#bill div').forEach((d, i) => d.toggleAttribute('data-in-now', i < 5 ? p > WHEN[i]![0] || still : sum === total)); if (sum === drawn && !force) return; drawn = sum;
+  if (!near && !force) return; const p = still ? 1 : clamp((innerHeight * 0.55 - size.getBoundingClientRect().top) / (size.offsetHeight - innerHeight * 0.45)), n = groups.map((g, i) => Math.round(g * win(p, WHEN[i]![0], WHEN[i]![1]))), sum = n.reduce((a, b) => a + b); $$('#bill div').forEach((d, i) => d.toggleAttribute('data-in-now', i < 5 ? p > WHEN[i]![0] || still : sum === total)); if (sum === drawn && !force) return; drawn = sum; $('#total').textContent = (sum / 1000).toFixed(1);
   const b = sheet.getBoundingClientRect(), d = Math.min(3, devicePixelRatio), W = Math.round(b.width * d), H = Math.round(b.height * d); if (W < 9 || H < 9) return; if (sheet.width !== W || sheet.height !== H) { sheet.width = W; sheet.height = H; }
-  let c = Math.floor(Math.sqrt((W * H) / total)); while (Math.floor(W / c) * Math.floor(H / c) < total) c--; const cols = Math.floor(W / c), g = Math.max(1, Math.round(c * 0.16)), x = sheet.getContext('2d')!; x.clearRect(0, 0, W, H);
+  let c = Math.floor(Math.sqrt((W * H) / total)); while (Math.floor(W / c) * Math.floor(H / c) < total) c--; const cols = Math.floor(W / c), g = c > 1 ? Math.max(1, Math.round(c * 0.16)) : 0, x = sheet.getContext('2d')!; x.clearRect(0, 0, W, H);
   let i = 0; const lay = (upto: number, ink: string) => { x.fillStyle = ink; for (; i < upto; i++) x.fillRect((i % cols) * c, Math.floor(i / cols) * c, c - g, c - g); }; let end = 0; groups.forEach((all, j) => { lay(end + n[j]!, INK[j]!); end += all; lay(end, '#164350'); });
 }
 watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
@@ -146,7 +148,7 @@ watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
 // ---- agents
 const steps = $$<HTMLButtonElement>('.calls button'), pause = $<HTMLButtonElement>('#pause'), picture = $<HTMLImageElement>('#seen'), said = $('#said'); let step = 0, timer = 0, held = false, paused = still;
 function show(i: number): void { step = i; steps.forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); picture.src = `assets/agent-${i}.webp`; const c = steps[i]!; said.replaceChildren(Object.assign(document.createElement('b'), { textContent: c.querySelector('b')!.textContent }), ` ${c.querySelector('.args')!.textContent}`); }
-const tick = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % steps.length); tick(); }, step === steps.length - 1 ? 5200 : 2600); };
+const tick = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % steps.length); tick(); }, step === steps.length - 1 ? 5200 : steps[step]!.querySelector('b')!.textContent === 'act' ? 3400 : 1700); };  // only `act` changes the picture
 const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play the session' : 'Pause the session'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; show((step + 1) % steps.length); tick(); } };  // the pointer is on the button, and that must not hold the session
 steps.forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; });  // a step that the visitor chose stays
 const session = $('#session'); session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
@@ -167,17 +169,16 @@ command.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventD
 // ---- entrances
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
 
-// ---- the gauge, and the ink of the header
-const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], DARK = new Set(['undo', 'size', 'agents', 'floor']), GROUND: Record<string, string> = { top: '--surface', speed: '--shallow', undo: '--teal', size: '--deep', agents: '--floor', start: '--octopus', limits: '--surface', floor: '--floor' }; let quiet = 0, pending = 0;
+// ---- the gauge, and the place in the page
+const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], LIGHT = new Set(['speed', 'undo', 'start', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
 for (const s of sections) if (s.id !== 'top') { const i = document.createElement('i'); i.dataset.for = s.id; rail.prepend(i); }
 function where(): void {
   pending = 0; const max = root.scrollHeight - innerHeight, room = rail.clientHeight - 44; gauge.style.setProperty('--at', `${(scrollY / Math.max(1, max)) * room}px`);
-  let top = sections[0]!, middle = sections[0]!; for (const s of sections) { const y = s.getBoundingClientRect().top; if (y <= 32) top = s; if (y <= innerHeight / 2) middle = s; }
-  const ink = (s: HTMLElement) => (DARK.has(s.id) ? 'var(--foam)' : 'var(--ink)'), bar = $('.bar'); bar.toggleAttribute('data-dark', DARK.has(top.id)); bar.style.setProperty('--bar-ink', ink(top)); bar.style.setProperty('--bar-ground', `var(${GROUND[top.id]})`); bar.style.setProperty('--bar-back', top.id === 'top' ? 'transparent' : `var(${GROUND[top.id]})`); bar.style.setProperty('--bar-live', top.id === 'start' ? 'var(--ink)' : 'var(--octopus)'); gauge.style.setProperty('--bar-ink', ink(middle)); $('#where').textContent = middle.dataset.label ?? 'The end';
-  for (const a of $$('#contents li a')) if (a.getAttribute('href') === `#${middle.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+  const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', LIGHT.has(middle.id) ? 'var(--ink)' : 'var(--foam)');
+  for (const a of links) if (a.getAttribute('href') === `#${middle.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
 }
 function marks(): void { const max = Math.max(1, root.scrollHeight - innerHeight), room = rail.clientHeight - 44; for (const i of $$('.gauge .line i[data-for]')) i.style.top = `${22 + Math.min(1, (document.getElementById(i.dataset.for!)!.getBoundingClientRect().top + scrollY) / max) * room}px`; where(); }
-addEventListener('scroll', () => { if (!pending) pending = requestAnimationFrame(() => { where(); draw(); }); if (seen) wake(); gauge.dataset.on = ''; clearTimeout(quiet); quiet = window.setTimeout(() => delete gauge.dataset.on, 1400); }, { passive: true });
+addEventListener('scroll', () => { if (!pending) pending = requestAnimationFrame(() => { where(); draw(); }); if (seen) wake(); }, { passive: true });
 rail.addEventListener('pointerdown', (e) => { const b = rail.getBoundingClientRect(), go = (y: number) => scrollTo({ top: clamp((y - b.top - 22) / (b.height - 44)) * (root.scrollHeight - innerHeight), behavior: 'instant' }); go(e.clientY); rail.setPointerCapture(e.pointerId); const move = (m: PointerEvent) => go(m.clientY); rail.addEventListener('pointermove', move); rail.addEventListener('pointerup', () => rail.removeEventListener('pointermove', move), { once: true }); });
 for (const a of $$('#contents a')) a.addEventListener('click', () => $('#contents').hidePopover());
 new ResizeObserver(marks).observe(document.body);

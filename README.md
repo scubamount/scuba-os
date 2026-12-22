@@ -24,13 +24,13 @@ Middle of three runs on an Apple M4 Pro. [docs/BENCHMARKS.md](docs/BENCHMARKS.md
 
 And the size. Each square is one kilobyte of the compressed download.
 
-![10,622 squares, one for each kilobyte: processor 22.9 KB, page and scripts 24.2 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,710 KB. Together 10.6 MB.](docs/media/size.png)
+![10,622 squares, one for each kilobyte: processor 22.9 KB, page and scripts 24.4 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,710 KB. Together 10.6 MB.](docs/media/size.png)
 
 ## What you can do with it
 
 **Break things, then undo them.** A snapshot holds the memory and the disk. This is `rm -rf /*` on the live machine, at true speed:
 
-![The command rm -rf /* deletes the system. The terminal cannot find ls. One click restores the machine in 4.1 ms.](docs/media/undo.gif)
+![The command rm -rf /* deletes the system. The terminal cannot find ls. One click restores the machine in 3.7 ms.](docs/media/undo.gif)
 
 **Give an agent a computer of its own.** It runs commands, looks at the screen, clicks, types, and goes back when something goes wrong. A machine has no network until you name the hosts that it can reach. This is a recorded session, with its real answers and times:
 

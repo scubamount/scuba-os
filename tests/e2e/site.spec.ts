@@ -25,8 +25,8 @@ test('a visitor can type into the machine, and leave it', async ({ page }) => {
 });
 test('undo brings back a machine without a system', async ({ page }) => {
   await page.goto('/'); await live(page); await to(page, '#undo'); await expect(page.locator('#slot-undo #machine')).toBeVisible(); const files = () => page.evaluate(async () => (await window.scuba!.exec('find / -xdev | wc -l')).stdout.trim().split('\n').at(-1)).catch(() => 'nothing'), before = Number(await files()); expect(before).toBeGreaterThan(700);
-  await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); expect(Number.isNaN(Number(await files())) || Number(await files()) < 50).toBe(true);
-  await page.locator('#back').click(); await expect(page.locator('#result')).toContainText(/Back in [\d.]+ ms/); expect(Number(/Back in ([\d.]+)/.exec((await page.locator('#result').textContent())!)![1])).toBeLessThan(200); expect(Math.abs(Number(await files()) - before)).toBeLessThan(5);
+  await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect(page.locator('#now')).toHaveAttribute('data-gone', ''); expect(Number.isNaN(Number(await files())) || Number(await files()) < 50).toBe(true);
+  await page.locator('#back').click(); await expect(page.locator('#result')).toContainText(/Back in [\d.]+ ms/); await expect(page.locator('#now')).not.toHaveAttribute('data-gone', ''); expect(Number(/Back in ([\d.]+)/.exec((await page.locator('#result').textContent())!)![1])).toBeLessThan(200); expect(Math.abs(Number(await files()) - before)).toBeLessThan(5);
   await to(page, '#top'); await expect(page.locator('#slot-top #machine')).toBeAttached();
 });
 test('the page says "gone" only when it is, and does not type into a program of the visitor', async ({ page }) => {
@@ -58,7 +58,7 @@ test('a disk that does not load is reported at once', async ({ page }) => {
 test('the keyboard focus never gets lost, and the page says what happened', async ({ page }) => {
   await page.goto('/'); await live(page); const focus = () => page.evaluate(() => document.activeElement!.id || document.activeElement!.tagName);
   await expect(page.locator('#hold')).toBeVisible({ timeout: 10_000 }); await page.locator('#hold').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#hold')).toBeHidden(); expect(await focus()).toBe('use');
-  await to(page, '#top', 1); await page.locator('#machine canvas').click({ position: { x: 60, y: 60 } }); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden(); expect(await focus()).toBe('machine');
+  await to(page, '#top', 1); await page.locator('#machine canvas').click({ position: { x: 200, y: 200 } }); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden(); expect(await focus()).toBe('machine');
   await to(page, '#start'); await page.locator('#command').fill('poweroff -f'); await page.locator('#run').click(); await expect(page.locator('#answer')).toHaveText(/^The computer stopped/, { timeout: 25_000 });
 });
 test('Play moves the session while the pointer and the focus are on the button', async ({ page }) => {
@@ -81,7 +81,8 @@ test('scrolling takes the computer apart and puts it together again, both ways',
 });
 test('the agent session, the contents and the copy buttons work', async ({ page }) => {
   await page.goto('/'); await to(page, '#agents'); await page.locator('.calls button').nth(5).click(); await expect(page.locator('#seen')).toHaveAttribute('src', 'assets/agent-5.webp'); await expect(page.locator('.calls [aria-current]')).toHaveCount(1);
-  await page.locator('.tab').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#contents')).toBeVisible(); await page.locator('#contents a[href="#start"]').click(); await expect(page.locator('#contents')).toBeHidden(); await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('#start')!.getBoundingClientRect().top))).toBeLessThan(80);
+  await page.locator('.nav a[href="#size"]').click(); await expect(page.locator('.nav a[aria-current]')).toHaveText('Size');
+  await page.setViewportSize({ width: 800, height: 900 }); await page.locator('.menu').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#contents')).toBeVisible(); await page.locator('#contents a[href="#start"]').click(); await expect(page.locator('#contents')).toBeHidden(); await expect.poll(() => page.evaluate(() => Math.abs(document.querySelector('#start')!.getBoundingClientRect().top))).toBeLessThan(80);
   await page.locator('[data-copy=c2]').click(); await expect(page.locator('[data-copy=c2]')).toHaveText(/Copied|Selected/);
   for (const a of await page.locator('a[href^="#"]').all()) expect(await page.locator((await a.getAttribute('href'))!).count(), (await a.getAttribute('href'))!).toBe(1);
 });
