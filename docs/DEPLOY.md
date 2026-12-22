@@ -96,9 +96,18 @@ curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' "https://sandbox
 
 The first command must show the two COOP and COEP lines. The second must print `206`. Then open the page. **Details** shows how much was downloaded.
 
-## Release steps
+## The website
 
-1. `tools/build.sh`
-2. `node tools/scripts/check-size.ts`
-3. `npm run test:boot && npm run test:e2e`
-4. Upload `dist/`. Upload the new `images/` and `app/` files first and `index.html` last. Keep the old hashed files for a day, because open pages still ask for them.
+`npm run site` makes `dist-site/`: the website of the project, with the desktop at `/computer/`. It is also a folder of static files, and it needs the same headers. Use the `_headers` file in that folder, because the website also loads fonts and a web manifest from its own origin. `npm run site:serve` shows it at http://localhost:8080.
+
+Upload the new hashed files first and the `index.html` files last. Keep the old hashed files for a day, because open pages still ask for them.
+
+## Make a release
+
+1. Set the version in `package.json` and `native/Cargo.toml`. Commit, push, and wait until all CI jobs pass.
+2. Download the `scuba-macos-15` and `scuba-ubuntu-24.04` artifacts of that run. They are the files that CI tested, with the guest and the page inside. Do not release a binary from your own computer: it contains the paths of your home folder.
+3. `node tools/scripts/source-bundle.ts` collects the source of the GPL and LGPL programs in the guest. A release without it breaks their licenses.
+4. `npm run images && npm run site`
+5. `tools/scripts/package-release.sh <Darwin-arm64 binary> <Linux-x86_64 binary>` puts everything in `release/`, with `SHA256SUMS`.
+6. Unpack each archive on its own system and run `./scuba run uname -a` in an empty folder.
+7. `gh release create v<version> release/*.tar.gz release/*.tar release/SHA256SUMS`

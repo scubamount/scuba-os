@@ -22,3 +22,4 @@ test-results/
 target/
 /.sauce/
 /dist-site/
+/release/

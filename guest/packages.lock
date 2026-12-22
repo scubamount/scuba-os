@@ -1,0 +1,38 @@
+# package	version	recipe	commit in aports	license
+brotli-libs	1.2.1-r0	brotli	e3aa9d35acbcb4c1f595629ed44299f586ccca59	MIT
+busybox	1.38.0-r13	busybox	4d62dac8d4f41291a4424ce7bc29773a53d72336	GPL-2.0-only
+font-liberation	2.1.5-r2	font-liberation	5243b30e489157899db4e212596c46389da09b08	OFL-1.1
+fontconfig	2.18.4-r0	fontconfig	44b9d3248e6c0afca9fdf2457b272774e970fb4f	MIT
+freetype	2.14.3-r0	freetype	ad16b0afc1a315c4095a75ff72ebbe3cfa29b671	FTL OR GPL-2.0-or-later
+libbsd	0.12.2-r0	libbsd	02365e78d654a7beb23fd35d7d69f4a649009ede	BSD-3-Clause
+libbz2	1.0.8-r6	bzip2	33283848034c9885d984c8e8697c645c57324938	bzip2-1.0.6
+libexpat	2.11.0-r0	expat	17a850105cb64f89503b8f0735b3330a65830387	MIT
+libgcc	15.2.0-r9	gcc	21530a8b7b00b34c648a6b3744d461f32203a885	GPL-2.0-or-later AND LGPL-2.1-or-later
+libice	1.1.2-r0	libice	d4941e833167c30aa1172e6d8420d084698254ab	X11
+libintl	1.0-r0	gettext	a0b12dbf67fb047e79a1b76c6dfe6f2904d0d391	LGPL-2.1-or-later
+libmd	1.3.0-r0	libmd	b9f624c71024df38a4cd84bc84b51fc3498f15a7	BSD-3-Clause AND BSD-2-Clause AND ISC AND Beerware AND Public Domain
+libpng	1.6.59-r0	libpng	a25817f5080047111598530e33f3589ff819d840	Libpng
+libsm	1.2.6-r0	libsm	4eaa957537767ad0344894ad0e609068b26bf85d	MIT
+libstdc++	15.2.0-r9	gcc	21530a8b7b00b34c648a6b3744d461f32203a885	GPL-2.0-or-later AND LGPL-2.1-or-later
+libuuid	2.42.4-r3	util-linux	087ea48145e24307010ba91f403c5ff8f402568c	BSD-3-Clause
+libx11	1.8.14-r0	libx11	92eedfbbb3c66aec3abc0a795e7422412ec5043a	X11
+libxau	1.0.12-r0	libxau	6bd45b53fb316dc01bda59f5feaf1e127eb64f22	MIT
+libxcb	1.17.0-r2	libxcb	5e1b822309fb17cc2ebd46d6fbacb1763acbcdd1	MIT
+libxcursor	1.2.3-r0	libxcursor	1d6d12ed6f5cc1fc2e382d0bdc6fc90712745e8a	MIT
+libxdmcp	1.1.5-r1	libxdmcp	614e9166706cec427fc3d907b8d981390a42e088	MIT
+libxext	1.3.7-r0	libxext	4ec252fa3e6e8edf16d0d6da3fe6dd39e2263942	MIT
+libxfixes	6.0.2-r0	libxfixes	9d33b3af389f39ad78c80e3274aaf5adbbdb8150	MIT
+libxft	2.3.9-r0	libxft	9a4062b0f278b43370faa58195206c5ef94e7899	MIT
+libxmu	1.3.1-r0	libxmu	6975763371783f76ea45b6a55d224ca72b73d090	MIT
+libxpm	3.5.20-r0	libxpm	72a2f924b8c8c94c90f854fe27fa7d862a078a22	X11
+libxrandr	1.5.5-r0	libxrandr	4a608248a9e09710a60f3d9027f19a14a5971dac	MIT
+libxrender	0.9.13-r0	libxrender	80072b594f69b9189b151e5f5f5b86a1fb66f708	MIT
+libxt	1.3.1-r0	libxt	60222ebeadec75e483e49194130c6963d0fcbf75	MIT
+musl	1.2.6-r7	musl	68e3a21a1aa6cc7d2b493f6dcf2e3489d85bccac	MIT
+ncurses-terminfo-base	6.6_p20261114-r0	ncurses	ab3642382454a22a21319ef99ee271d18233b069	X11
+st	0.9.3-r0	st	16b397eaa9b008ef68bacd65b5ec233d544e6bdc	MIT
+xcb-util	0.4.1-r3	xcb-util	33283848034c9885d984c8e8697c645c57324938	MIT
+xclip	0.13-r3	xclip	6d3f459f1e2a47230cb5fb845d196b48fbbe1ae5	GPL-2.0-or-later
+xfe	2.1.7-r0	xfe	e693a3834a27ed7d1cfac9a1ed78b0f7961db12c	GPL-2.0-only
+xfe-xfw	2.1.7-r0	xfe	e693a3834a27ed7d1cfac9a1ed78b0f7961db12c	GPL-2.0-only
+zlib	1.4-r0	zlib	b2950bb0ed4be3c96c018350a4d1848316bf211c	Zlib

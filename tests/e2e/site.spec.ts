@@ -29,6 +29,32 @@ test('undo brings back a machine without a system', async ({ page }) => {
   await page.locator('#back').click(); await expect(page.locator('#result')).toContainText(/Back in [\d.]+ ms/); expect(Number(/Back in ([\d.]+)/.exec((await page.locator('#result').textContent())!)![1])).toBeLessThan(200); expect(Math.abs(Number(await files()) - before)).toBeLessThan(5);
   await to(page, '#top'); await expect(page.locator('#slot-top #machine')).toBeAttached();
 });
+test('the page says "gone" only when it is, and does not type into a program of the visitor', async ({ page }) => {
+  await page.goto('/'); await live(page); await page.locator('#use').click(); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.waitForTimeout(400); await page.keyboard.type('vi notes.txt'); await page.keyboard.press('Enter'); await page.waitForTimeout(600); await page.keyboard.press('Control+Alt+KeyQ');
+  await to(page, '#undo'); await page.locator('#wreck').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect(page.locator('#wreck')).toBeFocused(); expect(await page.evaluate(() => window.scuba!.exec('ls /etc').then((r) => r.exitCode, () => 'no shell'))).not.toBe(0);
+  await to(page, '#start'); await page.locator('#run').click(); await expect(page.locator('#answer')).toContainText('You deleted the system'); await to(page, '#undo'); await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in');
+});
+test('the keyboard stays with a visitor who moved on, and one click attaches it once', async ({ page }) => {
+  await page.route(/images\/kernel|images\/linux|\.zst$/, async (r) => { await new Promise((f) => setTimeout(f, 2500)); await r.continue().catch(() => {}); });
+  await page.goto('/'); await page.locator('#use').click(); await to(page, '#start'); await page.locator('#command').click(); await live(page); await page.waitForTimeout(1500); await expect(page.locator('#command')).toBeFocused(); await expect(page.locator('#done')).toBeHidden();
+  await to(page, '#top');
+  const b = (await page.locator('#machine canvas').boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height * 0.9); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.waitForTimeout(400); await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden();
+  await page.mouse.wheel(0, 400); await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(200);  // nothing of the machine still holds the wheel
+});
+test('the demonstration never touches the machine again after a visitor used it', async ({ page }) => {
+  await page.goto('/'); await live(page); await page.locator('#use').click(); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.waitForTimeout(300); await page.keyboard.type('echo mine'); await page.keyboard.press('Control+Alt+KeyQ'); await page.waitForTimeout(1000);
+  await page.waitForTimeout(6500); await page.evaluate(() => scrollTo(0, 5000)); await page.waitForTimeout(500); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(2500);
+  const text = await page.evaluate(async () => { const v = window.scuba!; await v.type(' > /root/line\n'); await v.waitForIdle(); return (await v.exec('cat /root/line')).stdout; });  // the visitor's own half line, and nothing else
+  expect(text).toBe('mine\n');
+});
+test('a failed download can be tried again, and a stopped machine makes room for a new one', async ({ page }) => {
+  let first = true; await page.route(/images\/manifest\.json/, (r) => { if (first) { first = false; return r.abort(); } return r.continue(); }); await page.goto('/'); await expect(page.locator('#live')).toHaveText('The computer did not start. Try again.', { timeout: 15_000 }); problems.set(page, []);
+  await page.locator('#use').click(); await live(page); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.keyboard.press('Control+Alt+KeyQ'); await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect(page.locator('#machine canvas')).toHaveCount(0);
+  await page.locator('#use').click(); await live(page); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); problems.set(page, problems.get(page)!.filter((l) => !/ERR_FAILED|manifest|Load failed|NetworkError/.test(l)));
+});
+test('the page can be read when its main script does not load', async ({ page }) => {
+  await page.route(/app\/site-.*\.js/, (r) => r.abort()); await page.goto('/'); await expect(page.locator('html:not(.js)')).toBeAttached({ timeout: 12_000 }); await expect(page.locator('h1')).toBeVisible(); await expect(page.locator('#parts li:visible')).toHaveCount(5); problems.set(page, []);
+});
 test('scrolling takes the computer apart and puts it together again, both ways', async ({ page }) => {
   await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); const now = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#parts li')].filter((l) => Number(getComputedStyle(l).opacity) > 0.9).map((l) => l.dataset.part));
   for (const [share, part] of [[0, undefined], [0.3, 'screen'], [0.43, 'linux'], [0.56, 'processor'], [0.69, 'memory'], [0.81, 'disk'], [1, 'all'], [0.43, 'linux'], [0, undefined]] as const) { await to(page, '#top', share); await expect.poll(now, `at ${share}`).toEqual(part ? [part] : []); }
@@ -49,7 +75,7 @@ test('the numbers are the numbers of this build', async ({ page }) => {
   expect(Math.abs(s / 1000 - Number(/<dd>([\d.]+) MB<\/dd>/.exec(all)![1]))).toBeLessThan(0.06); expect(all).not.toMatch(/\{\{|NaN|undefined/);
 });
 test('fits every width, and never scrolls sideways', async ({ page }) => {
-  await page.goto('/'); for (const [w, h] of [[320, 640], [390, 844], [844, 390], [768, 1024], [1280, 720], [1920, 1080], [2560, 1300]] as const) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w}`).toBeLessThanOrEqual(0); expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main p, main dd, main dt, main h1, main h2, main h3, main code, footer p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -12); }).map((e) => e.textContent!.slice(0, 40))), `${w}`).toEqual([]); }
+  await page.goto('/'); for (const [w, h] of [[320, 568], [320, 640], [390, 664], [390, 844], [844, 390], [768, 1024], [1280, 720], [1920, 1080], [2560, 1300]] as const) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(150); expect(await page.evaluate(() => Math.max(...[...document.querySelectorAll('.intro .side > *')].map((e) => e.getBoundingClientRect().bottom)) - innerHeight), `first screen at ${w} x ${h}`).toBeLessThanOrEqual(0); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w}`).toBeLessThanOrEqual(0); expect((await page.locator('#squares').boundingBox())!.height, `squares at ${w}`).toBeGreaterThan(110); expect(await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('main p, main dd, main dt, main h1, main h2, main h3, main code, footer p')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -12); }).map((e) => e.textContent!.slice(0, 40))), `${w}`).toEqual([]); }
 });
 test.describe('without motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });

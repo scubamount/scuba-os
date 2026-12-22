@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>scuba-os: a real Linux computer in a browser tab</title>
-<meta name="description" content="A Linux desktop that starts in a browser tab in under half a second. {{all}} MB in all, and no server runs it. For people, and for AI agents that need a computer they can break.">
+<meta name="description" content="A Linux desktop in a browser tab. {{all}} MB in all, and no server runs it. For people, and for AI agents that need a computer they can break.">
 <meta name="theme-color" content="#e3eceb">
 <meta property="og:type" content="website">
 <meta property="og:title" content="scuba-os: a real Linux computer in a browser tab">
-<meta property="og:description" content="A Linux desktop in {{all}} MB. It starts in under half a second, and one click puts it back when you break it.">
-<meta property="og:image" content="assets/share.png">
+<meta property="og:description" content="A Linux desktop in {{all}} MB. It starts in {{start}} ms on an Apple M4 Pro, and one click puts it back when you break it.">
+<meta property="og:image" content="{{url}}assets/share.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -30,7 +30,7 @@
 </header>
 
 <div class="gauge" id="gauge" data-page-scrollbar>
-  <button class="tab" type="button" popovertarget="contents"><span id="where">Contents</span></button>
+  <button class="tab rail-tag" type="button" popovertarget="contents"><span id="where">Contents</span></button>
   <div class="line" aria-hidden="true"><i class="weight"></i></div>
 </div>
 <nav id="contents" popover aria-label="Contents">
@@ -53,8 +53,8 @@
     <div class="intro" id="intro">
       <h1><span><i>A real Linux computer,</i></span> <span><i>in this tab</i></span></h1>
       <div class="side">
-        <p class="lead">scuba-os starts a desktop in under half a second. No server runs it. Use it, hand it to an AI agent, or break it and put it back.</p>
-        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="computer/">Open full screen</a></p>
+        <p class="lead">scuba-os starts a desktop in {{start}} ms on an Apple M4 Pro. No server runs it. Use it, hand it to an AI agent, or break it and put it back.</p>
+        <p class="acts"><button class="act" id="use" type="button">Use the computer</button> <a href="computer/">Open full screen</a> <button class="link" id="hold" type="button" hidden>Stop the typing</button></p>
         <dl class="proof"><div><dt>the whole computer</dt><dd>{{all}} MB</dd></div><div><dt>to a desktop</dt><dd>{{start}} ms</dd></div><div><dt>to undo a mistake</dt><dd>{{restore}} ms</dd></div></dl>
       </div>
     </div>
@@ -64,7 +64,7 @@
         <div class="plate" data-part="memory"><div class="face"><img src="assets/memory.png" width="256" height="128" alt="" loading="lazy" decoding="async"></div><b class="corner"></b></div>
         <div class="plate" data-part="processor"><div class="face"><img src="assets/bytes.png" width="186" height="122" alt="" loading="lazy" decoding="async"></div><b class="corner"></b></div>
         <div class="plate" data-part="linux"><div class="face"><pre aria-hidden="true">{{log}}</pre></div><b class="corner"></b></div>
-        <div class="plate" data-part="screen"><div class="face slot" id="slot-top"><div class="machine" id="machine"><img src="assets/poster.webp" width="960" height="640" alt="The desktop of the computer: a file manager, a text editor with a small program, and a terminal that has run it." fetchpriority="high"></div></div><b class="corner"></b></div>
+        <div class="plate" data-part="screen"><div class="face slot" id="slot-top"><img src="assets/poster.webp" width="960" height="640" alt="" decoding="async"><div class="machine" id="machine"><img src="assets/poster.webp" width="960" height="640" alt="The desktop of the computer: a file manager, a text editor with a small program, and a terminal that has run it." fetchpriority="high"></div></div><b class="corner"></b></div>
       </div>
       <svg class="leads" id="leads" aria-hidden="true"></svg>
       <button class="act done" id="done" type="button" hidden>Done <span id="keys">Ctrl+Alt+Q</span></button>
@@ -73,7 +73,7 @@
     <ol class="parts" id="parts">
       <li data-part="screen"><h2>The screen</h2><p>960 by 640 pixels. The browser draws it on its own thread, so a busy page cannot slow the computer.</p><p class="fact">960 x 640</p></li>
       <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. The text on this plate is its own start-up log.</p><p class="fact">{{linux}} KB</p></li>
-      <li data-part="processor"><h2>The processor</h2><p>A RISC-V machine in C++, compiled to WebAssembly. The plate shows all of it: one dot for each byte you download.</p><p class="fact">{{core}} KB</p></li>
+      <li data-part="processor"><h2>The processor</h2><p>A RISC-V machine in C++, compiled to WebAssembly. The plate shows it: one dot for each byte you download.</p><p class="fact">{{core}} KB</p></li>
       <li data-part="memory"><h2>The memory</h2><p>128 MB in {{pagesAll}} pages. The bright ones are in use with this desktop open: {{pagesUsed}} of them.</p><p class="fact">128 MB</p></li>
       <li data-part="disk"><h2>The disk</h2><p>{{diskMb}} MB of programs in {{pieces}} pieces. The browser loads a piece when a program first reads it. The desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB packed</p></li>
       <li data-part="all"><h2 id="whole">In one piece again</h2><p id="whole-text">Five parts, one tab. Start the computer and type something.</p><p class="fact" id="count"></p></li>
@@ -144,7 +144,7 @@
       <ol class="calls">
 {{calls}}
       </ol>
-      <div class="seen"><img id="seen" src="assets/agent-0.webp" width="960" height="640" alt="What the agent sees: the screen of its machine after this step." loading="lazy"  decoding="async"></div>
+      <div class="seen"><img id="seen" src="assets/agent-0.webp" width="960" height="640" alt="What the agent sees: the screen of its machine after this step." loading="lazy" decoding="async"><p id="said"><b>vm_create</b> desktop, 960 x 640</p><p class="acts"><button type="button" class="quiet" id="pause">Pause the session</button></p></div>
     </div>
     <ul class="notes" data-in>
       <li><b>No network</b> until you name the hosts it may reach.</li>
@@ -159,7 +159,7 @@
     <h2 data-in>One line to start</h2>
     <ol class="ways">
       <li data-in><h3>Just look</h3><p>Nothing to install. It runs in this browser.</p><p class="line"><a class="act dark" href="computer/">Open the computer</a></p></li>
-      <li data-in><h3>Get the program</h3><p>One file for macOS or Linux, with the guest inside.</p><p class="line"><code id="c1">curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz</code><button type="button" class="copy" data-copy="c1">Copy</button></p></li>
+      <li data-in><h3>Get the program</h3><p>One file, with the guest inside. For macOS on Apple silicon, or Linux on x86-64.</p><p class="line"><code id="c1">curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz</code><button type="button" class="copy" data-copy="c1">Copy</button></p></li>
       <li data-in><h3>Give it to an agent</h3><p>Claude Code, or any other MCP client.</p><p class="line"><code id="c2">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c2">Copy</button></p></li>
       <li data-in><h3>Run one command</h3><p>A fresh machine each time, gone in {{run}} ms.</p><p class="line"><code id="c3">./scuba run uname -a</code><button type="button" class="copy" data-copy="c3">Copy</button></p></li>
       <li data-in><h3>Put it in your page</h3><p>The same machine, from JavaScript. Change the command and run it here.</p><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
@@ -175,7 +175,7 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
     <dl>
       <div data-in><dt>Replace your computer</dt><dd>It has one emulated processor core, at about {{mips}} million instructions a second in a shell loop. That is right for scripts, tests and small tools, and wrong for video or large builds.</dd></div>
       <div data-in><dt>Go online by itself</dt><dd>A machine in a tab has no network. The program can open one, for the hosts that you name.</dd></div>
-      <div data-in><dt>Keep your files</dt><dd>Close the tab and the machine is gone. Copy out what you want to keep.</dd></div>
+      <div data-in><dt>Keep your files</dt><dd>The machine stops when you close the tab. What it wrote to its disk can stay in this browser's storage until your next visit deletes it. Copy out what you want to keep.</dd></div>
       <div data-in><dt>Promise a perfect wall</dt><dd>The security review of the program is not finished. Do not make it the only thing between hostile code and a computer you care about.</dd></div>
       <div data-in><dt>Run everywhere yet</dt><dd>The tests pass in Chromium, Firefox and WebKit. Nobody has tested Safari itself, or a phone's own keyboard.</dd></div>
     </dl>
@@ -185,12 +185,13 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
 
 <footer class="floor" id="floor">
   <div class="wrap">
-    <p class="ran" id="ran">Close this tab and the computer is gone.</p>
+    <p class="ran" id="ran">Close this tab and the computer stops.</p>
     <ul>
       <li><a href="https://github.com/scubamount/scuba-os">Source on GitHub</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/releases">Releases</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/ARCHITECTURE.md">How it works</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/THIRD_PARTY.md">Parts and licenses</a></li>
+      <li><a href="licenses.txt">Guest licenses</a></li>
       <li><a href="assets/fonts-license.txt">Font licenses</a></li>
     </ul>
     <p class="big" id="big" aria-hidden="true">scuba-os</p>

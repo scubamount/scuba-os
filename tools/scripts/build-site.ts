@@ -29,7 +29,9 @@ const parts = [core, page, zstd, linux, disk], squares = parts.map((b) => Math.f
 const shell = row('Boot to a shell'), desktop = row('Boot to the desktop'), SCALE = 500;
 const LANES = ([['The scuba program', 'scuba'], ['Chromium', 'chromium'], ['WebKit', 'webkit'], ['Firefox', 'firefox']] as const).toSorted((a, b) => desktop[a[1]] - desktop[b[1]]);
 const say = (c: (typeof calls)[number]) => { const a = c.args as Record<string, string> & { actions?: Array<Record<string, string>> }; return c.tool === 'act' ? a.actions!.map((x) => (x.type === 'type' ? `type "${x.text!.trim()}"` : x.type === 'click' ? `click ${x.x}, ${x.y}` : '')).filter(Boolean).join(', ') : c.tool === 'exec' ? a.command! : c.tool === 'write_file' ? a.path! : c.tool === 'vm_create' ? `${a.mode}, ${a.width} x ${a.height}` : c.tool === 'restore' ? a.snapshot! : ''; };
+const url = process.env.SITE_URL ?? ''; if (url && !/^https:\/\/[^/]+\/(.*\/)?$/.test(url)) throw new Error('SITE_URL must be like https://example.com/'); if (!url) console.log('SITE_URL is not set: link previews of the published site will have no picture');
 const values: Record<string, string> = {
+  url,
   core: kb(core), page: kb(page), zstd: kb(zstd), linux: kb(linux), disk: kb(disk), allKb: n0(all / 1000), all: (all / 1e6).toFixed(1), squares: squares.join(' '),
   diskMb: (pieces.total * pieces.bytes / 1e6).toFixed(1), pieces: String(pieces.total), piecesRead: String(pieces.read.length), pagesUsed: n0(pages.used), pagesAll: n0(pages.total),
   start: ms(desktop.chromium), open: ms(row('Page open').chromium), restore: ms(row('Restore').chromium), restoreNative: ms(row('Restore').scuba), snapshot: ms(row('Snapshot').chromium), key: ms(row('Key to').chromium), run: ms(row('`scuba run').scuba), mips: n0(row('Shell loop').chromium), memory: n0(row('Memory').scuba), slowest: ms(Math.max(...LANES.map(([, h]) => desktop[h]))),
@@ -50,6 +52,7 @@ Object.assign(values, { fontHost: fonts.host!, fontMartian: fonts.martian!, css:
 writeFileSync(`${out}index.html`, text(`${site}index.html`).replace(/\{\{(\w+)\}\}/g, (_, k: string) => { const v = values[k]; if (v === undefined || /NaN|undefined/.test(v)) throw new Error(`site/index.html asks for {{${k}}}: ${v}`); return v; }));
 writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/'));
 const headers = text(`${root}web/public/_headers`).replace("img-src 'self' data:;", "img-src 'self' data:; font-src 'self'; manifest-src 'self';"); if (!headers.includes('font-src')) throw new Error('web/public/_headers changed: no img-src to extend');
+writeFileSync(`${out}licenses.txt`, text(`${root}guest/NOTICES.txt`));  // whoever serves the guest also gives its licenses
 // The names of the styles and fonts hold a hash of their content. The pictures keep their names, so a browser asks again after a day.
 writeFileSync(`${out}_headers`, `${headers.trimEnd()}
 /assets/*

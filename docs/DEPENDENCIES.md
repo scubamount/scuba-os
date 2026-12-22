@@ -2,7 +2,7 @@
 
 Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `guest/apk.lock`, `package-lock.json`, `native/Cargo.lock` and `tools/docker/toolchain.lock`.
 
-`guest/images.lock` records the SHA-256 of each guest image. `tools/scripts/guest-lock.sh` compares a build with it. On 2026-12-21 a build in an empty volume gave the same bytes for the kernel, the initramfs, both disks and the guest daemon.
+`guest/images.lock` records the SHA-256 of each guest image. `tools/scripts/guest-lock.sh` compares a build with it. On 2026-12-21 a build in an empty volume gave the same bytes for the kernel, the initramfs, both disks and the guest daemon. A build of the desktop programs and both disks on x86-64 gave the same bytes as the build on arm64.
 
 **Known limit.** Alpine deletes a package from its server when a newer version replaces it. `guest/apk.lock` then still detects a wrong file, but the download fails. Keep `build/dl` to be safe. The toolchain image has the same limit: its base is pinned by digest, its packages are not. `tools/build.sh` warns when they differ from `toolchain.lock`.
 
@@ -26,18 +26,23 @@ Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `gue
 Used only to build and test: TypeScript, esbuild, Playwright (Apache-2.0 and MIT) and the two official MCP clients (MIT).
 
 ## Guest side
-Guest images contain GPL and LGPL programs, so whoever distributes an image must also offer the matching source. The lock files, configs and patches in `guest/` identify it exactly.
+Guest images contain GPL and LGPL programs, so whoever distributes an image must also offer the matching source. Each release has it as `scuba-os-<version>-source.tar`. `node tools/scripts/source-bundle.ts` makes that file, and [guest/NOTICES.txt](../guest/NOTICES.txt) with every license text.
+
+[guest/packages.lock](../guest/packages.lock) lists the Alpine packages that have files in the image, each with the exact commit of its recipe. `tools/scripts/guest-packages.sh` makes the list from the content of the image.
 
 | Component | License |
 |---|---|
 | Linux | GPL-2.0-only with syscall note |
 | BusyBox | GPL-2.0-only |
-| Xfe, xclip | GPL-2.0-or-later |
-| FOX | LGPL-2.1-or-later |
+| Xfe | GPL-2.0-only |
+| xclip | GPL-2.0-or-later |
+| FOX, libintl | LGPL-2.1-or-later |
 | libstdc++, libgcc | GPL-3.0-or-later with the GCC runtime exception upstream. Alpine's package says GPL-2.0-or-later and LGPL-2.1-or-later |
 | Liberation fonts | OFL-1.1 |
 | FreeType | FTL or GPL-2.0-or-later |
-| musl, TinyX, JWM, `st`, X libraries, fontconfig | MIT and MIT-style |
+| TinyX | GPL-3.0-only for the changes of its present maintainers, MIT for the original code |
+| musl, libXfont, JWM, `st`, X libraries, fontconfig, expat, Brotli | MIT and MIT-style |
+| libpng, zlib, bzip2, libbsd, libmd, libuuid | Their own permissive licenses |
 
 ## Build matrix
 | Output | Toolchain | Host |

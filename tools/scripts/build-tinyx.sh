@@ -10,6 +10,8 @@ REV=$(awk '$1=="tinyx"{print $2}' /w/guest/git.lock); T=/b/src/tinyx; rm -rf $T;
 git config --global --add safe.directory '*'; mkdir -p $T; git -C /w/build/dl/tinyx.git archive "$REV" | tar -C $T -xf -; cd $T
 for p in /w/guest/patches/tinyx-*.patch; do patch -s -p1 < "$p"; done
 cp /w/guest/xserver/scuba.c kdrive/linux/linux.c; : > kdrive/linux/keyboard.c; : > kdrive/linux/mouse.c
+# the server names its build computer and has a build date: use constants, so that each computer builds the same file
+sed -i -e 's|^OSNAME=.*|OSNAME=Linux|' -e "s|^BUILD_DATE=.*|BUILD_DATE=$(date -u -d @$SOURCE_DATE_EPOCH +%Y%m%d)|" configure.ac
 autoreconf -fi > auto.log 2>&1 || { tail -20 auto.log; exit 1; }
 sed -i "s|^prefix=.*|prefix=$P/usr|" $P/usr/lib/pkgconfig/xfont.pc
 export PKG_CONFIG_LIBDIR=$P/usr/lib/pkgconfig:$PKG_CONFIG_LIBDIR
