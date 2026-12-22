@@ -1,8 +1,11 @@
 /** Phase 1 gate: real Linux boots to a working shell, headless, and runs real commands. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
+import { DEFAULT_IMAGES, launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'shell' }); console.log(`# booted in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
 test('the shell starts within its budget', () => assert.ok(vm.boot_.bootMs < 2000, `${vm.boot_.bootMs.toFixed(0)} ms`));
@@ -54,3 +57,10 @@ test('restart keeps the options of a fork, and a second restart waits its turn',
 });
 test('the guest has no network interface except loopback', async () => assert.equal(await sh('ls /sys/class/net'), 'lo'));
 test('poweroff reports an exit event', async () => { const v = await launch(); const gone = new Promise<string>((r) => v.on((e) => { if (e.type === 'exit') r(e.reason); })); v.exec('poweroff -f').catch(() => {}); assert.equal(await gone, 'poweroff'); v.kill(); });
+
+test('a disk that does not load stops the start at once, with its reason', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'scuba-')); try {
+    for (const f of readdirSync(DEFAULT_IMAGES)) if (/^root.*\.scz$/.test(f)) writeFileSync(join(dir, f), new Uint8Array(statSync(join(DEFAULT_IMAGES, f)).size)); else symlinkSync(join(DEFAULT_IMAGES, f), join(dir, f));
+    const t = performance.now(); await assert.rejects(launch({ mode: 'desktop', images: `${dir}/` }), (e: Error & { code?: string }) => { assert.equal(e.code, 'io', e.message); return /did not load/.test(e.message); }); assert.ok(performance.now() - t < 15_000);
+  } finally { rmSync(dir, { recursive: true }); }
+});

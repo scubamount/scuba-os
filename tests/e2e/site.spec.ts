@@ -52,6 +52,26 @@ test('a failed download can be tried again, and a stopped machine makes room for
   await page.locator('#use').click(); await live(page); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.keyboard.press('Control+Alt+KeyQ'); await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect(page.locator('#machine canvas')).toHaveCount(0);
   await page.locator('#use').click(); await live(page); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); problems.set(page, problems.get(page)!.filter((l) => !/ERR_FAILED|manifest|Load failed|NetworkError/.test(l)));
 });
+test('a disk that does not load is reported at once', async ({ page }) => {
+  await page.route(/images\/root.*\.scz/, (r) => r.abort()); await page.goto('/'); await expect(page.locator('#live')).toHaveText('The computer did not start. Try again.', { timeout: 20_000 }); await page.unroute(/images\/root.*\.scz/); await page.locator('#use').click(); await live(page); problems.set(page, []);
+});
+test('the keyboard focus never gets lost, and the page says what happened', async ({ page }) => {
+  await page.goto('/'); await live(page); const focus = () => page.evaluate(() => document.activeElement!.id || document.activeElement!.tagName);
+  await expect(page.locator('#hold')).toBeVisible({ timeout: 10_000 }); await page.locator('#hold').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#hold')).toBeHidden(); expect(await focus()).toBe('use');
+  await to(page, '#top', 1); await page.locator('#machine canvas').click({ position: { x: 60, y: 60 } }); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden(); expect(await focus()).toBe('machine');
+  await to(page, '#start'); await page.locator('#command').fill('poweroff -f'); await page.locator('#run').click(); await expect(page.locator('#answer')).toHaveText(/^The computer stopped/, { timeout: 25_000 });
+});
+test('Play moves the session while the pointer and the focus are on the button', async ({ page }) => {
+  await page.goto('/'); await to(page, '#agents'); await page.locator('.calls button').nth(2).click(); await page.waitForTimeout(3000); await expect(page.locator('.calls button').nth(2)).toHaveAttribute('aria-current', 'step');
+  await page.locator('#pause').click(); await expect(page.locator('#pause')).toHaveText('Pause the session'); await expect(page.locator('.calls button').nth(3)).toHaveAttribute('aria-current', 'step'); await expect(page.locator('.calls button').nth(4)).toHaveAttribute('aria-current', 'step', { timeout: 5000 });
+});
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test('the start button comes back after the computer stopped', async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'Firefox has no touch pointer in a test'); await page.goto('/'); test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'this browser emulates touch without a coarse pointer');
+    await page.locator('#use').click(); await live(page); await expect(page.locator('#use')).toBeHidden(); await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect(page.locator('#use')).toBeVisible();
+  });
+});
 test('the page can be read when its main script does not load', async ({ page }) => {
   await page.route(/app\/site-.*\.js/, (r) => r.abort()); await page.goto('/'); await expect(page.locator('html:not(.js)')).toBeAttached({ timeout: 12_000 }); await expect(page.locator('h1')).toBeVisible(); await expect(page.locator('#parts li:visible')).toHaveCount(5); problems.set(page, []);
 });

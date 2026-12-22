@@ -17,11 +17,13 @@ let jobs = 0, mine = false, gone = false, onStage = true;  // work of the page i
 const status = (t: string, on = false) => { live.textContent = t; live.toggleAttribute('data-on', on); };
 /** A button that is off keeps the keyboard focus, so nobody loses their place. */
 const off = (b: HTMLElement, v: boolean) => { if (v) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }, isOff = (b: HTMLElement) => b.hasAttribute('aria-disabled');
+/** Gives the keyboard focus to the start button, or to the machine when the button cannot be seen. */
+const seat = () => (use.hidden || getComputedStyle(use).visibility === 'hidden' ? machine : use).focus({ preventScroll: true }); machine.tabIndex = -1;
 /** One machine at a time. After a failure or a stop, the next call starts a new one. */
 function start(): Promise<Sandbox> {
   return starting ??= (async () => {
     const lacks = missingFeatures(); if (lacks.length) { status('This browser cannot run it here'); throw new Error(`This browser lacks ${lacks.join(', ')}.`); }
-    status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; off(back, true); off(wreck, false); };
+    status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; use.hidden = false; off(back, true); off(wreck, false); };
     try {
       const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms, in this tab`, true); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
@@ -37,22 +39,22 @@ function play(): Promise<void> {
   return playing ??= (async () => {
     await rest(1200); hold.hidden = !free();
     while (free() && next < LINES.length) { const l = LINES[next]!, m = vm!; for (const c of l) { if (!free()) { await m.key('ctrl+u'); return; } await m.type(c); await rest(70 + Math.random() * 60); } await rest(160); if (!free()) { await m.key('ctrl+u'); return; } await m.type('\n'); next++; await rest(l === 'clear' ? 300 : 2200); }
-  })().catch(() => {}).finally(() => { playing = undefined; hold.hidden = true; });
+  })().catch(() => {}).finally(() => { playing = undefined; if (document.activeElement === hold) seat(); hold.hidden = true; });
 }
-hold.onclick = () => { mine = true; use.focus({ preventScroll: true }); };
+hold.onclick = () => { mine = true; seat(); };
 /** The visitor gets the keyboard only if they are still at the machine when it is ready. */
 function enter(): Promise<void> {
   return entering ??= (async () => {
     if (detach) return; off(use, true); use.textContent = vm ? 'One moment' : 'Starting';
     try {
-      const m = await start(); if (touch.matches) { use.hidden = true; return; } if (jobs) return; mine = true; await playing; place(true);
-      const f = document.activeElement; if (jobs || m !== vm || !onStage || open_ > 0.05 || !machine.closest('#slot-top') || (f && f !== document.body && f !== use)) return;
+      const m = await start(); if (touch.matches) { const had = document.activeElement === use; use.hidden = true; if (had) seat(); return; } if (jobs) return; mine = true; await playing; place(true);
+      const f = document.activeElement; if (jobs || m !== vm || !onStage || open_ > 0.05 || !machine.closest('#slot-top') || (f && f !== document.body && f !== use && f !== machine)) return;
       detach = attachInput(canvas!, () => vm, { onPaste: (t) => void m.paste(t).catch(() => {}), onCopy: () => void m.getClipboard().then((t) => navigator.clipboard.writeText(t)).catch(() => {}), onRelease: leave });
       canvas!.tabIndex = 0; canvas!.focus({ preventScroll: true }); machine.setAttribute('data-using', ''); done.hidden = false; $('#keys').textContent = mac ? 'Ctrl+Option+Q' : 'Ctrl+Alt+Q'; wake();
     } catch (e) { status((e as Error).message.includes('lacks') ? (e as Error).message : 'The computer did not start. Try again.'); } finally { off(use, false); use.textContent = touch.matches ? 'Start the computer' : 'Use the computer'; }
   })().finally(() => { entering = undefined; });
 }
-function leave(): void { if (!detach) return; const had = document.activeElement === canvas; detach(); detach = undefined; canvas!.blur(); canvas!.removeAttribute('tabindex'); machine.removeAttribute('data-using'); done.hidden = true; if (had) use.focus({ preventScroll: true }); wake(); }
+function leave(): void { if (!detach) return; const had = document.activeElement === canvas; detach(); detach = undefined; canvas!.blur(); canvas!.removeAttribute('tabindex'); machine.removeAttribute('data-using'); done.hidden = true; if (had) seat(); wake(); }
 use.onclick = () => void enter(); done.onclick = leave;
 machine.addEventListener('click', () => { if (!detach && machine.closest('#slot-top') && open_ < 0.05) void enter(); });
 if (touch.matches) use.textContent = 'Start the computer';
@@ -145,7 +147,7 @@ watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
 const steps = $$<HTMLButtonElement>('.calls button'), pause = $<HTMLButtonElement>('#pause'), picture = $<HTMLImageElement>('#seen'), said = $('#said'); let step = 0, timer = 0, held = false, paused = still;
 function show(i: number): void { step = i; steps.forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); picture.src = `assets/agent-${i}.webp`; const c = steps[i]!; said.replaceChildren(Object.assign(document.createElement('b'), { textContent: c.querySelector('b')!.textContent }), ` ${c.querySelector('.args')!.textContent}`); }
 const tick = () => { clearTimeout(timer); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % steps.length); tick(); }, step === steps.length - 1 ? 5200 : 2600); };
-const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play the session' : 'Pause the session'; }; halt(paused); pause.onclick = () => halt(!paused);
+const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play the session' : 'Pause the session'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; show((step + 1) % steps.length); tick(); } };  // the pointer is on the button, and that must not hold the session
 steps.forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; });  // a step that the visitor chose stays
 const session = $('#session'); session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
 watch(session, (on) => { if (on) { steps.forEach((_, i) => { new Image().src = `assets/agent-${i}.webp`; }); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
@@ -156,9 +158,9 @@ for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const 
 // ---- one command, from the page, in the computer
 const command = $('#command'), go = $<HTMLButtonElement>('#run'), answer = $('#answer'); command.setAttribute('contenteditable', 'plaintext-only'); command.spellcheck = false; if (command.contentEditable !== 'plaintext-only') command.contentEditable = 'true';
 go.onclick = async () => {
-  if (isOff(go)) return; const text = command.textContent!.replace(/\s+/g, ' ').trim(); if (!text) { command.focus(); return; } off(go, true); answer.hidden = false; if (gone) { answer.textContent = 'You deleted the system. Put it back in the section above first.'; off(go, false); return; } if (!vm) answer.textContent = 'Starting the computer.';
-  try { const m = await start(), t = performance.now(), r = await m.exec(text, { timeoutMs: 20_000 }), ms = performance.now() - t, b = document.createElement('b'), out = (r.stdout + r.stderr).trimEnd(); b.textContent = r.timedOut ? 'Stopped after 20 seconds' : `Exit code ${r.exitCode}, in ${short(ms)} ms`; answer.replaceChildren(b, out.length > 4000 ? `${out.slice(0, 4000)}\n(cut here)` : out || '(no output)'); }
-  catch (e) { answer.textContent = vm ? (e as Error).message : 'The computer did not start. Try again.'; } finally { off(go, false); }
+  if (isOff(go)) return; const text = command.textContent!.replace(/\s+/g, ' ').trim(); if (!text) { command.focus(); return; } off(go, true); answer.hidden = false; if (gone) { answer.textContent = 'You deleted the system. Put it back in the section above first.'; off(go, false); return; } if (jobs) { answer.textContent = 'The computer is deleting its files at the moment. Try again when it is done.'; off(go, false); return; } let began = false; if (!vm) answer.textContent = 'Starting the computer.';
+  try { const m = await start(), t = performance.now(); began = true; const r = await m.exec(text, { timeoutMs: 20_000 }), ms = performance.now() - t, b = document.createElement('b'), out = (r.stdout + r.stderr).trimEnd(); b.textContent = r.timedOut ? 'Stopped after 20 seconds' : `Exit code ${r.exitCode}, in ${short(ms)} ms`; answer.replaceChildren(b, out.length > 4000 ? `${out.slice(0, 4000)}\n(cut here)` : out || '(no output)'); }
+  catch (e) { answer.textContent = vm ? (e as Error).message : began ? 'The computer stopped. Run it again to start a new one.' : 'The computer did not start. Try again.'; } finally { off(go, false); }
 };
 command.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
 

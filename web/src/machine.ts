@@ -34,7 +34,7 @@ export class Machine {
   private opt!: Required<Pick<BootOptions, 'mode' | 'ramMib' | 'width' | 'height' | 'clock'>> & BootOptions;
   private state: 'new' | 'running' | 'dead' = 'new'; private holds = 0; private wakeUp?: () => void; private frozen = 0; private sleeps = 0;
   private netQueue: Uint8Array[] = []; private toGuest: Array<{ port: number; bytes: Uint8Array }> = []; private mips = 200; private slice = 400_000; private t0 = 0; private lastFb = 0; private lastBusyUs = 0; private lastFbUs = 0; private idle = false;
-  private ctl!: Int32Array; private pointer = { x: 0, y: 0 }; private ws?: WebSocket; private blkErrors = 0; private bootArgs?: BootOptions; private serialLog = ''; private booting = false;
+  private ctl!: Int32Array; private pointer = { x: 0, y: 0 }; private ws?: WebSocket; private blkErrors = 0; private bootArgs?: BootOptions; private serialLog = ''; private booting = false; private lost?: (e: unknown) => void;
   /** The guest has part of the first message in `toGuest`. While `draining` is set, no new message starts. */
   private partial = false; private draining = 0;
   private readonly assets: Assets; private readonly emit: (e: MachineEvent) => void;
@@ -78,10 +78,10 @@ export class Machine {
     this.emit({ type: 'display', memory: this.core.memory, offset: this.core.ram + this.core.x.sc_fb_offset(), width, height, control: this.ctl.buffer as SharedArrayBuffer });
     this.emit({ type: 'stage', stage: 'linux' }); void this.loop();
     if (im) await this.resync();
-    else await this.within(o.bootTimeoutMs ?? 60_000, 'boot', async () => {
+    else await this.within(o.bootTimeoutMs ?? 60_000, 'boot', () => Promise.race([new Promise<never>((_, no) => { this.lost = no; }), (async () => {
       await this.agent.whenReady(); this.emit({ type: 'stage', stage: 'desktop' });
       if (this.opt.mode === 'desktop') { const r = await this.agent.exec('i=0; while [ ! -e /run/desktop-ready ]; do i=$((i+1)); [ $i -gt 3000 ] && exit 1; sleep 0.01; done', { timeoutMs: 60_000 }); if (r.exitCode) throw new SandboxError('agent-unavailable', `desktop did not start: ${this.serialLog.slice(-400)}`); }
-    });
+    })()])).finally(() => { this.lost = undefined; });
     return { bootMs: performance.now() - start, instructions: this.core.x.sc_counter(0) };
   }
   async reset(): Promise<{ bootMs: number; instructions: number }> {
@@ -129,7 +129,7 @@ export class Machine {
     let off = sector * 512; const wait: Array<Promise<void>> = [];
     try { for (let i = 0; i < segs.length; i += 2) { const at = core.ram + segs[i]!, v = core.u8.subarray(at, at + segs[i + 1]!), r = type === 1 ? d.write(off, v) : d.read(off, v); if (r !== true) wait.push(r); off += segs[i + 1]!; } } catch { this.blkErrors++; return -1; }  // for example a full OPFS quota
     if (!wait.length) return 0;
-    Promise.all(wait).then(() => core.x.sc_blk_done(tag, 1), () => { this.blkErrors++; core.x.sc_blk_done(tag, 0); }).then(() => this.wake()); return 1;
+    Promise.all(wait).then(() => core.x.sc_blk_done(tag, 1), (e) => { this.blkErrors++; core.x.sc_blk_done(tag, 0); this.lost?.(new SandboxError('io', `a part of the disk did not load: ${(e as Error).message}`)); }).then(() => this.wake()); return 1;
   }
   private connect(url: string): void { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onmessage = (e) => { const { byteLength: n } = e.data as ArrayBuffer; if (this.state === 'running' && n <= 2048 && this.netQueue.length < 512) { this.netQueue.push(new Uint8Array(e.data as ArrayBuffer)); this.wake(); } }; this.ws = w; }
 
