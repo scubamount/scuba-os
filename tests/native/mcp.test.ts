@@ -56,6 +56,11 @@ describe('current protocol', () => {
     const n = async () => Number(ok(await call('exec', { vm: 'vm-1', command: 'wc -l < /tmp/live' })).stdout), x = await n(); await new Promise((r) => setTimeout(r, 300)); assert.ok((await n()) > x, 'the background program still runs after a restore');
     const ids = (v: string) => call('exec', { vm: v, command: 'head -c 8 /dev/urandom | od -An -tx1' }).then((r) => ok(r).stdout); assert.notEqual(await ids('vm-1'), await ids('vm-2')); ok(await call('vm_kill', { vm: 'vm-2' })); assert.equal(ok(await call('vm_list')).machines.length, 1);
   });
+  test('a fork does not take answers to the commands of its parent, and a snapshot during a transfer is whole', async () => {
+    const p = call('exec', { vm: 'vm-1', command: 'sleep 0.6; echo parent; exit 42' }), w = call('write_file', { vm: 'vm-1', path: '/tmp/big', content: 'x'.repeat(3 << 20) }); const f = ok(await call('vm_fork', { vm: 'vm-1' })).vm;
+    const r = ok(await call('exec', { vm: f, command: 'sleep 1; echo child' })); assert.deepEqual([r.exit_code, r.stdout], [0, 'child\n']); assert.equal(ok(await p).stdout, 'parent\n'); ok(await w); assert.equal(ok(await call('exec', { vm: 'vm-1', command: 'wc -c < /tmp/big' })).stdout.trim(), String(3 << 20)); ok(await call('vm_kill', { vm: f }));
+  });
+  test('pipes are refused as files, and do not stop the agent', async () => { ok(await call('exec', { command: 'mkfifo /tmp/pipe' })); for (const [n, a] of [['read_file', {}], ['write_file', { content: 'x' }]] as const) assert.match((await call(n, { path: '/tmp/pipe', ...a })).content[0]!.text!, /Not a regular file/); assert.equal(ok(await call('exec', { command: 'echo alive' })).stdout, 'alive\n'); });
   test('a cancelled command stops in the machine', async () => {
     const stop = new AbortController(), p = c.callTool({ name: 'exec', arguments: { command: 'sleep 77' } }, { signal: stop.signal }); await new Promise((r) => setTimeout(r, 300)); assert.match(ok(await call('exec', { command: 'ps' })).stdout, /sleep 77/); stop.abort(); await assert.rejects(p); await new Promise((r) => setTimeout(r, 300)); assert.doesNotMatch(ok(await call('exec', { command: 'ps' })).stdout, /sleep 77/);
   });

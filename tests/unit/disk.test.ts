@@ -1,7 +1,8 @@
 /** The copy-on-write disk against a simple model: whole copies in memory. */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { CowDisk, type DiskSnapshot, MemoryLog } from '../../web/src/disk.ts';
+import { ChunkedImage, CowDisk, type DiskSnapshot, MemoryLog, rangeFetcher } from '../../web/src/disk.ts';
 class Counting extends MemoryLog { slots = 0; override append(b: Uint8Array): number { this.slots++; return super.append(b); } }
 const BLOCKS = 40, SIZE = BLOCKS * 4096; let seed = 7; const rnd = (n: number) => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) % n;
 
@@ -16,4 +17,21 @@ test('writes, snapshots, restores and deletes agree with full copies', () => {
     if (i % 50 === 0) { const got = new Uint8Array(SIZE); assert.equal(d.read(0, got), true); assert.deepEqual(got, model); for (const x of snaps) { const full = new Uint8Array(SIZE); for (const [b, data] of d.dump(x.s)) full.set(data, b * 4096); assert.deepEqual(full, x.copy); } }
   }
   assert.ok(log.slots <= BLOCKS * 7, `the log stays small: ${log.slots} slots for ${BLOCKS} blocks and at most 5 snapshots`);
+});
+
+const CHUNK = 16384, plain = Uint8Array.from({ length: 4 * CHUNK }, (_, i) => (i * 31 + (i >> 8)) & 255);
+const index = { format: 1 as const, size: plain.length, chunkSize: CHUNK, file: 'x', chunks: [0, 1, 2, 3].map((i): [number, string] => [CHUNK, createHash('sha256').update(plain.subarray(i * CHUNK, (i + 1) * CHUNK)).digest('hex').slice(0, 32)]) };
+const image = (read: (a: number, b: number) => Promise<Uint8Array>) => new ChunkedImage(index, read, (z) => z.slice());
+test('two partial writes to one block that is not loaded yet both stay', async () => {
+  const d = new CowDisk({ size: plain.length, base: image(async (a, b) => { await new Promise((r) => setTimeout(r, 5)); return plain.subarray(a, b); }) }), one = new Uint8Array(512).fill(1), two = new Uint8Array(512).fill(2);
+  await Promise.all([d.write(0, one), d.write(1024, two)]); const got = new Uint8Array(4096); assert.equal(d.read(0, got), true); const want = plain.slice(0, 4096); want.set(one, 0); want.set(two, 1024); assert.deepEqual(got, want);
+});
+test('a damaged chunk is fetched again, and never used', async () => {
+  let n = 0; const good = new CowDisk({ size: plain.length, base: image(async (a, b) => { const x = plain.slice(a, b); if (n++ === 0) x[7]! ^= 1; return x; }) }), got = new Uint8Array(4096); await good.read(0, got); assert.deepEqual(got, plain.slice(0, 4096)); assert.equal(n, 2);
+  const bad = new CowDisk({ size: plain.length, base: image(async (a, b) => new Uint8Array(b - a)) }); await assert.rejects(async () => bad.read(0, new Uint8Array(4096)), /hash check/);
+});
+test('nothing is read or written past the end of a disk', async () => { const d = new CowDisk({ size: SIZE }); await assert.rejects(async () => d.write(SIZE - 4096, new Uint8Array(8192)), /past the end/); await assert.rejects(async () => d.read(SIZE, new Uint8Array(512)), /past the end/); assert.equal(d.overlayBytes, 0); });
+test('a server without Range sends the file once', async () => {
+  let bodies = 0, asked = 0; const get = async () => { asked++; await new Promise((r) => setTimeout(r, 2)); return new Response(new ReadableStream({ async pull(c) { bodies++; await new Promise((r) => setTimeout(r, 5)); c.enqueue(plain.slice()); c.close(); } }, { highWaterMark: 0 }), { status: 200 }); };
+  const range = rangeFetcher(get), parts = await Promise.all([0, 1, 2, 3].map((i) => range('x', i * 100, i * 100 + 50))); parts.forEach((p, i) => assert.deepEqual(p, plain.subarray(i * 100, i * 100 + 50))); await range('x', 9, 10); assert.equal(asked, 4); assert.equal(bodies, 1);
 });

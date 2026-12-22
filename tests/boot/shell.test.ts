@@ -37,5 +37,20 @@ test('exec separates streams, exit codes, signals, stdin and timeouts', async ()
 test('errors are typed', async () => {
   await assert.rejects(vm.readFile('/nope'), (e) => e instanceof SandboxError && e.code === 'not-found'); await assert.rejects(vm.exec(['no-such-program']), (e) => e instanceof SandboxError && e.code === 'not-found');
 });
+test('pipes and devices are refused as files, and do not stop the agent', async () => {
+  await sh('mkfifo /tmp/pipe; ln -s /dev/zero /tmp/zero'); const no = (e: unknown) => e instanceof SandboxError && /Not a regular file/.test(e.message);
+  for (const p of ['/tmp/pipe', '/tmp/zero']) { await assert.rejects(vm.readFile(p), no); await assert.rejects(vm.writeFile(p, 'x'), no); } assert.equal(await sh('echo alive'), 'alive');
+});
+test('long argument lists and wrong time limits', async () => {
+  assert.equal((await vm.exec(['sh', '-c', 'echo $#', 'sh', ...Array.from({ length: 1000 }, (_, i) => `${i}`)])).stdout, '1000\n'); const wrong = (e: unknown) => e instanceof SandboxError && e.code === 'invalid';
+  await assert.rejects(vm.exec('true', { timeoutMs: 0 }), wrong); await assert.rejects(vm.exec(['echo', 'x'.repeat(2 << 20)]), wrong); assert.equal((await vm.exec('echo ok', { timeoutMs: Infinity })).stdout, 'ok\n');
+});
+test('requests end when the guest agent dies, and the next one works', async () => {
+  const v = await launch(); try { const p = v.exec('sleep 60'), gone = assert.rejects(p, (e) => e instanceof SandboxError && e.code === 'agent-unavailable'); await v.writeSerial('kill -9 $(pidof scuba-agentd)\n'); await gone; assert.equal((await v.exec('echo back')).stdout, 'back\n'); await v.waitForIdle(); } finally { v.kill(); }
+});
+test('restart keeps the options of a fork, and a second restart waits its turn', async () => {
+  const a = await launch({ ramMib: 64 }), f = await a.fork(); a.kill();
+  try { const one = f.reset(), two = f.reset(); await assert.rejects(two, (e) => e instanceof SandboxError && e.code === 'busy'); await one; assert.equal((await f.stats()).ramMib, 64); assert.equal((await f.exec('echo ok')).stdout, 'ok\n'); } finally { f.kill(); }
+});
 test('the guest has no network interface except loopback', async () => assert.equal(await sh('ls /sys/class/net'), 'lo'));
 test('poweroff reports an exit event', async () => { const v = await launch(); const gone = new Promise<string>((r) => v.on((e) => { if (e.type === 'exit') r(e.reason); })); v.exec('poweroff -f').catch(() => {}); assert.equal(await gone, 'poweroff'); v.kill(); });

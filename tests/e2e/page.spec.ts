@@ -42,7 +42,7 @@ test('snapshots: take, go back, undo', async ({ page }) => {
 });
 test('restart asks first and then clears everything', async ({ page }) => {
   await open(page); await sh(page, 'echo one > /root/f'); await page.getByRole('button', { name: 'Restart' }).click(); await page.getByRole('button', { name: 'Keep running' }).click(); expect(await sh(page, 'cat /root/f')).toBe('one');
-  await page.getByRole('button', { name: 'Restart' }).click(); await page.locator('#confirm').getByRole('button', { name: 'Restart' }).click(); await expect(page.locator('#state')).toHaveText('Starting'); await expect(page.locator('#state')).toHaveText(/Running|captured/, { timeout: 30_000 }); expect(await sh(page, 'ls /root/f 2>&1 | grep -c "No such"')).toBe('1');
+  await page.getByRole('button', { name: 'Restart' }).click(); await page.locator('#confirm').getByRole('button', { name: 'Restart' }).click(); await expect(page.locator('#state')).toHaveText('Starting'); await expect(page.locator('#state')).toHaveText(/Running|frees/, { timeout: 30_000 }); expect(await sh(page, 'ls /root/f 2>&1 | grep -c "No such"')).toBe('1');
 });
 test('the second visit reads the disk from the browser cache', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'WebKit test profiles have no OPFS. The next test covers the fallback');
@@ -67,5 +67,30 @@ test('explains what is missing without the isolation headers', async ({ page }) 
   await page.goto('/'); await expect(page.locator('#cover')).toContainText('cross-origin isolation'); await expect(page.locator('#state')).toHaveText('Not started');
 });
 test('says so when an image is missing, and can try again', async ({ page }) => {
-  await page.route('**/images/kernel-*', (r) => r.fulfill({ status: 404, body: '' })); await page.goto('/?size=1024x768'); await expect(page.locator('#cover')).toContainText('404'); await page.unroute('**/images/kernel-*'); await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.locator('#state')).toHaveText(/Running|captured/, { timeout: 30_000 });
+  await page.route('**/images/kernel-*', (r) => r.fulfill({ status: 404, body: '' })); await page.goto('/?size=1024x768'); await expect(page.locator('#cover')).toContainText('404'); await page.unroute('**/images/kernel-*'); await page.getByRole('button', { name: 'Try again' }).click(); await expect(page.locator('#state')).toHaveText(/Running|frees/, { timeout: 30_000 });
+});
+
+test('a second mouse button works while the first one is down', async ({ page }) => {
+  await open(page); await page.evaluate(() => { const v = window.scuba!, old = v.input.bind(v), l: number[][] = []; (window as unknown as { seen: number[][] }).seen = l; v.input = (e) => { for (const x of e) if (x[1] === 1) l.push([x[2], x[3]]); old(e); }; });
+  await page.mouse.move(...(await at(page, 600, 300))); await page.mouse.down(); await page.mouse.down({ button: 'right' }); await page.mouse.up({ button: 'right' }); await page.mouse.up();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { seen: number[][] }).seen)).toEqual([[0x110, 1], [0x111, 1], [0x111, 0], [0x110, 0]]);
+});
+test('the keyboard can leave the machine, and reaches Undo', async ({ page }) => {
+  await open(page); await sh(page, 'echo one > /root/f'); await page.getByRole('button', { name: 'Take snapshot' }).click(); await sh(page, 'echo two > /root/f'); await page.locator('#timeline li button').click(); await expect(page.locator('#note')).toContainText('Back at');
+  await page.locator('#screen').focus(); await expect(page.locator('#state')).toContainText('+Q frees the keyboard'); await page.keyboard.press('Control+Alt+q'); await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+  await page.keyboard.press('Enter'); await expect(page.locator('#note')).toContainText('Returned'); expect(await sh(page, 'cat /root/f')).toBe('two');
+});
+test('an on-screen keyboard that composes words types each word once', async ({ page }) => {
+  await open(page); await terminal(page);
+  await page.evaluate(() => {
+    const t = document.querySelector<HTMLTextAreaElement>('#typing')!, put = (inputType: string, data: string | null) => t.dispatchEvent(new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true }));
+    put('insertText', 'echo '); for (const w of ['h', 'he', 'hel', 'help', 'hello']) put('insertCompositionText', w); t.dispatchEvent(new CompositionEvent('compositionend', { data: 'hello' })); put('insertText', ' x'); put('deleteContentBackward', null); put('insertText', '> /tmp/said'); put('insertLineBreak', null);
+  }); await expect.poll(() => sh(page, 'cat /tmp/said 2>/dev/null')).toBe('hello');
+});
+test('says so when the machine program is missing', async ({ page }) => {
+  await page.route('**/app/vm-*.js', (r) => r.fulfill({ status: 404, body: '' })); await page.goto('/?size=1024x768'); await expect(page.locator('#state')).toHaveText('Not started', { timeout: 15_000 }); await expect(page.locator('#cover')).toContainText('Try again');
+});
+test('only files with a hash in their name are cached for ever', async ({ request }) => {
+  const cc = async (p: string) => (await request.get(p)).headers()['cache-control'], page = await (await request.get('/')).text(), js = /app\/page-[0-9a-f]+\.js/.exec(page)![0];
+  for (const p of ['/', '/app/scuba.js', '/images/manifest.json']) expect(await cc(p), p).toBe('no-cache'); expect(await cc(`/${js}`)).toBe('public, max-age=31536000, immutable');
 });

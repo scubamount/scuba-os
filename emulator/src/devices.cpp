@@ -15,6 +15,13 @@ static u32 plic_claim(u32 c) {
 }
 static void irq_line(u32 n, bool on) { S.plic_level = on ? S.plic_level | 1u << n : S.plic_level & ~(1u << n); plic_update(); }
 
+// ---- limits on the work that a guest can cause in the host ----
+// A run returns to the host after about 1 MiB of output. Queues with more in them go on at the next run.
+// A notify handles at most one ring of requests: a guest can place its rings so that a queue never gets empty.
+constexpr u64 IO_MAX = 1 << 20, BLK_MAX = 16 << 20;  // Linux sends at most 8 MiB in one disk request here
+static bool io_full() { return E.io >= IO_MAX; }
+static void io_add(u64 n) { E.io += n; if (io_full()) E.kick = 1; }
+
 // ---- virtqueues ----
 struct Seg { u8 *p; u64 pa; u32 len; };
 struct Chain { u16 head; u32 no, ni; u64 in_len, out_len; Seg out[130], in[130]; };
@@ -59,7 +66,7 @@ static u32 chain_in(const u8 *src, u32 len) {
 static u32 con_rxq(u32 port) { return port ? 4 : 0; }
 static void con_pump(u32 port) {
   VDev &d = S.vd[DEV_CONSOLE]; VQ &q = d.q[con_rxq(port)]; Ring &r = S.rx[port];
-  while (r.r != r.w && vq_more(q) && vq_pop(d, q)) {
+  for (u32 left = q.num; left && r.r != r.w && vq_pop(d, q); left--) {
     u32 n = 0;
     for (u32 i = 0; i < ch.ni; i++) for (u32 k = 0; k < ch.in[i].len && r.r != r.w; k++, n++) ch.in[i].p[k] = r.b[r.r++ & 65535];
     vq_push(d, q, ch.head, n);
@@ -77,43 +84,47 @@ static void con_ctrl_pump() {
   S.ctrl_n -= i;
 }
 static void con_notify(u32 qi) {
-  VDev &d = S.vd[DEV_CONSOLE];
-  if (qi == 1 || qi == 5) { if (qi == 5) E.agent_out = 1; while (vq_pop(d, d.q[qi])) { for (u32 i = 0; i < ch.no; i++) if (ch.out[i].len) host_console_out(qi == 5, ch.out[i].p, ch.out[i].len); vq_push(d, d.q[qi], ch.head, 0); } }
+  VDev &d = S.vd[DEV_CONSOLE]; VQ &q = d.q[qi]; u32 left = q.num;
+  if (qi == 1 || qi == 5) { if (qi == 5) E.agent_out = 1; for (; left && !io_full() && vq_pop(d, q); left--) { if (ch.out_len > IO_MAX) return dev_broken(d); io_add(ch.out_len); for (u32 i = 0; i < ch.no; i++) if (ch.out[i].len) host_console_out(qi == 5, ch.out[i].p, ch.out[i].len); vq_push(d, q, ch.head, 0); } }
   else if (qi == 3) {
-    while (vq_pop(d, d.q[3])) {
+    for (; left && vq_pop(d, q); left--) {
       u8 m[8]; if (chain_out(0, m, 8) == 8) {
         u32 id; u16 ev, val; mcpy(&id, m, 4); mcpy(&ev, m + 4, 2); mcpy(&val, m + 6, 2);
         if (ev == 0 && val) { con_ctrl_send(0, 1, 0); con_ctrl_send(1, 1, 0); }
         else if (ev == 3 && id < 2) { if (id == 0) con_ctrl_send(0, 4, 1); else con_ctrl_send(1, 7, 1); con_ctrl_send(id, 6, 1); }
         else if (ev == 6 && id < 2) S.port_open[id] = (u8)val;
       }
-      vq_push(d, d.q[3], ch.head, 0);
+      vq_push(d, q, ch.head, 0);
     }
     con_ctrl_pump();
   } else if (qi == 2) con_ctrl_pump(); else con_pump(qi == 4);
 }
 
 // ---- block ----
+enum { BLK_LIVE = 1, BLK_ORPHAN = 2 };  // orphan: the guest reset the device while the host worked
 static void blk_finish(u32 tag, bool ok) {
-  BlkReq &r = breq[tag]; VDev &d = S.vd[DEV_VDA + r.dev]; r.used = 0; S.blk_inflight--;
+  BlkReq &r = breq[tag]; VDev &d = S.vd[DEV_VDA + r.dev]; const bool live = r.used == BLK_LIVE; r.used = 0; S.blk_inflight--;
   if (!r.write) for (u32 i = 0; i < r.nseg; i++) gpa(RAM_BASE + r.seg[i].ptr, r.seg[i].len, true);
+  if (!live) return;
   u8 *st = gpa(r.status_pa, 1, true); if (st) *st = ok ? 0 : 1;
   vq_push(d, d.q[0], r.head, r.len + 1);
 }
 static void blk_notify(u32 dev) {
   VDev &d = S.vd[DEV_VDA + dev];
-  for (;;) {
+  for (u32 left = d.q[0].num; left && !io_full(); left--) {
     u32 tag = 0; while (tag < 256 && breq[tag].used) tag++;
     if (tag == 256 || !vq_pop(d, d.q[0])) return;
     u8 h[16]; if (chain_out(0, h, 16) != 16 || !ch.ni || ch.in[ch.ni - 1].len != 1) return dev_broken(d);
     u32 type; u64 sector; mcpy(&type, h, 4); mcpy(&sector, h + 8, 8);
-    Seg st = ch.in[ch.ni - 1]; BlkReq &r = breq[tag]; r.used = 1; r.dev = (u8)dev; r.head = ch.head; r.status_pa = st.pa; r.nseg = 0; r.len = 0; r.write = type == SC_BLK_WRITE; S.blk_inflight++;
+    Seg st = ch.in[ch.ni - 1]; BlkReq &r = breq[tag]; r.used = BLK_LIVE; r.dev = (u8)dev; r.head = ch.head; r.status_pa = st.pa; r.nseg = 0; r.len = 0; r.write = type == SC_BLK_WRITE; S.blk_inflight++;
     if (type == 8) { static const char id[2][20] = {"scuba-root", "scuba-data"}; if (ch.ni > 1) { u32 n = ch.in[0].len < 20 ? ch.in[0].len : 20; mcpy(ch.in[0].p, id[dev], n); r.len = n; } blk_finish(tag, true); continue; }
     if (type != SC_BLK_READ && type != SC_BLK_WRITE && type != SC_BLK_FLUSH) { *st.p = 2; r.used = 0; S.blk_inflight--; vq_push(d, d.q[0], ch.head, 1); continue; }
     u64 total = 0; const bool wr = type == SC_BLK_WRITE; const u32 n = wr ? ch.no : ch.ni - 1; const Seg *sg = wr ? ch.out : ch.in;
-    if (type != SC_BLK_FLUSH) for (u32 i = 0; i < n; i++) { u32 skip = 0; if (wr && i == 0) { if (sg[0].len == 16) continue; skip = 16; } r.seg[r.nseg++] = {(u32)(sg[i].p - ram) + skip, sg[i].len - skip}; total += sg[i].len - skip; }
+    u32 skip = wr ? 16 : 0;  // the header, which can end in any descriptor
+    if (type != SC_BLK_FLUSH) for (u32 i = 0; i < n; i++) { const u32 k = skip < sg[i].len ? skip : sg[i].len, len = sg[i].len - k; skip -= k; if (len) r.seg[r.nseg++] = {(u32)(sg[i].p - ram) + k, len}; total += len; }
     if (!wr) r.len = (u32)total;
-    if ((total & 511) || sector + total / 512 > S.disk_sectors[dev] || (wr && S.disk_ro[dev])) { blk_finish(tag, false); continue; }
+    if ((total & 511) || total > BLK_MAX || sector > S.disk_sectors[dev] || total / 512 > S.disk_sectors[dev] - sector || (wr && S.disk_ro[dev])) { r.nseg = 0; r.len = 0; blk_finish(tag, false); continue; }
+    io_add(total / 16);
     i32 rc = host_blk(dev, type, (u32)sector, r.seg, r.nseg, tag);
     if (rc != 1) blk_finish(tag, rc == 0);
   }
@@ -143,7 +154,7 @@ static u8 in_cfg(u32 i, u32 off) {
 // ---- net ----
 static void net_notify(u32 qi) {
   VDev &d = S.vd[DEV_NET]; if (qi != 1) return;
-  while (vq_pop(d, d.q[1])) { u32 n = chain_out(12, scratch, 2048); if (n) host_net_tx(scratch, n); vq_push(d, d.q[1], ch.head, 0); }
+  for (u32 left = d.q[1].num; left && !io_full() && vq_pop(d, d.q[1]); left--) { u32 n = chain_out(12, scratch, 2048); if (n) host_net_tx(scratch, n); io_add(n); vq_push(d, d.q[1], ch.head, 0); }
 }
 
 static u8 cfg_byte(u32 i, u32 off) {
@@ -159,7 +170,12 @@ static u8 cfg_byte(u32 i, u32 off) {
 static void dev_notify(u32 i, u32 q) {
   if (q >= 6 || !(S.vd[i].status & 4)) return;
   switch (i) { case DEV_CONSOLE: con_notify(q); break; case DEV_VDA: case DEV_VDB: if (!q) blk_notify(i - DEV_VDA); break;
-    case DEV_KBD: case DEV_PTR: if (!q) in_pump(i - DEV_KBD); else { VDev &d = S.vd[i]; while (q == 1 && vq_pop(d, d.q[1])) vq_push(d, d.q[1], ch.head, 0); } break; case DEV_NET: net_notify(q); break; }
+    case DEV_KBD: case DEV_PTR: if (!q) in_pump(i - DEV_KBD); else { VDev &d = S.vd[i]; if (q == 1) for (u32 left = d.q[1].num; left && vq_pop(d, d.q[1]); left--) vq_push(d, d.q[1], ch.head, 0); } break; case DEV_NET: net_notify(q); break; }
+}
+// Continue the queues that an earlier run left when it reached IO_MAX. A device may look at a queue without a notify.
+static void devices_resume() {
+  static const u8 out[][2] = {{DEV_CONSOLE, 1}, {DEV_CONSOLE, 5}, {DEV_VDA, 0}, {DEV_VDB, 0}, {DEV_NET, 1}};
+  for (auto &t : out) if (vq_more(S.vd[t[0]].q[t[1]])) dev_notify(t[0], t[1]);
 }
 static u32 virtio_read(u32 i, u32 r, u32 size) {
   VDev &d = S.vd[i];
@@ -174,21 +190,24 @@ static u32 virtio_read(u32 i, u32 r, u32 size) {
 static void virtio_write(u32 i, u32 r, u32 v) {
   VDev &d = S.vd[i]; VQ *q = d.qsel < 6 ? &d.q[d.qsel] : nullptr;
   auto lo = [v](u64 &f) { f = (f & ~0xffffffffull) | v; }; auto hi = [v](u64 &f) { f = (f & 0xffffffffull) | (u64)v << 32; };
+  if (!d.id) return;  // an empty slot
   if (r >= 0x100) { if (i == DEV_KBD || i == DEV_PTR) { u32 &s = S.in_sel[i - DEV_KBD]; if (r == 0x100) s = (s & 0xff00) | (v & 255); if (r == 0x101) s = (s & 0xff) | (v & 255) << 8; } return; }
   switch (r) {
     case 0x14: d.fsel = v; break; case 0x24: d.dfsel = v; break; case 0x20: if (d.dfsel == 0) lo(d.drv); else if (d.dfsel == 1) hi(d.drv); break;
     case 0x30: d.qsel = v; break; case 0x38: if (q && v && v <= 256 && !(v & (v - 1))) q->num = v; break; case 0x44: if (q) q->ready = v & 1; break;
     case 0x50: dev_notify(i, v); break; case 0x64: d.isr &= ~v; if (!d.isr) irq_line(d.slot + 1, false); break;
-    case 0x70: if (v) d.status = v; else { d.status = d.isr = 0; mset(d.q, 0, sizeof d.q); irq_line(d.slot + 1, false); } break;
+    case 0x70: if (v) d.status = v; else { d.status = d.isr = 0; mset(d.q, 0, sizeof d.q); if (i == DEV_VDA || i == DEV_VDB) for (auto &b : breq) if (b.used && b.dev == i - DEV_VDA) b.used = BLK_ORPHAN; irq_line(d.slot + 1, false); } break;
     case 0x80: if (q) lo(q->desc); break; case 0x84: if (q) hi(q->desc); break; case 0x90: if (q) lo(q->avail); break; case 0x94: if (q) hi(q->avail); break;
     case 0xa0: if (q) lo(q->used); break; case 0xa4: if (q) hi(q->used); break;
   }
 }
-static void devices_init() {
+static void devices_identify() {
   static const u32 ids[N_DEV] = {3, 2, 2, 18, 18, 1};
-  for (u32 i = 0; i < N_DEV; i++) { VDev &d = S.vd[i]; d.slot = i; d.id = ids[i]; d.feat = 1ull << 32; }
+  for (u32 i = 0; i < N_DEV; i++) { S.vd[i].slot = i; S.vd[i].id = i == DEV_NET && !(S.flags & SC_FLAG_NET) ? 0 : ids[i]; }
+}
+static void devices_init() {
+  devices_identify(); for (auto &d : S.vd) d.feat = 1ull << 32;
   S.vd[DEV_CONSOLE].feat |= 2; S.vd[DEV_NET].feat |= 1 << 5;
-  if (!(S.flags & SC_FLAG_NET)) S.vd[DEV_NET].id = 0;
   for (auto &r : breq) r.used = 0;
 }
 static bool disk_present(u32 i) { return S.disk_sectors[i] != 0; }

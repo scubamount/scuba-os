@@ -231,12 +231,14 @@ static NOINLINE const Op *resolve(u64 pc) {
   }
   S.pc = pc; return &leave_op;  // trap vector itself faults: hand control back to the host
 }
-// Taken branch without a link yet. Link only inside one virtual page.
+// Physical page of the block that holds `o`. Blocks lie in the arena in the order of their numbers.
+static u32 page_of(const Op *o) { u32 lo = 0, hi = blocks_n; while (hi - lo > 1) { const u32 m = (lo + hi) / 2; if (blocks[m].ops <= o) lo = m; else hi = m; } return blocks[lo].pa_off / PAGE; }
+// Taken branch without a link yet. Link only inside one page, virtual and physical: such a link stays right when the mapping changes.
 static NOINLINE const Op *link_to(const Op *from, u64 pc) {
   u64 flushes = E.n_flush; const JEntry &j = E.jc[(pc >> 1) & (JC_N - 1)];
   const Op *t = j.op;
   if (j.pc != pc) t = resolve(pc); else S.pc = pc;
-  if (S.pc == pc && ((pc - (u64)(i64)from->imm) >> 12) == (pc >> 12) && flushes == E.n_flush && from >= arena && from < arena + ARENA_OPS && t >= arena && t < arena + ARENA_OPS)
+  if (S.pc == pc && ((pc - (u64)(i64)from->imm) >> 12) == (pc >> 12) && flushes == E.n_flush && from >= arena && from < arena + ARENA_OPS && t >= arena && t < arena + ARENA_OPS && page_of(from) == page_of(t))
     const_cast<Op *>(from)->link = t;
   return t;
 }

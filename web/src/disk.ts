@@ -6,6 +6,16 @@ export type RangeReader = (start: number, end: number) => Promise<Uint8Array>;
 export type Decompress = (src: Uint8Array, size: number) => Uint8Array;
 /** Optional persistent cache of compressed bytes, addressed like the image file. */
 export interface ChunkCache { get(chunk: number, offset: number, length: number): Uint8Array | undefined; put(chunk: number, offset: number, bytes: Uint8Array): void }
+/** Reads parts of files over HTTP. When the server ignores `Range`, one answer is kept and serves every later read. */
+export function rangeFetcher(get: (name: string, init: RequestInit) => Promise<Response>): (name: string, a: number, b: number) => Promise<Uint8Array> {
+  const whole = new Map<string, Promise<Uint8Array>>();
+  return async (name, a, b) => {
+    const old = whole.get(name); if (old) return (await old).subarray(a, b);
+    const r = await get(name, { headers: { Range: `bytes=${a}-${b - 1}` } }); if (r.status === 206) return new Uint8Array(await r.arrayBuffer());
+    let all = whole.get(name); if (all) void r.body?.cancel(); else { all = r.arrayBuffer().then((x) => new Uint8Array(x)); whole.set(name, all); all.catch(() => whole.delete(name)); }
+    return (await all).subarray(a, b);
+  };
+}
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export class ChunkedImage {
@@ -84,15 +94,17 @@ export class CowDisk {
   }
   /** `true` when done at once, otherwise a promise. */
   read(off: number, dst: Uint8Array): true | Promise<void> {
+    if (off + dst.length > this.size) return Promise.reject(new Error('read past the end of the disk'));
     if (this.readSync(off, dst)) return true;
-    const again = async () => { for (let i = 0; i < 8; i++) { await this.missing(off, dst.length); if (this.readSync(off, dst)) return; } throw new Error('chunk cache too small for this read'); };
-    return again();
+    return this.retry(off, dst.length, () => this.readSync(off, dst));
   }
+  private async retry(off: number, len: number, f: () => boolean): Promise<void> { for (let i = 0; i < 8; i++) { await this.missing(off, len); if (f()) return; } throw new Error('chunk cache too small for this read'); }
   write(off: number, src: Uint8Array): true | Promise<void> {
-    if (this.readonly) return Promise.reject(new Error('read-only disk'));
+    if (this.readonly) return Promise.reject(new Error('read-only disk')); if (off + src.length > this.size) return Promise.reject(new Error('write past the end of the disk'));
     if (off % BLOCK || src.length % BLOCK) {  // partial blocks: read, merge, write
-      const a = Math.floor(off / BLOCK) * BLOCK, e = Math.ceil((off + src.length) / BLOCK) * BLOCK, buf = new Uint8Array(e - a), copy = src.slice(), r = this.read(a, buf);
-      const fin = () => { buf.set(copy, off - a); this.write(a, buf); }; if (r === true) { fin(); return true; } return r.then(fin);
+      const a = Math.floor(off / BLOCK) * BLOCK, e = Math.ceil((off + src.length) / BLOCK) * BLOCK, buf = new Uint8Array(e - a), copy = src.slice();
+      const merge = () => { if (!this.readSync(a, buf)) return false; buf.set(copy, off - a); this.write(a, buf); return true; };  // in one go, so that two writes to one block both stay
+      return merge() || this.retry(a, buf.length, merge);
     }
     for (let i = 0; i < src.length; i += BLOCK) { const b = (off + i) / BLOCK, s = this.map.get(b), d = src.subarray(i, i + BLOCK); if (s !== undefined && this.refs[s] === 1) this.log.write(s, d); else { this.map.set(b, this.store(d)); if (s !== undefined) this.refs[s]!--; } }
     return true;

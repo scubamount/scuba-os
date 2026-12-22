@@ -25,7 +25,7 @@ fn main() {
     c.compile("softfloat");  // after the core, because linkers on Linux resolve archives in order
 
     let z = root.join("build/dl/zstd/lib");
-    assert!(z.exists(), "zstd source is missing: run tools/scripts/fetch-native.sh");
+    assert!(z.exists(), "zstd source is missing: run tools/scripts/fetch-sources.sh");
     let mut zc = cc::Build::new();
     zc.include(&z).include(z.join("common")).opt_level(3).warnings(false).define("ZSTD_DISABLE_ASM", "1").define("ZSTD_LEGACY_SUPPORT", "0").define("ZSTD_NO_TRACE", "1");
     for f in ["entropy_common", "error_private", "fse_decompress", "xxhash", "zstd_common"] { zc.file(z.join("common").join(format!("{f}.c"))); }

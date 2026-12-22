@@ -140,6 +140,7 @@ static NOINLINE bool cbo_zero_exec(u64 va, u32 raw) {
 
 // ---- SBI ----
 constexpr u64 SBI_NOTSUPP = (u64)-2, SBI_INVALID = (u64)-3;
+static void io_add(u64 n);
 static void sbi_call() {
   u64 *x = S.x; const u64 ext = x[17], fid = x[16]; u64 err = 0, val = 0;
   switch (ext) {
@@ -153,8 +154,8 @@ static void sbi_call() {
     case 0x48534D: if (fid == 2) val = 0; else if (fid == 0) err = (u64)-6; else err = SBI_NOTSUPP; break;
     case 0x53525354: E.stop = x[10] == 0 ? (x[11] == 1 ? SC_RUN_PANIC : SC_RUN_POWEROFF) : SC_RUN_REBOOT; break;
     case 0x4442434E:
-      if (fid == 0) { u32 n = x[10] > 65536 ? 65536 : (u32)x[10]; u8 *p = gpa(x[11], n, false); if (!p) { err = SBI_INVALID; break; } host_console_out(2, p, n); val = n; }
-      else if (fid == 2) { u8 b = (u8)x[10]; scratch[0] = b; host_console_out(2, scratch, 1); }
+      if (fid == 0) { u32 n = x[10] > 65536 ? 65536 : (u32)x[10]; u8 *p = gpa(x[11], n, false); if (!p) { err = SBI_INVALID; break; } if (n) host_console_out(2, p, n); io_add(n); val = n; }
+      else if (fid == 2) { u8 b = (u8)x[10]; scratch[0] = b; host_console_out(2, scratch, 1); io_add(1); }
       else if (fid != 1) err = SBI_NOTSUPP;
       break;
     default: err = SBI_NOTSUPP;

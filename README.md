@@ -2,7 +2,7 @@
 
 A real Linux desktop that runs in a browser tab, as a disposable sandbox for people and AI agents.
 
-The page emulates a 64-bit RISC-V computer in WebAssembly and boots Linux 6.18 on it, with a terminal, a text editor and a file manager. Everything runs on the client. The server only sends static files. Close the tab and the machine is gone.
+The page emulates a 64-bit RISC-V computer in WebAssembly and boots Linux 6.18 on it, with a terminal, a text editor and a file manager. Everything runs on the client. The server only sends static files. Close the tab and the machine is gone. Its disk changes can stay in the browser's private storage until the next visit deletes them.
 
 Agents do not need a browser. The same machine core is also in one native program, `scuba`, with an MCP server.
 
@@ -11,7 +11,7 @@ Agents do not need a browser. The same machine core is also in one native progra
 ## Use it from an AI agent
 
 ```bash
-tools/build.sh && npm run build:native
+npm ci && tools/build.sh && npm run build:native
 ```
 
 Then add the server to an MCP client:
@@ -63,7 +63,8 @@ You need Docker, Node 26, Rust 1.89 or later, a C++23 compiler (Clang), curl and
 | `npm run typecheck && npm run test:unit` | Fast checks |
 | `npm run test:boot` | Boots machines in Node: shell, desktop, snapshots |
 | `npm run test:native` | Tests `scuba`, its OS sandbox and the MCP server with the official clients |
-| `npm run test:e2e` | Drives the page in Chromium, Firefox and WebKit |
+| `npm run test:e2e` | Drives the page in Chromium, Firefox and WebKit. Install them once: `PLAYWRIGHT_BROWSERS_PATH=build/browsers npx playwright install` |
+| `docker run --rm -v "$PWD":/w scuba-os-toolchain:dev bash -c '/w/emulator/build.sh asan && /w/build/core/asan-hostile'` | Attacks the core from a hostile guest |
 | `npm run bench` | Measures. Results are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
 
 ## Layout
@@ -86,6 +87,7 @@ You need Docker, Node 26, Rust 1.89 or later, a C++23 compiler (Clang), curl and
 - Snapshots live in memory. They end with the page or the process.
 - Tested: Chromium, Firefox and WebKit builds from Playwright, macOS on arm64, Linux on arm64. Safari itself was not tested.
 - The guest is not a safe place for real passwords or keys. [ADR-006](docs/adr/006-security-model.md) has the security model.
+- The independent security review covers the core and the web layer. It did not finish for the native host, its sandbox and the network gateway.
 
 ## License
 

@@ -1,5 +1,5 @@
 /** The page around the machine: start, snapshots with undo, clipboard, full screen and errors. */
-import { attachInput, createScreen, launch, missingFeatures, type Sandbox, type SandboxError, type Screen } from './browser.ts';
+import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox, type SandboxError, type Screen } from './browser.ts';
 const $ = <T extends HTMLElement = HTMLButtonElement>(q: string) => document.querySelector<T>(q)!, q = new URLSearchParams(location.search);
 const canvas = $<HTMLCanvasElement>('#screen'), stage = $('main'), cover = $('#cover'), list = $('#timeline ol'), note = $('#note'), typing = $<HTMLTextAreaElement>('#typing');
 const live = ['#snap', '#paste', '#copy', '#keys', '#reset'].map((s) => $(s));
@@ -8,7 +8,7 @@ declare global { interface Window { scuba?: Sandbox; scubaScreen?: Screen } }
 
 const state = (t: string) => { $('#state').textContent = t; };
 function show(title: string, text: string, action?: { label: string; run: () => void }): void { cover.hidden = false; cover.toggleAttribute('data-over', !!vm); $('#cover h2').textContent = title; $('#cover p').textContent = text; const b = $('#cover button'); b.hidden = !action; if (action) { b.textContent = action.label; b.onclick = action.run; } }
-function say(text: string, onUndo?: () => void): void { $('#note span').textContent = text; const b = $('#note button'); b.hidden = !onUndo; b.onclick = () => { note.classList.remove('on'); onUndo?.(); }; note.classList.add('on'); clearTimeout(noteTimer); noteTimer = window.setTimeout(() => note.classList.remove('on'), onUndo ? 8000 : 3500); }
+function say(text: string, onUndo?: () => void): void { $('#note span').textContent = text; const b = $('#note button'); b.hidden = !onUndo; b.onclick = () => { note.classList.remove('on'); onUndo?.(); }; note.classList.add('on'); clearTimeout(noteTimer); noteTimer = window.setTimeout(() => note.classList.remove('on'), onUndo ? 20_000 : 3500); }
 const fail = (what: string) => (e: unknown) => { const x = e as SandboxError; if (x.code !== 'exited') say(`${what} ${x.message}`); };
 const enable = (on: boolean) => { for (const b of live) b.disabled = !on; };
 function fit(): void {
@@ -29,7 +29,7 @@ async function start(): Promise<void> {
 }
 function stopped(reason: string, message?: string): void { if (reason === 'killed') return; enable(false); vm?.kill(); vm = undefined; state('Stopped'); const why: Record<string, string> = { poweroff: 'Linux powered off.', reboot: 'Linux asked for a reboot.', panic: 'The Linux kernel stopped with an error.', fault: 'The emulator stopped with an error.' }; show('The machine stopped', `${why[reason] ?? reason} ${reason === 'panic' || reason === 'fault' ? (message ?? '').slice(-300) : 'Its files and snapshots are gone.'}`, { label: 'Start a new one', run: () => void start() }); }
 
-const current = (id?: string) => { for (const b of list.querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.id === id); };
+const current = (id?: string) => { for (const b of list.querySelectorAll('button')) if (b.dataset.id === id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 async function snapshot(): Promise<void> {
   const s = await vm!.snapshot(`Snapshot ${++taken}`), li = document.createElement('li'), b = document.createElement('button'), time = new Date(s.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' });
   b.type = 'button'; b.dataset.id = s.id; b.textContent = time; b.title = `Go back to ${time}`; b.setAttribute('aria-label', b.title); b.onclick = () => void goTo(s.id, time).catch(fail('Could not go back.')); li.append(b); list.append(li); current(s.id); li.scrollIntoView({ inline: 'end', block: 'nearest' }); say(`Snapshot taken in ${Math.max(1, Math.round(s.tookMs))} ms.`);
@@ -47,10 +47,18 @@ $('#copy').onclick = () => void copy().catch(fail('Could not copy.'));
 $('#reset').onclick = () => { const n = list.children.length, d = $<HTMLDialogElement>('#confirm'); $('#confirm p').textContent = `This deletes every file you changed${n ? ` and ${n} snapshot${n > 1 ? 's' : ''}` : ''}. It cannot be undone.`; d.showModal(); d.onclose = () => { if (d.returnValue === 'yes') { const old = vm; vm = undefined; old?.kill(); void start(); } d.returnValue = ''; }; };
 $('#full').onclick = async () => { if (document.fullscreenElement) return document.exitFullscreen(); await document.documentElement.requestFullscreen(); await (navigator as { keyboard?: { lock?: () => Promise<void> } }).keyboard?.lock?.().catch(() => {}); canvas.focus(); };  // Ctrl+W and similar keys then reach the guest, in Chromium
 document.addEventListener('fullscreenchange', () => { $('#full').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; });
-canvas.addEventListener('focus', () => { if (vm) state('Keyboard captured'); }); canvas.addEventListener('blur', () => { if (vm) state('Running'); });
-attachInput(canvas, () => vm, { onPaste: (t) => void paste(t), onCopy: () => void copy().catch(fail('Could not copy.')), onRelease: () => { canvas.blur(); $('#snap').focus(); say('Keyboard released. Click the desktop to type into it again.'); } });
+canvas.addEventListener('focus', () => { if (vm) state(`${mac ? 'Ctrl+Option+Q' : 'Ctrl+Alt+Q'} frees the keyboard`); }); canvas.addEventListener('blur', () => { if (vm) state('Running'); });
+attachInput(canvas, () => vm, { onPaste: (t) => void paste(t), onCopy: () => void copy().catch(fail('Could not copy.')), onRelease: () => { canvas.blur(); const u = $('#note button'); if (note.classList.contains('on') && !u.hidden) { u.focus(); return; } $('#snap').focus(); say('Keyboard released. Click the desktop to type into it again.'); } });  // Undo is then one key away
 $('#keys').onclick = () => typing.focus();  // phones: a real text field brings up the on-screen keyboard
-typing.addEventListener('beforeinput', (e) => { e.preventDefault(); const t = e.inputType === 'deleteContentBackward' ? undefined : e.inputType === 'insertLineBreak' ? '\n' : e.data; if (t) void vm?.type(t).catch(fail('Could not type that.')); else if (t === undefined) void vm?.key('Backspace'); });
+let composed = '', typed = Promise.resolve();
+/** Changes the text that the last call typed into `text`, one after the other. */
+const retype = (back: number, text: string) => { typed = typed.then(async () => { for (; back > 0; back--) await vm?.key('Backspace'); if (text) await vm?.type(text); }).catch(fail('Could not type that.')); };
+typing.addEventListener('beforeinput', (e) => {
+  if (e.inputType === 'insertCompositionText') { const t = e.data ?? ''; let same = 0; while (same < composed.length && composed[same] === t[same]) same++; retype(composed.length - same, t.slice(same)); composed = t; return; }  // it holds the whole word each time, and cannot be cancelled
+  e.preventDefault(); if (e.inputType === 'deleteContentBackward') retype(1, ''); else retype(0, e.inputType === 'insertLineBreak' ? '\n' : e.data ?? '');
+});
+typing.addEventListener('compositionend', () => { composed = ''; typing.value = ''; });
+typing.addEventListener('keydown', (e) => { if (e.key === 'Backspace' && !typing.value) { e.preventDefault(); retype(1, ''); } });  // an empty field has nothing to delete, so some keyboards send no input event
 const facts = $('#facts'), mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 async function fill(): Promise<void> { if (!vm || !facts.matches(':popover-open')) return; const s = await vm.stats(), rows: Array<[string, string]> = [['Time to desktop', `${(vm.boot_.bootMs / 1000).toFixed(2)} s`], ['Speed when busy', `${s.mips} million instructions/s`], ['Memory', `${s.ramMib} MB`], ['Screen', `${size.width} × ${size.height}, ${screen_?.kind}`], ['Downloaded', mb(s.disk.fetchedBytes)], ['Disk written', mb(s.counters.overlayBytes!)], ['Snapshots', mb(s.snapshotBytes)], ['Network', q.has('proxy') ? 'Through your proxy' : 'None']]; $('#facts dl').replaceChildren(...rows.flatMap(([k, v]) => { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = k; d.textContent = v; return [t, d]; })); setTimeout(() => void fill(), 1000); }
 facts.addEventListener('toggle', () => void fill());

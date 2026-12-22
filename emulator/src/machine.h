@@ -66,7 +66,10 @@ struct State {
   Ring rx[2]; u8 port_open[2]; u8 ctrl_q[16][8]; u32 ctrl_n;
   InEv inq[2][INQ]; u32 inr[2], inw[2]; u32 in_sel[2];
   u32 blk_inflight;
+  u32 layout;  // SC_LAYOUT of the core that wrote this
 };
+// Change the number when a field changes its meaning, so that an old snapshot is refused.
+constexpr u32 SC_LAYOUT = 2u << 24 ^ (u32)sizeof(State);
 
 extern State S;
 #define X(r) (*(u64 *)((u8 *)S.x + (r)))

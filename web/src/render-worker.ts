@@ -1,6 +1,6 @@
 /** Draws the guest framebuffer. Uploads only rows that changed, at most once per display frame. */
 interface Display { memory: WebAssembly.Memory; offset: number; width: number; height: number; control: SharedArrayBuffer }
-interface Painter { kind: string; rows(y: number, n: number): void; present(): void }
+interface Painter { kind: string; rows(y: number, n: number): void; present(): void; free?(): void }
 type WaitAsync = (a: Int32Array, i: number, v: number) => { async: boolean; value: Promise<string> | string };
 const waitAsync = (Atomics as unknown as { waitAsync?: WaitAsync }).waitAsync;
 let canvas: OffscreenCanvas, d: Display | undefined, ctl: Int32Array, px: Uint8Array, stage: Uint8Array<ArrayBuffer>, painter: Painter | undefined, run = 0, report = false, all = true;
@@ -10,10 +10,10 @@ function webgl(w: number, h: number): Painter | undefined {
   const sh = (t: number, s: string) => { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); return o; }, p = gl.createProgram()!;
   gl.attachShader(p, sh(gl.VERTEX_SHADER, '#version 300 es\nout vec2 v; void main() { vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0; v = vec2(q.x, 1.0 - q.y); gl_Position = vec4(q * 2.0 - 1.0, 0, 1); }'));
   gl.attachShader(p, sh(gl.FRAGMENT_SHADER, '#version 300 es\nprecision mediump float; uniform sampler2D t; in vec2 v; out vec4 c; void main() { c = vec4(texture(t, v).bgr, 1); }'));
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined; gl.useProgram(p); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return undefined; gl.useProgram(p); const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); gl.viewport(0, 0, w, h);
-  return { kind: 'webgl2', rows: (y, n) => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, stage, y * w * 4), present: () => gl.drawArrays(gl.TRIANGLES, 0, 3) };
+  return { kind: 'webgl2', free: () => { gl.deleteTexture(tex); gl.deleteProgram(p); }, rows: (y, n) => gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, w, n, gl.RGBA, gl.UNSIGNED_BYTE, stage, y * w * 4), present: () => gl.drawArrays(gl.TRIANGLES, 0, 3) };
 }
 function canvas2d(w: number): Painter | undefined {
   const c = canvas.getContext('2d', { alpha: false }) as OffscreenCanvasRenderingContext2D | null; if (!c) return undefined;
@@ -33,6 +33,6 @@ function frame(id: number): void {
 }
 self.onmessage = ({ data }: MessageEvent<{ canvas?: OffscreenCanvas; force2d?: boolean; report?: boolean; display?: Display }>) => {
   if (data.canvas) { canvas = data.canvas; report = !!data.report; canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { painter = d && webgl(d.width, d.height); all = true; }); force2d = !!data.force2d; }
-  if (data.display) { d = data.display; canvas.width = d.width; canvas.height = d.height; ctl = new Int32Array(d.control); px = new Uint8Array(d.memory.buffer, d.offset, d.width * d.height * 4); stage = new Uint8Array(px.length); painter = (force2d ? undefined : webgl(d.width, d.height)) ?? canvas2d(d.width); all = true; postMessage({ kind: painter?.kind ?? 'none' }); const id = ++run; next(() => frame(id)); }
+  if (data.display) { d = data.display; canvas.width = d.width; canvas.height = d.height; ctl = new Int32Array(d.control); px = new Uint8Array(d.memory.buffer, d.offset, d.width * d.height * 4); stage = new Uint8Array(px.length); painter?.free?.(); painter = (force2d ? undefined : webgl(d.width, d.height)) ?? canvas2d(d.width); all = true; postMessage({ kind: painter?.kind ?? 'none' }); const id = ++run; next(() => frame(id)); }
 };
 let force2d = false;

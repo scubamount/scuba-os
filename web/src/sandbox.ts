@@ -6,7 +6,7 @@ import type { SnapshotImage } from './snapshot.ts';
 
 export type Request = { id: number; method: string; args: unknown[] };
 export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok: false; code: ErrorCode | 'internal'; message: string } | { id: number; stream: 'stdout' | 'stderr'; data: Uint8Array } | { event: MachineEvent };
-export interface Endpoint { post(m: unknown): void; onMessage(f: (m: never) => void): void; close(): void }
+export interface Endpoint { post(m: unknown): void; onMessage(f: (m: never) => void): void; /** The worker did not load, or it stopped. */ onLost(f: (why: string) => void): void; close(): void }
 /** Serves one Machine over an endpoint. Used by both worker entry points. */
 export function serve(ep: Pick<Endpoint, 'post' | 'onMessage'>, make: (emit: (e: MachineEvent) => void) => Machine): void {
   const m = make((event) => ep.post({ event }));
@@ -31,6 +31,7 @@ export class Sandbox {
       const c = this.calls.get(r.id); if (!c) return; if ('stream' in r) { c.stream?.(r.stream, r.data); return; }
       this.calls.delete(r.id); if (r.ok) c.ok(r.value as never); else c.no(new SandboxError(r.code as ErrorCode, r.message));
     }) as (m: never) => void);
+    this.ep.onLost((why) => this.end('fault', `the worker stopped: ${why}`));
   }
   private call<T>(method: string, args: unknown[] = [], stream?: (s: 'stdout' | 'stderr', b: Uint8Array) => void): Promise<T> { if (this.dead) return Promise.reject(new SandboxError('exited', 'the sandbox was killed')); const id = this.next++; return new Promise<T>((ok, no) => { this.calls.set(id, { ok: ok as (v: never) => void, no, stream }); this.ep.post({ id, method, args }); }); }
   /** Boots, or restores when `from` is set. */
@@ -38,7 +39,8 @@ export class Sandbox {
   /** Cold restart with the same options. Snapshots are lost. */
   async reset(): Promise<void> { this.boot_ = await this.call('reset'); }
   /** Stops the VM and frees its worker. Always succeeds, even when the guest hangs. */
-  kill(): void { if (this.dead) return; this.dead = true; this.ep.close(); for (const c of this.calls.values()) c.no(new SandboxError('exited', 'the sandbox was killed')); this.calls.clear(); for (const f of this.listeners) f({ type: 'exit', reason: 'killed' }); }
+  kill(): void { this.end('killed', 'the sandbox was killed'); }
+  private end(reason: 'killed' | 'fault', why: string): void { if (this.dead) return; this.dead = true; this.ep.close(); const all = [...this.calls.values()]; this.calls.clear(); for (const c of all) c.no(new SandboxError('exited', why)); for (const f of this.listeners) f({ type: 'exit', reason, message: why }); }
   on(f: (e: MachineEvent) => void): () => void { this.listeners.add(f); return () => this.listeners.delete(f); }
   /** Runs a shell command (string) or a program (array). A non-zero exit code is a result, not an error. */
   exec(cmd: string | string[], o: ExecOptions & ExecStreams = {}): Promise<ExecResult> { const { onStdout, onStderr, ...rest } = o, d = { stdout: new TextDecoder(), stderr: new TextDecoder() }, on = onStdout || onStderr ? (s: 'stdout' | 'stderr', b: Uint8Array) => (s === 'stdout' ? onStdout : onStderr)?.(d[s].decode(b, { stream: true })) : undefined; return this.call('exec', [cmd, rest, !!on], on); }
@@ -53,7 +55,7 @@ export class Sandbox {
   restore(id: string): Promise<{ restoreMs: number; pages: number }> { return this.call('restore', [id]); }
   exportSnapshot(id?: string): Promise<SnapshotImage> { return this.call('exportSnapshot', [id]); }
   /** An independent copy of this machine in a new worker. */
-  async fork(id?: string): Promise<Sandbox> { const from = await this.exportSnapshot(id); return new Sandbox(this.spawn).boot({ from }); }
+  async fork(id?: string): Promise<Sandbox> { const from = await this.exportSnapshot(id), s = new Sandbox(this.spawn); return s.boot({ from }).catch((e: unknown) => { s.kill(); throw e; }); }
   screenshot(region?: { x?: number; y?: number; width?: number; height?: number }): Promise<Uint8Array<ArrayBuffer>> { return this.call('screenshot', [region]); }
   observe(): Promise<Observation> { return this.call('observe'); }
   windows(): Promise<WindowInfo[]> { return this.call('windows'); }

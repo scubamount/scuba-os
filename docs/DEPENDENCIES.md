@@ -31,9 +31,12 @@ Guest images contain GPL and LGPL programs, so whoever distributes an image must
 |---|---|
 | Linux | GPL-2.0-only with syscall note |
 | BusyBox | GPL-2.0-only |
-| Xfe | GPL-2.0-or-later |
+| Xfe, xclip | GPL-2.0-or-later |
 | FOX | LGPL-2.1-or-later |
-| musl, TinyX, JWM, `st`, X libraries | MIT and MIT-style |
+| libstdc++, libgcc | GPL-3.0-or-later with the GCC runtime exception upstream. Alpine's package says GPL-2.0-or-later and LGPL-2.1-or-later |
+| Liberation fonts | OFL-1.1 |
+| FreeType | FTL or GPL-2.0-or-later |
+| musl, TinyX, JWM, `st`, X libraries, fontconfig | MIT and MIT-style |
 
 ## Build matrix
 | Output | Toolchain | Host |

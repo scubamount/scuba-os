@@ -37,6 +37,7 @@ Guest artifacts are separate files that the host loads at run time as data. No G
 - **Decode.** Guest code becomes 16-byte ops: handler, rd, rs1, rs2, byte offset in the block, immediate, link. A block ends at a control transfer, a system instruction, a page end or 64 ops. An instruction that crosses a page is decoded again on each execution, because its two halves can be remapped independently.
 - **Precise traps.** The block start PC travels as a handler argument. A faulting op adds its own offset, so no PC is stored on the fast path.
 - **TLB.** 8 address-space slots. Each has read, write and jump tables for three modes: U, S, and S with SUM set. A context switch or a SUM toggle swaps a pointer instead of flushing.
+- **Links.** A taken branch links to its target op only inside one physical page. Such a link stays right when a mapping changes.
 - **Page walk.** Hardware A and D updates. Superpages are supported. Reserved bits fault.
 - **Traps.** `medeleg` and `mideleg` are honoured. Interrupt priority follows the privileged specification: MEI, MSI, MTI, SEI, SSI, STI.
 - **Timers.** 10 MHz timebase. `stimecmp` (Sstc), and `mtimecmp` in the CLINT for M-mode.
@@ -62,7 +63,7 @@ Wasm linear memory holds core state, then the op arena, then guest RAM as one fl
 
 **Page flags.** One byte per guest page: `DIRTY_SNAP`, `DIRTY_FB`, `CODE`. A page enters the write TLB only after its dirty bits are set and only if `CODE` is clear. Clearing dirty bits flushes the write TLB. Device DMA sets the same bits. This gives dirty tracking without a cost on each store.
 
-**virtio.** Modern virtio-mmio (version 2), split rings, no indirect descriptors in the offered features. Every descriptor address goes through one checked translation. A bad descriptor sets `DEVICE_NEEDS_RESET`; it never traps the core.
+**virtio.** Modern virtio-mmio (version 2), split rings, no indirect descriptors in the offered features. Every descriptor address goes through one checked translation. A bad descriptor sets `DEVICE_NEEDS_RESET`; it never traps the core. The work that a guest can cause in the host is limited: one notify handles at most one ring of requests, and a run returns to the host after about 1 MiB of output.
 
 ## 4. Core ABI
 
@@ -71,14 +72,14 @@ Plain C functions with 32-bit integers and doubles. Full list in [`emulator/incl
 | Export | Purpose |
 |---|---|
 | `sc_init(ram_mib, fb_w, fb_h, flags)` | Set up the machine |
-| `sc_boot(kernel_len, initrd_len, cmdline_len)` | Build the device tree and set the entry state |
-| `sc_run(max_insns, time_us)` | Execute. Returns budget, idle, poweroff, reset or fault |
+| `sc_boot(initrd_len, cmdline_len, seed_len)` | Build the device tree and set the entry state. The seed starts the kernel's random generator |
+| `sc_run(max_insns, time_us)` | Execute. Returns budget, idle, poweroff, reboot or panic |
 | `sc_idle_us()` | Time to the next timer |
 | `sc_console_in`, `sc_input`, `sc_blk_done`, `sc_net_rx` | Host to guest events |
 | `sc_fb_collect(ptr)` | Take and clear framebuffer dirty rows |
-| `sc_state_save`, `sc_state_load`, `sc_page_flags` | Snapshots |
+| `sc_state`, `sc_state_size`, `sc_state_loaded`, `sc_page_flags` | Snapshots. The host copies the state. `sc_state_loaded` checks it and refuses a damaged one |
 
-Imports: `host_console_out`, `host_blk`, `host_net_tx`, `host_now_us`. There are no others.
+Imports: `host_console_out`, `host_blk`, `host_net_tx`. There are no others. The host passes the time to `sc_run`.
 
 ## 5. Storage
 
@@ -106,7 +107,8 @@ See ADR-007. `boot`, `reset`, `kill`, `exec`, `readFile`, `writeFile`, `screensh
 | Failure | Detection | Result |
 |---|---|---|
 | Not cross-origin isolated | `crossOriginIsolated` is false | Clear error that names the headers |
-| No Wasm tail calls | Feature test at load | Switch build of the core |
+| The guest agent stops | It sends a new greeting | Open calls fail with `agent-unavailable`. Init starts it again |
+| A worker does not load | `error` event of the worker | Error with the reason |
 | Not enough memory | `WebAssembly.Memory` throws | Error with the requested size |
 | Kernel panic | SBI reset with failure reason | `exit` event with reason `panic` |
 | Guest hang | Call timeout | Typed error, VM stays alive |

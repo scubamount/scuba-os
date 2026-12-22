@@ -11,11 +11,13 @@ static struct {
   u32 kick;                         // leave at the next block end
   i32 slice; i64 adj; i32 budget;   // instruction accounting
   i32 stop, agent_out;              // SC_RUN_* reason, 0 = none; agent port wrote during this run
+  u64 io;                           // work that the guest caused in the host during this run, in bytes
   u64 n_blocks, n_flush, n_trap, n_irq, n_walk;
 } E;
 
 static Space spaces[SLOTS + 1];      // last one: untranslated
 static u64 slot_satp[SLOTS]; static u32 slot_next, slot_cur;
+static bool slot_big[SLOTS][2];      // the TLB can hold parts of a page above 4 KiB, in the user half and the kernel half
 
 static void inval_page(u32 page);    // decode.cpp
 
@@ -56,7 +58,7 @@ static void set_satp(u64 v) {
   if ((v >> 60) == 8) {
     u32 i = 0;
     while (i < SLOTS && slot_satp[i] != v) i++;
-    if (i == SLOTS) { i = slot_next; slot_next = (slot_next + 1) % SLOTS; space_clear(spaces[i]); slot_satp[i] = v; }
+    if (i == SLOTS) { i = slot_next; slot_next = (slot_next + 1) % SLOTS; space_clear(spaces[i]); slot_big[i][0] = slot_big[i][1] = false; slot_satp[i] = v; }
     slot_cur = i;
   }
   update_mode();
@@ -65,12 +67,12 @@ static void sfence(bool has_va, u64 va, bool has_asid, u64 asid) {
   for (u32 i = 0; i < SLOTS; i++) {
     if (has_asid && ((slot_satp[i] >> 44) & 0xffff) != (asid & 0xffff)) continue;
     Space &s = spaces[i];
-    if (has_va) {
+    if (has_va && !slot_big[i][va >> 63]) {  // a large page has many entries, and one address must flush them all
       u32 k = (va >> 12) & (TLB_N - 1);
       for (u32 m = 0; m < 3; m++) s.r[m][k].tag = s.w[m][k].tag = TLB_INVALID;
       u64 vp = va >> 12;
       for (u32 m = 0; m < 2; m++) for (u32 j = 0; j < JC_N; j++) if ((s.jc[m][j].pc >> 12) == vp) s.jc[m][j].pc = JC_INVALID;
-    } else space_clear(s);
+    } else { space_clear(s); slot_big[i][0] = slot_big[i][1] = false; }
   }
 }
 
@@ -98,6 +100,7 @@ static NOINLINE bool translate(u64 va, int acc, u32 priv, u64 *pa) {
     if (lvl && (ppn & ((1u << (9 * lvl)) - 1))) return fault(pf, va);
     u64 np = pte | 0x40 | (acc == ACC_W ? 0x80 : 0);
     if (np != pte) { touch_page((u32)((pa_pte - RAM_BASE) / PAGE)); *pp = np; }
+    if (lvl) slot_big[slot_cur][va >> 63] = true;
     u64 mask = (1ull << (12 + 9 * lvl)) - 1;
     *pa = ((ppn << 12) & ~mask) | (va & mask);
     return true;

@@ -58,6 +58,7 @@ static NOINLINE void exec(const Op *op, u64 pc, i32 budget) {
 
 // ---- API ----
 static u32 host_ipt = 40;
+static struct { u32 fb_w, fb_h, fb_off, flags; u64 disk_sectors[2]; u32 disk_ro[2]; } made;  // how the host built this machine. A snapshot cannot change it
 #ifdef __wasm__
 extern "C" u8 __heap_base;
 static u8 *ram_place(u32) { return (u8 *)(((uptr)&__heap_base + 65535) & ~(uptr)65535); }
@@ -78,17 +79,17 @@ uint8_t *sc_ram(void) { return ram; }
 uint8_t *sc_scratch(void) { return scratch; }
 uint8_t *sc_page_flags(void) { return pflags; }
 int32_t sc_init(uint32_t mib, uint32_t fb_w, uint32_t fb_h, uint32_t flags) {
-  if (mib < 16 || mib > MAX_RAM_MIB || fb_w > 4096 || fb_h > 4096) return -1;
+  if (mib < 16 || mib > MAX_RAM_MIB || fb_w > 4096 || fb_h > 4096 || fb_w * fb_h * 4 > mib << 19) return -1;
   mset(&S, 0, sizeof S); mset(pflags, 0, sizeof pflags);
   ram_size = mib << 20; ram_pages = ram_size / PAGE; ram = ram_place(ram_size); if (!ram) return -2;
   S.ram_mib = mib; S.fb_w = fb_w; S.fb_h = fb_h; S.flags = flags; S.ipt = flags & SC_FLAG_VIRTUAL_CLOCK ? VIRT_IPT : host_ipt;
-  S.fb_off = ram_size - ((fb_w * fb_h * 4 + 65535) & ~65535u);
+  S.fb_off = ram_size - ((fb_w * fb_h * 4 + 65535) & ~65535u); S.layout = SC_LAYOUT; made = {fb_w, fb_h, S.fb_off, flags, {}, {}};
   S.mtimecmp = S.stimecmp = S.resv = ~0ull; S.priv = 3; S.pc = RAM_BASE; S.mcounteren = 7;
   leave_op.fn = OPC(leave); stale_op.fn = OPC(stale);
   for (auto &v : slot_satp) v = ~0ull; slot_next = slot_cur = 0; hwip = 0; E = {};
   devices_init(); flush_all_spaces(); cache_reset(); update_mode(); return 0;
 }
-void sc_set_disk(uint32_t i, double bytes, uint32_t ro) { if (i < 2) { S.disk_sectors[i] = (u64)(bytes / 512); S.disk_ro[i] = ro; S.vd[DEV_VDA + i].feat |= 1u << 2 | 1u << 6 | 1u << 9 | (ro ? 1u << 5 : 0); } }
+void sc_set_disk(uint32_t i, double bytes, uint32_t ro) { if (i < 2) { S.disk_sectors[i] = (u64)(bytes / 512); S.disk_ro[i] = ro; made.disk_sectors[i] = S.disk_sectors[i]; made.disk_ro[i] = ro; S.vd[DEV_VDA + i].feat |= 1u << 2 | 1u << 6 | 1u << 9 | (ro ? 1u << 5 : 0); } }
 void sc_set_epoch_us(double us) { S.epoch_ns = (i64)(us * 1000) - (i64)get_time() * 100; }
 void sc_set_ipt(uint32_t v) { host_ipt = v ? v : 1; }
 uint8_t *sc_initrd_ptr(uint32_t len) { return ram + ((S.fb_off - 65536 - len) & ~(PAGE - 1)); }
@@ -105,8 +106,9 @@ static u64 deadline() { u64 d = ~0ull; if (stce() && (S.mie & IP_STI)) d = S.sti
 int32_t sc_run(double max_insns, double now_us) {
   const bool virt = S.flags & SC_FLAG_VIRTUAL_CLOCK; E.stop = 0;
   if (!virt) { u64 t = (u64)(now_us * (TICK_HZ / 1e6)), cur = get_time(); S.time_base = t > cur ? t : cur; S.time_insns = S.insns; S.ipt = host_ipt; }
-  i64 left = (i64)max_insns; u64 skipped = 0; E.agent_out = 0;
+  i64 left = (i64)max_insns; u64 skipped = 0; E.agent_out = 0; E.io = 0; devices_resume();
   while (left > 0) {
+    if (io_full()) return SC_RUN_BUDGET;
     update_timers();
     const int i = irq_pick(); if (i >= 0) { S.wfi = 0; S.pc = take_trap(S.pc, (u32)i, 0, true); }
     const u64 dl = deadline(), t = get_time();
@@ -153,14 +155,23 @@ uint32_t sc_fb_collect(void) {
 void sc_dirty_clear(void) { for (u32 i = 0; i < ram_pages; i++) pflags[i] &= (u8)~SC_PAGE_DIRTY_SNAP; flush_wtlb(); }
 void sc_touch(uint32_t p) { if (p < ram_pages) touch_page(p); }
 int32_t sc_page_zero(uint32_t p) {
+  if (p >= ram_pages) return 0;
   typedef u64 v2 __attribute__((vector_size(16))); const v2 *q = (const v2 *)(ram + p * PAGE);  // SIMD128 on Wasm
   for (u32 i = 0; i < PAGE / 16; i += 4) { v2 o = q[i] | q[i + 1] | q[i + 2] | q[i + 3]; if (o[0] | o[1]) return 0; }
   return 1;
 }
 uint32_t sc_state_size(void) { return sizeof S; }
 uint8_t *sc_state(void) { return (u8 *)&S; }
+// The bytes in S can come from anywhere. Everything that later serves as an index, a size or a pointer is checked here.
+static bool state_ok() {
+  if (S.layout != SC_LAYOUT || S.ram_mib << 20 != ram_size || S.fb_w != made.fb_w || S.fb_h != made.fb_h || S.fb_off != made.fb_off || ((S.flags ^ made.flags) & ~SC_FLAG_NET)) return false;
+  for (u32 i = 0; i < 2; i++) if (S.disk_sectors[i] != made.disk_sectors[i] || S.disk_ro[i] != made.disk_ro[i] || S.rx[i].w - S.rx[i].r > 65536 || S.inw[i] - S.inr[i] > INQ) return false;
+  for (auto &d : S.vd) for (auto &q : d.q) if (q.num > 256 || (q.num & (q.num - 1))) return false;
+  return S.ctrl_n <= 16 && S.ipt && S.priv <= 3 && S.priv != 2 && (S.mstatus >> 11 & 3) != 2;
+}
 int32_t sc_state_loaded(void) {
-  if (S.ram_mib << 20 != ram_size) return -1;
+  if (!state_ok()) { mset(&S, 0, sizeof S); S.ipt = 1; S.priv = 3; S.pc = RAM_BASE; S.wfi = 1; S.ram_mib = ram_size >> 20; S.fb_off = made.fb_off; return -1; }  // nothing of it stays: a machine that sleeps for ever
+  devices_identify(); S.pc &= ~1ull; S.sepc &= ~1ull; S.mepc &= ~1ull; S.x[0] = 0; S.frm &= 7; S.fflags &= 31; S.blk_inflight = 0;
   for (auto &v : slot_satp) v = ~0ull; slot_next = slot_cur = 0; flush_all_spaces(); set_satp(S.satp);
   for (auto &r : breq) r.used = 0;
   hwip = 0; update_timers(); plic_update(); return 0;

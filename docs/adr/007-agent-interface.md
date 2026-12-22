@@ -25,11 +25,11 @@ Frame: `u32 length, u8 type, u32 request id, payload`. Control payloads are NUL-
 
 ### Two clocks
 - `wall`: guest time follows real time.
-- `virtual`: guest time advances with executed instructions, and an idle hart jumps to its next timer. `sleep 60` returns at once, and the same inputs give the same run. This is the mode for tests and unattended agents.
+- `virtual`: guest time advances with executed instructions, and an idle hart jumps to its next timer. `sleep 60` returns at once. Runs are similar, but not equal bit for bit, because the arrival of disk data and host messages is not part of the clock. This is the mode for tests and unattended agents.
 
 ### Limits an agent can rely on
-Every call has a timeout. Output is capped, with an explicit flag when it was cut. Errors are typed (`timeout`, `guest-exited`, `not-found`), so an agent can branch on them.
+Every call to the guest has a timeout. The download of the images before a start has none. Output of `exec` is capped, with an explicit flag when it was cut. `readFile` refuses a file above 64 MiB, and anything that is not a regular file. Errors are typed (`timeout`, `exited`, `not-found` and others), so an agent can branch on them.
 
 ## Consequences
-- Guest text reaches a model. The MCP server labels it as untrusted output (ADR-006).
+- Guest text reaches a model. The server's instructions say that it is data, not instructions (ADR-006).
 - X11 is preferred over Wayland partly for its window introspection (ADR-004).

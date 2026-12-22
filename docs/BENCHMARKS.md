@@ -11,24 +11,24 @@ npm run bench -- --write
 A bold number is the median. The numbers in brackets are the lowest and the highest reading.
 
 <!-- results -->
-- Date: 2026-12-21. Runs for each host: 5.
-- Computer: Apple M4 Pro, 48 GB, darwin 27.2.0 arm64. Load average before the run: 6.9.
+- Date: 2026-12-21. Runs for each host: 3.
+- Computer: Apple M4 Pro, 48 GB, darwin 27.2.0 arm64. Load average before the run: 18.5.
 - Hosts: node 26.15.1, chromium 161.0.8219.4, firefox 162.0.1, webkit 27.2.
 
 | | `scuba` binary | Node | Chromium | Firefox | WebKit |
 |---|---|---|---|---|---|
-| Boot to a shell, ms | **93.0** (92.0 to 94.0) | **119** (118 to 132) | **115** (112 to 131) | **138** (133 to 155) | **122** (121 to 123) |
-| Boot to the desktop, ms | **296** (294 to 317) | **381** (358 to 399) | **413** (403 to 461) | **451** (420 to 484) | **390** (372 to 445) |
-| Page open to desktop, empty cache, ms | not measured | not measured | **838** (830 to 842) | **897** (890 to 964) | **961** (958 to 1013) |
-| `scuba run true`, start to exit, ms | **99.7** (98.6 to 103) | not measured | not measured | not measured | not measured |
-| Snapshot, ms | **9.13** (9.02 to 9.78) | **12.8** (11.2 to 13.4) | **13.8** (10.5 to 15.6) | **12.5** (12.0 to 14.0) | **18.1** (11.6 to 22.4) |
-| Restore, ms | **0.94** (0.90 to 1.01) | **6.41** (3.94 to 8.42) | **1.92** (1.80 to 2.21) | **1.88** (1.76 to 3.18) | **1.98** (1.84 to 2.12) |
-| Shell loop, million instructions/s | **342** (332 to 344) | **312** (302 to 314) | **315** (307 to 315) | **272** (257 to 273) | **288** (285 to 289) |
-| SHA-256, million instructions/s | **1290** (1278 to 1299) | **1062** (1021 to 1139) | **1013** (988 to 1020) | **704** (667 to 705) | **1165** (1155 to 1174) |
-| Pointer event to drawn frame, ms | not measured | not measured | **1.73** (0.60 to 17.8) | **8.96** (1.36 to 22.3) | **2.24** (0.58 to 18.1) |
-| Key to character in the terminal, ms | not measured | not measured | **12.6** (5.64 to 23.0) | **19.4** (6.56 to 65.4) | **13.1** (4.76 to 18.4) |
-| Full-screen changes, frames/s | not measured | not measured | **60.0** (59.9 to 60.0) | **89.3** (89.3 to 91.3) | **60.0** (59.3 to 60.7) |
-| Memory of the largest process with a desktop, MB | **67.1** (67.0 to 67.3) | not measured | **266** (258 to 266) | **617** (576 to 619) | **271** (268 to 275) |
+| Boot to a shell, ms | **94.0** (92.0 to 96.0) | **117** (116 to 117) | **107** (103 to 111) | **135** (131 to 135) | **123** (123 to 125) |
+| Boot to the desktop, ms | **300** (295 to 305) | **398** (361 to 410) | **422** (408 to 423) | **452** (448 to 464) | **388** (377 to 389) |
+| Page open to desktop, empty cache, ms | not measured | not measured | **827** (825 to 864) | **887** (887 to 959) | **961** (954 to 1016) |
+| `scuba run true`, start to exit, ms | **101** (99.5 to 101) | not measured | not measured | not measured | not measured |
+| Snapshot, ms | **9.21** (8.85 to 9.42) | **10.6** (10.2 to 10.8) | **10.4** (9.96 to 10.6) | **10.6** (10.1 to 11.6) | **15.5** (15.2 to 20.4) |
+| Restore, ms | **0.96** (0.96 to 1.02) | **3.95** (3.92 to 7.82) | **1.97** (1.86 to 1.97) | **1.82** (1.70 to 1.84) | **1.80** (1.78 to 2.00) |
+| Shell loop, million instructions/s | **342** (340 to 344) | **304** (304 to 310) | **316** (315 to 318) | **276** (276 to 278) | **292** (290 to 292) |
+| SHA-256, million instructions/s | **1338** (1321 to 1339) | **1050** (1010 to 1056) | **1000** (1000 to 1001) | **705** (703 to 706) | **1181** (1176 to 1181) |
+| Pointer event to drawn frame, ms | not measured | not measured | **0.73** (0.57 to 17.4) | **6.82** (1.04 to 21.9) | **2.34** (0.66 to 17.5) |
+| Key to character in the terminal, ms | not measured | not measured | **12.4** (5.13 to 19.8) | **15.6** (6.78 to 35.7) | **11.9** (5.34 to 17.4) |
+| Full-screen changes, frames/s | not measured | not measured | **60.0** (59.9 to 60.0) | **92.0** (90.7 to 93.3) | **60.0** (60.0 to 60.0) |
+| Memory of the largest process with a desktop, MB | **67.4** (67.4 to 68.3) | not measured | **266** (261 to 266) | **609** (577 to 620) | **268** (266 to 268) |
 <!-- end -->
 
 ## Against the budgets

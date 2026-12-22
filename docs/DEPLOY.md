@@ -26,9 +26,11 @@ Use an origin that holds nothing else of value. `SharedArrayBuffer` gives precis
 
 Only `scuba serve` was tested. The other settings follow the documentation of each host. After you deploy, run the check at the end of this page.
 
-### Cloudflare Pages, Netlify
+### Cloudflare Pages
 
-Upload `dist/`. Both read `dist/_headers`. `! Cache-Control` in that file removes the general value before the special one is set. This is Cloudflare syntax. On Netlify, delete those two lines and check the result.
+Upload `dist/`. Cloudflare reads `dist/_headers`. `! Cache-Control` in that file removes the value of an earlier rule before the new one is set.
+
+Netlify also reads a file with this name, but `!` is Cloudflare syntax. Delete those lines there, and check the headers of each file type.
 
 ### nginx
 
@@ -45,6 +47,7 @@ server {
   add_header Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=(), clipboard-read=(self), clipboard-write=(self), fullscreen=(self)" always;
   add_header Cache-Control $scuba_cache always;
 }
 # In the http block. A location with its own add_header would lose all headers above, so a map sets the one that changes.

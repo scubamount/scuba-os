@@ -16,7 +16,9 @@ struct Wait { req: Value, from: f64, quiet_us: f64, deadline: Instant }
 
 struct Machine {
     core: Core, snaps: Snapshots, rx: Receiver<Req>, later: VecDeque<Req>, ops: HashMap<u32, Op>, next: u32, waits: Vec<Wait>, boot: Option<(Value, Instant)>,
-    agent: Vec<u8>, ready: bool, to_guest: VecDeque<(u32, Vec<u8>)>, net: VecDeque<Vec<u8>>, serial: Vec<u8>,
+    agent: Vec<u8>, ready: bool, to_guest: VecDeque<(u32, Vec<u8>)>,
+    /// The guest has part of the first message in `to_guest`. While `draining` is set, no new message starts.
+    partial: bool, draining: bool, net: VecDeque<Vec<u8>>, serial: Vec<u8>,
     t0: Instant, skew_us: f64, virt: bool, mips: f64, slice: f64, last_fb: Instant, fb_us: f64, busy_us: f64, busy: bool, holds: u32, pointer: (u32, u32), meta: Value,
 }
 
@@ -48,7 +50,7 @@ pub fn main() -> Result<(), String> {
         None => { skew_us = snaps.load(&mut core, &cfg["from"], &from)?; snaps.take(&mut core, "origin"); }
     }
     let now = Instant::now();
-    let mut v = Machine { core, snaps, rx, later: VecDeque::new(), ops: HashMap::new(), next: 1, waits: vec![], boot: None, agent: vec![], ready: false, to_guest: VecDeque::new(), net: VecDeque::new(), serial: vec![], t0: now, skew_us, virt, mips: 300.0, slice: 1e6, last_fb: now, fb_us: skew_us, busy_us: skew_us, busy: true, holds: 0, pointer: (w / 2, h / 2), meta: json!({ "ram_mib": ram, "width": w, "height": h, "clock": s("clock"), "mode": if desktop { "desktop" } else { "shell" } }) };
+    let mut v = Machine { core, snaps, rx, later: VecDeque::new(), ops: HashMap::new(), next: u32::from_le_bytes(crate::random::<4>()) >> 1, waits: vec![], boot: None, agent: vec![], ready: false, to_guest: VecDeque::new(), partial: false, draining: false, net: VecDeque::new(), serial: vec![], t0: now, skew_us, virt, mips: 300.0, slice: 1e6, last_fb: now, fb_us: skew_us, busy_us: skew_us, busy: true, holds: 0, pointer: (w / 2, h / 2), meta: json!({ "ram_mib": ram, "width": w, "height": h, "clock": s("clock"), "mode": if desktop { "desktop" } else { "shell" } }) };
     drop(from);
     if kernel.is_none() { v.ready = true; v.sync(json!(0), json!({ "guest_ms": skew_us / 1000.0 })); } else { v.boot = Some((json!(0), now + Duration::from_millis(cfg["boot_timeout_ms"].as_u64().unwrap_or(60_000)))); }
     drop(kernel); v.main_loop()
@@ -77,7 +79,7 @@ impl Machine {
     }
     /// One slice of about 4 ms. Returns false when the guest is idle.
     fn step(&mut self) -> Result<bool, String> {
-        while let Some((port, b)) = self.to_guest.front_mut() { let n = self.core.console_in(*port, b); if n == b.len() { self.to_guest.pop_front(); } else { b.drain(..n); break; } }
+        while (self.partial || !self.draining) && let Some((port, b)) = self.to_guest.front_mut() { let n = self.core.console_in(*port, b); self.partial = n < b.len(); if self.partial { b.drain(..n); break; } self.to_guest.pop_front(); }
         while let Some(f) = self.net.front() { if self.core.net_in(f) { self.net.pop_front(); } else { break; } }
         let (a, i0, slice) = (Instant::now(), self.core.counter(0), self.slice);
         let (r, out) = self.core.run(slice, a.duration_since(self.t0).as_secs_f64() * 1e6 + self.skew_us);
@@ -107,6 +109,12 @@ impl Machine {
         }
         Ok(())
     }
+    /// Runs the guest until no message to or from its agent is cut in two. A snapshot would lose the other part.
+    fn whole_messages(&mut self) -> Res<()> {
+        let limit = Instant::now() + Duration::from_secs(5); self.draining = true;
+        let r = loop { if !self.partial && self.agent.is_empty() { break Ok(()); } if Instant::now() > limit { break Err(("busy", "the guest did not finish its messages".into())); } if let Err(e) = self.step() { break Err(("io", e)); } };
+        self.draining = false; r
+    }
     fn timeouts(&mut self) {
         let now = Instant::now(); let us = self.core.guest_us();
         if let Some((id, t)) = &self.boot && now > *t { self.fail(id, "timeout", "the machine did not start in time"); self.boot = None; }
@@ -131,7 +139,11 @@ impl Machine {
         let rest = buf[at..].to_vec(); self.agent.splice(0..0, rest); Ok(())
     }
     fn on_frame(&mut self, kind: u8, id: u32, body: &[u8]) {
-        if kind == t::HELLO { self.ready = true; if let Some((req, _)) = self.boot.take() { self.reply(&req, json!({ "guest_ms": self.core.guest_us() / 1000.0, "instructions": self.core.counter(0) }), &[]); } return; }
+        if kind == t::HELLO {
+            if self.ready { for (_, o) in std::mem::take(&mut self.ops) { self.fail(&o.req, "agent-unavailable", "the guest agent restarted"); } }
+            self.ready = true; if let Some((req, _)) = self.boot.take() { self.reply(&req, json!({ "guest_ms": self.core.guest_us() / 1000.0, "instructions": self.core.counter(0) }), &[]); }
+            return;
+        }
         let Some(o) = self.ops.get_mut(&id) else { return };
         let push = |v: &mut Vec<u8>, used: usize, cap: usize, cut: &mut bool| { let n = body.len().min(cap.saturating_sub(used)); v.extend_from_slice(&body[..n]); *cut |= n < body.len(); };
         match (kind, &o.kind) {
@@ -161,29 +173,29 @@ impl Machine {
         match s("m").unwrap_or("") {
             "exec" => {
                 let mut a: Vec<(&str, String)> = match &j["command"] { Value::String(c) => vec![("cmd", c.clone())], Value::Array(v) if !v.is_empty() => v.iter().map(|x| x.as_str().map(|x| ("arg", x.to_owned()))).collect::<Option<_>>().ok_or(("invalid", "command must hold strings".to_owned()))?, _ => return invalid("command must be a string or a list") };
-                let ms = n("timeout_ms", 30_000).min(86_400_000); a.push(("timeout", ms.to_string())); if let Some(c) = s("cwd") { a.push(("cwd", c.into())); } if let Some(u) = j["uid"].as_u64() { a.push(("uid", u.to_string())); }
+                let ms = n("timeout_ms", 30_000).clamp(1, 86_400_000); a.push(("timeout", ms.to_string())); if let Some(c) = s("cwd") { a.push(("cwd", c.into())); } if let Some(u) = j["uid"].as_u64() { a.push(("uid", u.to_string())); }
                 if self.meta["mode"] == "desktop" { a.extend([("env", "DISPLAY=:0".into()), ("env", "HOME=/root".into())]); }
                 for (k, v) in j["env"].as_object().unwrap_or(&Map::new()) { a.push(("env", format!("{k}={}", v.as_str().ok_or(("invalid", "env values must be strings".to_owned()))?))); }
                 let op = self.start(id.clone(), Kind::Exec { stream: j["stream"] == true }, t::EXEC, &kv(&a)?, n("max_output_bytes", 1 << 20) as usize, ms + 5000);
                 for c in blob.chunks(32768) { self.frame(t::STDIN, op, c); } self.frame(t::STDIN_EOF, op, &[]);
             }
             "cancel" => { if let Some(k) = self.ops.iter().find(|(_, o)| o.req == j["target"]).map(|(k, _)| *k) { self.ops.remove(&k); self.frame(t::KILL, k, &[]); } self.waits.retain(|w| w.req != j["target"]); self.reply(id, json!({}), &[]); }
-            "read" => { let b = kv(&[("path", s("path").unwrap_or("").into())])?; self.start(id.clone(), Kind::Read, t::READ, &b, n("max_bytes", 64 << 20) as usize, 60_000); }
+            "read" => { let max = n("max_bytes", 64 << 20); let b = kv(&[("path", s("path").unwrap_or("").into()), ("max", max.to_string())])?; self.start(id.clone(), Kind::Read, t::READ, &b, max as usize, 60_000); }
             "list" => { let b = kv(&[("path", s("path").unwrap_or("").into())])?; self.start(id.clone(), Kind::List, t::LIST, &b, 0, 30_000); }
             "write" => {
                 let mut a = vec![("path", s("path").unwrap_or("").to_owned()), ("size", blob.len().to_string()), ("mkdirs", "1".into())]; if let Some(m) = s("mode") { if m.is_empty() || !m.bytes().all(|b| (b'0'..=b'7').contains(&b)) { return invalid("mode must be octal, for example 755"); } a.push(("mode", m.into())); }
                 let op = self.start(id.clone(), Kind::Write, t::WRITE, &kv(&a)?, 0, 60_000); for c in blob.chunks(32768) { self.frame(t::DATA_IN, op, c); }
             }
-            "snapshot" => { let a = Instant::now(); let s = self.snaps.take(&mut self.core, s("label").unwrap_or("")); let mut r = info(&s); r["took_ms"] = json!(a.elapsed().as_secs_f64() * 1000.0); self.reply(id, r, &[]); }
+            "snapshot" => { self.whole_messages()?; let a = Instant::now(); let s = self.snaps.take(&mut self.core, s("label").unwrap_or("")); let mut r = info(&s); r["took_ms"] = json!(a.elapsed().as_secs_f64() * 1000.0); self.reply(id, r, &[]); }
             "snapshots" => { let l: Vec<_> = self.snaps.all.iter().map(|s| info(s)).collect(); self.reply(id, json!({ "snapshots": l }), &[]); }
             "delete_snapshot" => { let ok = self.snaps.delete(s("snapshot").unwrap_or("")); self.reply(id, json!({ "deleted": ok }), &[]); }
             "restore" => {
                 let snap = self.find(j)?; let a = Instant::now(); let pages = self.snaps.restore(&mut self.core, &snap).map_err(|e| ("io", e))?; let ms = a.elapsed().as_secs_f64() * 1000.0;
                 for (_, o) in std::mem::take(&mut self.ops) { self.fail(&o.req, "restored", "the machine went back to a snapshot"); } for w in std::mem::take(&mut self.waits) { self.fail(&w.req, "restored", "the machine went back to a snapshot"); }
-                self.to_guest.clear(); self.net.clear(); self.agent.clear(); self.t0 = Instant::now(); self.skew_us = snap.guest_us; self.fb_us = snap.guest_us; self.busy_us = snap.guest_us;
+                self.to_guest.clear(); self.partial = false; self.net.clear(); self.agent.clear(); self.t0 = Instant::now(); self.skew_us = snap.guest_us; self.fb_us = snap.guest_us; self.busy_us = snap.guest_us;
                 self.sync(id.clone(), json!({ "restore_ms": ms, "pages": pages }));
             }
-            "export" => { let snap = if j["snapshot"].is_null() { let s = self.snaps.take(&mut self.core, "export"); self.snaps.delete(&s.id); s } else { self.find(j)? }; let (mut meta, data) = Snapshots::dump(&snap); for (k, v) in self.meta.as_object().unwrap() { meta[k] = v.clone(); } self.reply(id, json!({ "from": meta }), &data); }
+            "export" => { let snap = if j["snapshot"].is_null() { self.whole_messages()?; let s = self.snaps.take(&mut self.core, "export"); self.snaps.delete(&s.id); s } else { self.find(j)? }; let (mut meta, data) = Snapshots::dump(&snap); for (k, v) in self.meta.as_object().unwrap() { meta[k] = v.clone(); } self.reply(id, json!({ "from": meta }), &data); }
             "screenshot" => {
                 let (x, y) = (n("x", 0) as usize, n("y", 0) as usize); let (w, h) = (n("width", (self.core.width.saturating_sub(x)) as u64) as usize, n("height", (self.core.height.saturating_sub(y)) as u64) as usize);
                 if w == 0 || h == 0 || x.checked_add(w).is_none_or(|v| v > self.core.width) || y.checked_add(h).is_none_or(|v| v > self.core.height) { return invalid("the region is outside the screen"); }
@@ -234,5 +246,5 @@ impl Machine {
 }
 enum Step { Move(u32, u32), Pointer(u32, i32), Wheel(i32), Key(u32, i32), Wait(f64) }
 fn info(s: &Snapshot) -> Value { json!({ "snapshot": s.id, "label": s.label, "created_ms": s.created_ms }) }
-fn kv(l: &[(&str, String)]) -> Res<Vec<u8>> { let mut v = vec![]; for (k, x) in l { if x.contains('\0') { return invalid(format!("{k} contains a NUL byte")); } v.extend_from_slice(format!("{k}={x}\0").as_bytes()); } Ok(v) }
+fn kv(l: &[(&str, String)]) -> Res<Vec<u8>> { let mut v = vec![]; for (k, x) in l { if x.contains('\0') { return invalid(format!("{k} contains a NUL byte")); } v.extend_from_slice(format!("{k}={x}\0").as_bytes()); } if v.len() > MAX_FRAME { return invalid("the command, its arguments and its environment are larger than 1 MiB"); } Ok(v) }
 fn parse(b: &[u8]) -> HashMap<String, String> { String::from_utf8_lossy(b).split('\0').filter_map(|s| s.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect() }

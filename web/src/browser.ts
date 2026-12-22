@@ -3,7 +3,7 @@ import type { BootOptions } from './machine.ts';
 import { type Endpoint, Sandbox } from './sandbox.ts';
 export * from './errors.ts';
 export { Sandbox } from './sandbox.ts';
-export { attachInput } from './input.ts';
+export { attachInput, mac } from './input.ts';
 export type * from './machine.ts';
 declare const VM_WORKER: string, RENDER_WORKER: string;  // file names, set by the build
 export interface LaunchOptions extends BootOptions {
@@ -18,7 +18,7 @@ export function missingFeatures(): string[] {
 }
 export function launch(o: LaunchOptions = {}): Promise<Sandbox> {
   const { images = new URL('../images/', import.meta.url).href, onCreate, ...boot } = o, base = new URL(images, location.href).href;
-  const spawn = (): Endpoint => { const w = new Worker(new URL(VM_WORKER, import.meta.url), { type: 'module', name: 'scuba-vm' }); w.postMessage({ base }); return { post: (m) => w.postMessage(m), onMessage: (f) => { w.onmessage = (e) => f(e.data as never); }, close: () => w.terminate() }; };
+  const spawn = (): Endpoint => { const w = new Worker(new URL(VM_WORKER, import.meta.url), { type: 'module', name: 'scuba-vm' }); w.postMessage({ base }); return { post: (m) => w.postMessage(m), onMessage: (f) => { w.onmessage = (e) => f(e.data as never); }, onLost: (f) => { w.onerror = (e) => f(e.message || 'its script did not load'); }, close: () => { w.postMessage({ close: true }); setTimeout(() => w.terminate(), 300); } }; };  // the worker first deletes its overlay file
   const vm = new Sandbox(spawn); onCreate?.(vm); return vm.boot(boot).catch((e: unknown) => { vm.kill(); throw e; });
 }
 export interface Screen { attach(vm: Sandbox): void; onFrame?: (at: number, seq: number) => void; kind: string; close(): void }

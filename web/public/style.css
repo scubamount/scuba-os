@@ -8,7 +8,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 header { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 8px 0 14px; background: var(--bar); border-bottom: 1px solid var(--line); }
 h1 { font-size: 14px; font-weight: 650; }
 h2 { font-size: 15px; font-weight: 650; }
-#state { color: var(--soft); width: 17ch; white-space: nowrap; }
+#state { color: var(--soft); width: 32ch; white-space: nowrap; }
 button { font: inherit; color: inherit; background: none; border: 0; border-radius: 4px; padding: 0 9px; height: 32px; white-space: nowrap; cursor: pointer; transition: background-color 120ms; }
 button:hover:enabled { background: var(--hover); }
 button:disabled { color: var(--soft); opacity: .6; cursor: default; }

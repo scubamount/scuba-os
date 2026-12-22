@@ -10,6 +10,6 @@ export { Sandbox } from './sandbox.ts';
 export const DEFAULT_IMAGES = fileURLToPath(new URL('../../dist/images/', import.meta.url));
 export function launch(o: BootOptions & { images?: string } = {}): Promise<Sandbox> {
   const { images = DEFAULT_IMAGES, ...boot } = o;
-  const spawn = (): Endpoint => { const w = new Worker(new URL('./node-worker.ts', import.meta.url), { workerData: { images } }); w.on('error', () => {}); return { post: (m) => w.postMessage(m), onMessage: (f) => w.on('message', f as (m: unknown) => void), close: () => void w.terminate() }; };
+  const spawn = (): Endpoint => { const w = new Worker(new URL('./node-worker.ts', import.meta.url), { workerData: { images } }); return { post: (m) => w.postMessage(m), onMessage: (f) => w.on('message', f as (m: unknown) => void), onLost: (f) => { w.on('error', (e) => f(String(e))); w.on('exit', (code) => f(`exit code ${code}`)); }, close: () => void w.terminate() }; };
   const s = new Sandbox(spawn); return s.boot(boot).catch((e: unknown) => { s.kill(); throw e; });
 }

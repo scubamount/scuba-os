@@ -34,16 +34,21 @@ export class Machine {
   private opt!: Required<Pick<BootOptions, 'mode' | 'ramMib' | 'width' | 'height' | 'clock'>> & BootOptions;
   private state: 'new' | 'running' | 'dead' = 'new'; private holds = 0; private wakeUp?: () => void; private frozen = 0; private sleeps = 0;
   private netQueue: Uint8Array[] = []; private toGuest: Array<{ port: number; bytes: Uint8Array }> = []; private mips = 200; private slice = 400_000; private t0 = 0; private lastFb = 0; private lastBusyUs = 0; private lastFbUs = 0; private idle = false;
-  private ctl!: Int32Array; private pointer = { x: 0, y: 0 }; private ws?: WebSocket; private blkErrors = 0; private bootArgs?: BootOptions; private serialLog = '';
+  private ctl!: Int32Array; private pointer = { x: 0, y: 0 }; private ws?: WebSocket; private blkErrors = 0; private bootArgs?: BootOptions; private serialLog = ''; private booting = false;
+  /** The guest has part of the first message in `toGuest`. While `draining` is set, no new message starts. */
+  private partial = false; private draining = 0;
   private readonly assets: Assets; private readonly emit: (e: MachineEvent) => void;
   constructor(assets: Assets, emit: (e: MachineEvent) => void) { this.assets = assets; this.emit = emit; }
 
   // ---- lifecycle ----
   async boot(o: BootOptions = {}): Promise<{ bootMs: number; instructions: number }> {
-    if (this.state === 'running') throw new SandboxError('busy', 'already running');
-    const start = performance.now(), im = o.from; this.bootArgs = { ...o, from: undefined };
+    if (this.state === 'running' || this.booting) throw new SandboxError('busy', 'already running');
+    this.booting = true; try { return await this.start(o); } finally { this.booting = false; }
+  }
+  private async start(o: BootOptions): Promise<{ bootMs: number; instructions: number }> {
+    const start = performance.now(), im = o.from;
     this.opt = { ...o, mode: (im?.mode as 'shell') ?? o.mode ?? 'shell', ramMib: im?.ramMib ?? o.ramMib ?? 128, width: im?.width ?? o.width ?? 1024, height: im?.height ?? o.height ?? 768, clock: (im?.clock as 'wall') ?? o.clock ?? 'wall' };
-    const { ramMib, width, height } = this.opt; if (ramMib < 32 || ramMib > 512 || width % 8 || width > 1920 || height > 1200) throw new SandboxError('invalid', 'ramMib must be 32 to 512, and the screen at most 1920x1200');
+    this.bootArgs = { ...this.opt, from: undefined }; const { ramMib, width, height } = this.opt; if (ramMib < 32 || ramMib > 512 || width % 8 || width > 1920 || height > 1200) throw new SandboxError('invalid', 'ramMib must be 32 to 512, and the screen at most 1920x1200');
     this.emit({ type: 'stage', stage: 'download' });
     const m = JSON.parse(new TextDecoder().decode(await this.assets.bytes('manifest.json'))) as Manifest;
     const [coreMod, zMod, kz, iz] = await Promise.all([this.assets.bytes(o.dispatch === 'tail' ? m.coreTail : m.core).then((b) => WebAssembly.compile(b)), this.assets.bytes(m.zstd).then((b) => WebAssembly.compile(b)), im ? null : this.assets.bytes(m.kernel.file), im ? null : this.assets.bytes(m.initramfs.file)]);
@@ -58,7 +63,7 @@ export class Machine {
       }
     }
     this.core = new Core(coreMod, { console: (p, b) => this.onConsole(p, b), blk: (d, t, s, g, tag) => this.onBlk(d, t, s, g, tag), net: (f) => { if (this.ws?.readyState === 1) this.ws.send(f as Uint8Array<ArrayBuffer>); } }, { ramMib, width, height, flags: (this.opt.clock === 'virtual' ? FLAG.VIRTUAL : 0) | (o.networkProxy ? FLAG.NET : 0) });
-    this.agent = new AgentClient((b) => { this.toGuest.push({ port: 1, bytes: b }); this.wake(); });
+    this.toGuest = []; this.partial = false; this.agent = new AgentClient((b) => { this.toGuest.push({ port: 1, bytes: b }); this.wake(); });
     this.snaps = new SnapshotManager(this.core, this.disks);
     this.ctl = new Int32Array(new SharedArrayBuffer(4 + Math.ceil((width * height * 4) / PAGE / 32) * 4)); this.serialLog = '';
     if (o.networkProxy) this.connect(o.networkProxy);
@@ -79,15 +84,18 @@ export class Machine {
     });
     return { bootMs: performance.now() - start, instructions: this.core.x.sc_counter(0) };
   }
-  async reset(): Promise<{ bootMs: number; instructions: number }> { this.stop('killed', false); await tick(); this.state = 'new'; return this.boot(this.bootArgs); }
+  async reset(): Promise<{ bootMs: number; instructions: number }> {
+    if (this.booting) throw new SandboxError('busy', 'the machine is starting');
+    this.stop('killed', false); this.booting = true; try { await tick(); this.state = 'new'; return await this.start(this.bootArgs ?? {}); } finally { this.booting = false; }
+  }
   kill(): void { this.stop('killed', true); }
   private stop(reason: Extract<MachineEvent, { type: 'exit' }>['reason'], tell: boolean, message?: string): void {
     if (this.state !== 'running') return; this.state = 'dead'; this.ws?.close(); this.agent.reset(new SandboxError('exited', `the machine stopped: ${reason}`), false); this.disks.forEach((d) => d.log.close()); this.wake(); if (tell) this.emit({ type: 'exit', reason, message });
   }
   private live(): void { if (this.state !== 'running') throw new SandboxError('exited', 'the machine is not running'); }
   private async within<T>(ms: number, what: string, f: () => Promise<T>): Promise<T> {
-    this.live(); this.holds++; this.wake(); let t: ReturnType<typeof setTimeout> | undefined;
-    try { return await Promise.race([f(), new Promise<never>((_, no) => { t = setTimeout(() => no(new SandboxError('timeout', `${what} took longer than ${ms} ms`)), ms); })]); } finally { clearTimeout(t); this.holds--; }
+    this.live(); this.holds++; this.wake(); let t: ReturnType<typeof setTimeout> | undefined; const { done, cancel } = this.agent.track(f);
+    try { return await Promise.race([done, new Promise<never>((_, no) => { t = setTimeout(() => { const e = new SandboxError('timeout', `${what} took longer than ${ms} ms`); no(e); cancel(e); }, ms); })]); } finally { clearTimeout(t); this.holds--; }
   }
 
   // ---- run loop ----
@@ -99,7 +107,7 @@ export class Machine {
     try {
       while (this.state === 'running' && core === this.core) {
         if (this.frozen || (virt && !this.holds && !this.agent.inflight && !this.toGuest.length)) { this.idle = true; await this.pause(); continue; }
-        while (this.toGuest.length) { const q = this.toGuest[0]!, n = this.core.consoleIn(q.port, q.bytes); if (n === q.bytes.length) this.toGuest.shift(); else { q.bytes = q.bytes.subarray(n); break; } }
+        while (this.toGuest.length && (this.partial || !this.draining)) { const q = this.toGuest[0]!, n = this.core.consoleIn(q.port, q.bytes); this.partial = n < q.bytes.length; if (this.partial) { q.bytes = q.bytes.subarray(n); break; } this.toGuest.shift(); }
         while (this.netQueue.length && this.core.netIn(this.netQueue[0]!)) this.netQueue.shift();  // keep what the guest cannot take yet
         const a = performance.now(), i0 = x.sc_counter(0), slice = this.slice, r = x.sc_run(slice, (a - this.t0) * 1000), ms = performance.now() - a, n = x.sc_counter(0) - i0;
         if (n > 50_000 && ms > 0.05) { this.mips += 0.1 * (n / ms / 1000 - this.mips); this.slice = Math.min(4e6, Math.max(1e5, this.mips * 4000)); if (!virt) x.sc_set_ipt(Math.max(1, Math.round(this.mips / 10))); }
@@ -123,10 +131,13 @@ export class Machine {
     if (!wait.length) return 0;
     Promise.all(wait).then(() => core.x.sc_blk_done(tag, 1), () => { this.blkErrors++; core.x.sc_blk_done(tag, 0); }).then(() => this.wake()); return 1;
   }
-  private connect(url: string): void { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onmessage = (e) => { if (this.state === 'running') { this.netQueue.push(new Uint8Array(e.data as ArrayBuffer)); this.wake(); } }; this.ws = w; }
+  private connect(url: string): void { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onmessage = (e) => { const { byteLength: n } = e.data as ArrayBuffer; if (this.state === 'running' && n <= 2048 && this.netQueue.length < 512) { this.netQueue.push(new Uint8Array(e.data as ArrayBuffer)); this.wake(); } }; this.ws = w; }
 
   // ---- commands and files ----
-  exec(cmd: string | string[], o: ExecOptions = {}, onData?: (s: 'stdout' | 'stderr', b: Uint8Array) => void): Promise<ExecResult> { const env = this.opt.mode === 'desktop' ? { DISPLAY: ':0', HOME: '/root', ...o.env } : o.env; return this.within((o.timeoutMs ?? 30_000) + 5_000, 'exec', () => this.agent.exec(cmd, { ...o, env }, onData)); }
+  exec(cmd: string | string[], o: ExecOptions = {}, onData?: (s: 'stdout' | 'stderr', b: Uint8Array) => void): Promise<ExecResult> {
+    const env = this.opt.mode === 'desktop' ? { DISPLAY: ':0', HOME: '/root', ...o.env } : o.env, t = o.timeoutMs ?? 30_000; if (!(t >= 1)) return Promise.reject(new SandboxError('invalid', 'timeoutMs must be 1 or more'));
+    const timeoutMs = Math.min(Math.ceil(t), 86_400_000); return this.within(timeoutMs + 5_000, 'exec', () => this.agent.exec(cmd, { ...o, env, timeoutMs }, onData));
+  }
   readFile(path: string): Promise<Uint8Array<ArrayBuffer>> { return this.within(60_000, 'readFile', () => this.agent.readFile(path)); }
   writeFile(path: string, data: Uint8Array | string, mode?: number): Promise<void> { return this.within(60_000, 'writeFile', () => this.agent.writeFile(path, typeof data === 'string' ? new TextEncoder().encode(data) : data, mode)); }
   stat(path: string): Promise<FileInfo> { return this.within(10_000, 'stat', () => this.agent.stat(path)); }
@@ -135,17 +146,22 @@ export class Machine {
   serialTail(): string { return this.serialLog; }
 
   // ---- snapshots ----
-  private async quiesce<T>(f: () => T): Promise<T> {  // stop at a slice boundary with no disk request in flight
-    this.live(); const deadline = performance.now() + 5000; this.holds++; this.wake();
-    try { while (this.core.x.sc_blk_inflight()) { if (performance.now() > deadline) throw new SandboxError('busy', 'disk requests did not drain'); await sleep(1); } this.frozen++; try { return f(); } finally { this.frozen--; } } finally { this.holds--; this.wake(); }
+  /** Runs `f` at a slice boundary with no disk request in flight. With `whole`, also with no message to or from the agent cut in two: the rest of it would be lost. */
+  private async quiesce<T>(whole: boolean, f: () => T): Promise<T> {
+    this.live(); const deadline = performance.now() + 5000, d = whole ? 1 : 0; this.holds++; this.draining += d; this.wake();
+    try {
+      while (this.core.x.sc_blk_inflight() || (whole && (this.partial || this.agent.midFrame))) { if (performance.now() > deadline) throw new SandboxError('busy', 'the guest did not finish its disk requests and messages'); await sleep(1); this.live(); }
+      this.frozen++; try { return f(); } finally { this.frozen--; }
+    } finally { this.holds--; this.draining -= d; this.wake(); }
   }
-  snapshot(label?: string): Promise<SnapshotInfo> { return this.quiesce(() => { const a = performance.now(), s = this.snaps.take(this.guestUs(), label); return { id: s.id, label, createdAt: s.createdAt, tookMs: performance.now() - a }; }); }
+  snapshot(label?: string): Promise<SnapshotInfo> { return this.quiesce(true, () => { const a = performance.now(), s = this.snaps.take(this.guestUs(), label); return { id: s.id, label, createdAt: s.createdAt, tookMs: performance.now() - a }; }); }
   snapshots(): SnapshotInfo[] { return this.snaps.list().map((s) => ({ id: s.id, label: s.label, createdAt: s.createdAt, tookMs: 0 })); }
   deleteSnapshot(id: string): boolean { return this.snaps.delete(id); }
   /** Rolls the whole machine back. `restoreMs` covers pages, CPU, devices and disks. */
   async restore(id: string): Promise<{ restoreMs: number; pages: number }> {
-    this.live(); const s = this.snaps.get(id); if (!s) throw new SandboxError('not-found', `no snapshot ${id}`);
-    const r = await this.quiesce(() => { const a = performance.now(), pages = this.snaps.restore(s); this.toGuest = []; this.t0 = performance.now() - s.guestUs / 1000; this.lastFbUs = this.lastBusyUs = s.guestUs; this.agent.reset(new SandboxError('restored', 'the machine was restored to a snapshot'), true); return { restoreMs: performance.now() - a, pages }; });
+    const r = await this.quiesce(false, () => {
+      const s = this.snaps.get(id); if (!s) throw new SandboxError('not-found', `no snapshot ${id}`);
+      const a = performance.now(), pages = this.snaps.restore(s); this.toGuest = []; this.netQueue = []; this.partial = false; this.t0 = performance.now() - s.guestUs / 1000; this.lastFbUs = this.lastBusyUs = s.guestUs; this.agent.reset(new SandboxError('restored', 'the machine was restored to a snapshot'), true); return { restoreMs: performance.now() - a, pages }; });
     await this.resync(); return r;
   }
   private resync(): Promise<void> { return this.within(5_000, 'resync', () => this.agent.sync(Date.now() * 1000, crypto.getRandomValues(new Uint8Array(32)))); }

@@ -3,5 +3,6 @@ Welcome to scuba-os.
 This is a real Linux system. It runs in a browser tab, on a RISC-V
 computer that is emulated in WebAssembly. It has no network by default.
 
-Nothing here is kept. Close the tab and the machine is gone. While it is
-open, a snapshot lets you go back to an earlier state.
+Close the tab and the machine is gone. You cannot get your files back.
+The browser deletes the last of the data on your next visit. While the
+tab is open, a snapshot lets you go back to an earlier state.

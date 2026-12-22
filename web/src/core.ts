@@ -1,4 +1,5 @@
 /** Thin wrapper over the Wasm core. ABI: emulator/include/scuba.h. */
+import { SandboxError } from './errors.ts';
 export interface CoreExports {
   sc_abi(): number; sc_heap_base(): number; sc_ram(): number; sc_scratch(): number; sc_page_flags(): number;
   sc_init(ramMib: number, w: number, h: number, flags: number): number;
@@ -45,7 +46,7 @@ export class Core {
     if (this.x.sc_abi() !== 1) throw new Error('core ABI mismatch');
     this.ramBytes = o.ramMib * 1048576;
     const need = this.x.sc_heap_base() + this.ramBytes - this.memory.buffer.byteLength;
-    if (need > 0) this.memory.grow(Math.ceil(need / WASM_PAGE));
+    try { if (need > 0) this.memory.grow(Math.ceil(need / WASM_PAGE)); } catch { throw new SandboxError('unsupported', `this browser cannot give the machine ${o.ramMib} MiB of memory`); }
     this.u8 = view();
     const rc = this.x.sc_init(o.ramMib, o.width, o.height, o.flags);
     if (rc) throw new Error(`core init failed (${rc})`);
@@ -54,7 +55,7 @@ export class Core {
   boot(kernel: Uint8Array, initrd: Uint8Array, cmdline: string, seed: Uint8Array): void {
     this.u8.set(kernel, this.ram + KERNEL_OFFSET);
     this.u8.set(initrd, this.x.sc_initrd_ptr(initrd.length));
-    const c = new TextEncoder().encode(cmdline), s = this.x.sc_scratch();
+    const c = new TextEncoder().encode(cmdline), s = this.x.sc_scratch(); if (c.length > 2048) throw new SandboxError('invalid', 'the kernel command line is longer than 2048 bytes');
     this.u8.set(c, s); this.u8.set(seed, s + c.length);
     if (this.x.sc_boot(initrd.length, c.length, seed.length)) throw new Error('core boot failed');
   }
@@ -63,7 +64,8 @@ export class Core {
     const n = Math.min(bytes.length, 32768); this.u8.set(bytes.subarray(0, n), this.x.sc_scratch());
     return this.x.sc_console_in(port, n);
   }
-  netIn(frame: Uint8Array): boolean { this.u8.set(frame, this.x.sc_scratch()); return this.x.sc_net_rx(frame.length) === 0; }
+  /** False when the guest cannot take the frame now. A frame that is too large is dropped. */
+  netIn(frame: Uint8Array): boolean { if (frame.length > 2048) return true; this.u8.set(frame, this.x.sc_scratch()); return this.x.sc_net_rx(frame.length) === 0; }
   get state(): Uint8Array { const p = this.x.sc_state(); return this.u8.subarray(p, p + this.x.sc_state_size()); }
   get pageFlags(): Uint8Array { const p = this.x.sc_page_flags(); return this.u8.subarray(p, p + this.ramBytes / PAGE); }
   /** Framebuffer as RGBA, opaque. */

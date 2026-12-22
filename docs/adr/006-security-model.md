@@ -4,7 +4,7 @@ Status: accepted, 2026-12-21
 
 ## Boundaries
 1. **Guest to core.** Guest code is data to the interpreter. All guest addresses are checked.
-2. **Core to page.** Wasm linear memory confines the core. Its imports are the only way out: console bytes, block requests, network frames and a clock.
+2. **Core to page.** Wasm linear memory confines the core. Its imports are the only way out: console bytes, block requests and network frames.
 3. **Page to network.** CSP limits `connect-src` to the page's own origin.
 
 The guest is untrusted. The person or agent who controls the page is trusted. The guest is not a safe place for real credentials: anyone who holds the snapshot can read guest memory.
@@ -29,10 +29,18 @@ COOP and COEP enable `SharedArrayBuffer`. Without them the page shows an error t
 ## Specific risks
 | Risk | Control |
 |---|---|
-| Guest crafts virtio descriptors to reach outside RAM | One checked translation function for every descriptor. Chain length is capped at the queue size. |
+| Guest crafts virtio descriptors to reach outside RAM | One checked translation function for every descriptor. Chain length is capped at the queue size. Disk requests are checked against the disk size without overflow. |
+| Guest floods the host with output | A run stops after about 1 MiB of output. `exec` and `readFile` have size limits. |
+| Damaged or hostile snapshot | The core checks every field that it later uses as an index, a size or a pointer. |
 | Guest output attacks the host UI | Serial output is rendered as text, never as HTML. |
-| Guest output attacks an AI agent (prompt injection) | Tool results mark guest output as untrusted data. |
-| Guest hangs or loops | The VM runs in a worker. Every call has a timeout, and `kill()` terminates the worker. |
+| Guest output attacks an AI agent (prompt injection) | The MCP server's instructions tell the model that guest output is data. Single results carry no label, so the agent's own rules must also cover it. |
+| Guest hangs or loops | The VM runs in a worker. Calls to the guest have a timeout, and `kill()` terminates the worker. |
 | Cloned VMs share random state | The host injects fresh entropy after restore. |
 | Timing side channels | `SharedArrayBuffer` gives precise timers, so do not host this on an origin that holds secrets. |
-| Supply chain | Every input is pinned by SHA-256 in lock files. Actions in CI are pinned by commit. |
+| Supply chain | Sources and guest packages are pinned by SHA-256. npm and Cargo use lock files. The packages inside the toolchain image are not pinned, only its base: the build warns when they change, and `guest/images.lock` shows whether the result changed. |
+| Data left on the computer | The overlay file can stay until the next visit, see ADR-005. |
+
+## Reviews and tests
+- `emulator/tests/hostile.cpp` attacks the devices, the page tables and the snapshot loader. It runs with AddressSanitizer and UndefinedBehaviorSanitizer, and has guard pages around guest memory.
+- On 2026-12-21 the core and the web layer had a second, independent review. It found no way for a guest to write outside its memory. Its findings are fixed, with a regression test for most of them.
+- The same review of the native host, its OS sandbox and the network gateway **did not finish**. They have tests, but no second reviewer has approved them. Do not use `scuba` with hostile guests, or `/net` on a public address, before that review.

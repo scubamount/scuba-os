@@ -40,4 +40,5 @@ test('screenshots are PNG files and regions are checked', async () => {
   const png = await vm.screenshot({ x: 0, y: 736, width: 200, height: 32 }), v = new DataView(png.buffer); assert.deepEqual([...png.subarray(1, 4)], [80, 78, 71]); assert.deepEqual([v.getUint32(16), v.getUint32(20)], [200, 32]);
   await assert.rejects(vm.screenshot({ x: 1000, width: 100 }), /outside/); await assert.rejects(vm.click(5000, 1), /outside/);
 });
-test('the clipboard moves text both ways', async () => { await vm.exec('xclip -selection clipboard', { stdin: 'héllo ✓' }); assert.equal((await vm.exec('xclip -o -selection clipboard')).stdout, 'héllo ✓'); });
+test('the clipboard moves text both ways', async () => { await vm.setClipboard('héllo ✓'); assert.equal((await vm.exec('xclip -o -selection clipboard')).stdout, 'héllo ✓'); await vm.exec('xclip -selection clipboard', { stdin: 'from the guest' }); assert.equal(await vm.getClipboard(), 'from the guest'); });
+test('the window manager comes back after it stops', async () => { const pid = async () => (await vm.exec('pidof jwm')).stdout.trim(), old = await pid(); await vm.exec('kill -9 $(pidof jwm)'); await waitFor('jwm', async () => { const p = await pid(); return p && p !== old; }); await vm.waitForIdle(); await vm.click(16, 752); await win(/^st$/); });

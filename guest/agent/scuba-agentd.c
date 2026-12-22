@@ -36,7 +36,8 @@ static void frame(int type, uint32_t id, const void *p, uint32_t n) {
   static char b[9 + 65536]; memcpy(b, &n, 4); b[4] = (char)type; memcpy(b + 5, &id, 4);
   if (n <= 65536) { memcpy(b + 9, p, n); put(b, 9 + n); } else { put(b, 9); put(p, n); }
 }
-static void fail(uint32_t id, int e) { char b[160]; int n = snprintf(b, sizeof b, "errno=%d%cmessage=%s", e, 0, strerror(e)); frame(ERR, id, b, (uint32_t)n + 1); }
+static void fail_with(uint32_t id, int e, const char *why) { char b[160]; int n = snprintf(b, sizeof b, "errno=%d%cmessage=%s", e, 0, why); frame(ERR, id, b, (uint32_t)n + 1); }
+static void fail(uint32_t id, int e) { fail_with(id, e, strerror(e)); }
 static const char *kv(const char *p, uint32_t n, const char *k, const char *prev) {  // value of key k after prev
   size_t l = strlen(k); const char *e = p + n;
   if (prev) p = prev + strlen(prev) + 1;
@@ -44,20 +45,21 @@ static const char *kv(const char *p, uint32_t n, const char *k, const char *prev
   return NULL;
 }
 static struct job *find(uint32_t id) { for (int i = 0; i < MAXJOBS; i++) if (jobs[i].pid && jobs[i].id == id) return &jobs[i]; return NULL; }
+// With its header, a data frame of this size fits in one message of the port. The host then never sees a part of it.
+#define CHUNK (32768 - 9)
 static void shut(int *fd) { if (*fd >= 0) close(*fd); *fd = -1; }
 
 static void do_exec(uint32_t id, const char *p, uint32_t n) {
   struct job *j = NULL; for (int i = 0; i < MAXJOBS && !j; i++) if (!jobs[i].pid) j = &jobs[i];
   if (!j) return fail(id, EAGAIN);
   const char *cmd = kv(p, n, "cmd", NULL), *cwd = kv(p, n, "cwd", NULL), *to = kv(p, n, "timeout", NULL), *uid = kv(p, n, "uid", NULL), *v = NULL;
-  char *argv[256]; int ac = 0;
+  size_t ac = 0, max = 4; for (v = NULL; (v = kv(p, n, "arg", v));) max++;
+  char **argv = calloc(max, sizeof *argv); if (!argv) return fail(id, ENOMEM);
   if (cmd) { argv[0] = "/bin/sh"; argv[1] = "-c"; argv[2] = (char *)cmd; ac = 3; }
-  else while (ac < 255 && (v = kv(p, n, "arg", v))) argv[ac++] = (char *)v;
-  argv[ac] = NULL; if (!ac) return fail(id, EINVAL);
-  int a[2], b[2], c[2], x[2];
-  if (pipe2(a, O_CLOEXEC) || pipe2(b, O_CLOEXEC) || pipe2(c, O_CLOEXEC) || pipe2(x, O_CLOEXEC)) return fail(id, errno);
-  pid_t pid = fork();
-  if (pid < 0) return fail(id, errno);
+  else while ((v = kv(p, n, "arg", v))) argv[ac++] = (char *)v;
+  int a[2] = {-1, -1}, b[2] = {-1, -1}, c[2] = {-1, -1}, x[2] = {-1, -1}; pid_t pid = -1;
+  if (!ac) errno = EINVAL; else if (!pipe2(a, O_CLOEXEC) && !pipe2(b, O_CLOEXEC) && !pipe2(c, O_CLOEXEC) && !pipe2(x, O_CLOEXEC)) pid = fork();
+  if (pid < 0) { fail(id, errno); for (int i = 0; i < 2; i++) { shut(&a[i]); shut(&b[i]); shut(&c[i]); shut(&x[i]); } free(argv); return; }
   if (!pid) {
     setsid(); dup2(a[0], 0); dup2(b[1], 1); dup2(c[1], 2); signal(SIGPIPE, SIG_DFL);
     for (v = NULL; (v = kv(p, n, "env", v));) putenv((char *)v);
@@ -65,7 +67,7 @@ static void do_exec(uint32_t id, const char *p, uint32_t n) {
     if (!e) { execvp(argv[0], argv); e = errno; }
     (void)!write(x[1], &e, sizeof e); _exit(127);
   }
-  close(a[0]); close(b[1]); close(c[1]); close(x[1]);
+  free(argv); close(a[0]); close(b[1]); close(c[1]); close(x[1]);
   int e = 0; ssize_t k = read(x[0], &e, sizeof e); close(x[0]);
   if (k == sizeof e) { waitpid(pid, NULL, 0); close(a[1]); close(b[0]); close(c[0]); return fail(id, e); }
   fcntl(a[1], F_SETFL, O_NONBLOCK); fcntl(b[0], F_SETFL, O_NONBLOCK); fcntl(c[0], F_SETFL, O_NONBLOCK);
@@ -77,7 +79,7 @@ static void feed(struct job *j) {
   free(j->q); j->q = NULL; j->qn = j->qo = 0; if (j->eof) shut(&j->in);
 }
 static int drain(struct job *j, int *fd, int type) {  // 1 = got data
-  static char b[32768]; ssize_t k = *fd < 0 ? -1 : read(*fd, b, sizeof b);
+  static char b[CHUNK]; ssize_t k = *fd < 0 ? -1 : read(*fd, b, sizeof b);
   if (k > 0) { frame(type, j->id, b, (uint32_t)k); return 1; }
   if (*fd >= 0 && (k == 0 || errno != EAGAIN)) shut(fd);
   return 0;
@@ -90,11 +92,13 @@ static void finish(struct job *j) {  // the main process is gone: send what is l
   char b[128]; int s = j->status, n = snprintf(b, sizeof b, "code=%d%csignal=%d%ctimedout=%d%cms=%lld", WIFEXITED(s) ? WEXITSTATUS(s) : -1, 0, WIFSIGNALED(s) ? WTERMSIG(s) : 0, 0, j->timedout, 0, (long long)(now_ms() - j->start));
   frame(EXITED, j->id, b, (uint32_t)n + 1); shut(&j->in); shut(&j->out); shut(&j->err); free(j->q); *j = (struct job){0};
 }
+// A pipe or a device can block or never end, and that would stop every other request. O_NONBLOCK keeps `open` itself from waiting.
+#define NOT_FILE "Not a regular file. Use a command for pipes and devices"
 static void do_read(uint32_t id, const char *p, uint32_t n) {
-  const char *path = kv(p, n, "path", NULL); static char b[65536]; ssize_t k; struct stat s;
-  int fd = path ? open(path, O_RDONLY | O_CLOEXEC) : -1; if (fd < 0) return fail(id, path ? errno : EINVAL);
-  if (fstat(fd, &s) || S_ISDIR(s.st_mode)) { close(fd); return fail(id, EISDIR); }
-  while ((k = read(fd, b, sizeof b)) > 0) frame(DATA, id, b, (uint32_t)k);
+  const char *path = kv(p, n, "path", NULL), *max = kv(p, n, "max", NULL); static char b[CHUNK]; ssize_t k; struct stat s; unsigned long long left = max ? strtoull(max, NULL, 10) : ~0ull;
+  int fd = path ? open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK) : -1; if (fd < 0) return fail(id, path ? errno : EINVAL);
+  if (fstat(fd, &s) || !S_ISREG(s.st_mode)) { close(fd); return S_ISDIR(s.st_mode) ? fail(id, EISDIR) : fail_with(id, EINVAL, NOT_FILE); }
+  while ((k = read(fd, b, sizeof b)) > 0) { if ((unsigned long long)k > left) { close(fd); return fail_with(id, EFBIG, "The file is larger than the limit"); } left -= (unsigned long long)k; frame(DATA, id, b, (uint32_t)k); }
   int e = errno; close(fd); if (k < 0) fail(id, e); else frame(OK, id, "", 0);
 }
 static void write_done(void) { int e = close(wr.fd) ? errno : 0; wr.fd = -1; if (e) fail(wr.id, e); else frame(OK, wr.id, "", 0); }
@@ -103,8 +107,9 @@ static void do_write(uint32_t id, const char *p, uint32_t n) {
   if (!path || !size) return fail(id, EINVAL);
   if (kv(p, n, "mkdirs", NULL)) { char *d = strdup(path); for (char *s = d + 1; (s = strchr(s, '/')); *s++ = '/') { *s = 0; mkdir(d, 0755); } free(d); }
   if (wr.fd >= 0) close(wr.fd);
-  wr.fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, mode ? (mode_t)strtol(mode, NULL, 8) : 0644); wr.id = id; wr.left = strtoull(size, NULL, 10);
-  if (wr.fd < 0) return fail(id, errno);
+  wr.fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NONBLOCK, mode ? (mode_t)strtol(mode, NULL, 8) : 0644); wr.id = id; wr.left = strtoull(size, NULL, 10);
+  struct stat s; if (wr.fd < 0) return errno == ENXIO ? fail_with(id, EINVAL, NOT_FILE) : fail(id, errno);
+  if (fstat(wr.fd, &s) || !S_ISREG(s.st_mode)) { close(wr.fd); wr.fd = -1; return fail_with(id, EINVAL, NOT_FILE); }
   if (mode) fchmod(wr.fd, (mode_t)strtol(mode, NULL, 8));
   if (!wr.left) write_done();
 }
