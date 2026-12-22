@@ -1,0 +1,139 @@
+# Builds everything from pinned sources, checks that the guest images are reproducible, then tests the results.
+# No job has a secret or a write permission. Nothing is published.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Scan every commit with gitleaks
+        run: |
+          curl -fsSL --retry 3 -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          /tmp/gitleaks git --no-banner --redact .
+
+  build:
+    name: Core, guest images and page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      # Alpine deletes old package versions. This cache keeps the pinned ones.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/dl
+          key: sources-${{ hashFiles('guest/*.lock', 'tools/scripts/fetch-sources.sh', 'tools/scripts/guest-sysroot.sh') }}
+          restore-keys: sources-
+      - name: Toolchain image
+        run: tools/build.sh toolchain && cat build/toolchain.diff
+      - name: Sources and core
+        run: tools/build.sh sources core
+      - name: Guest images
+        run: tools/build.sh guest
+      - name: The guest images are the recorded ones, bit for bit
+        run: tools/scripts/guest-lock.sh
+      - name: Official RISC-V tests
+        run: docker run --rm -v "$PWD":/w scuba-os-toolchain:dev bash -c '/w/tools/scripts/build-isa-tests.sh && /w/tools/scripts/run-isa.sh native-switch native-tail'
+      - name: Page
+        run: tools/build.sh images web
+      - name: Size budgets
+        run: node tools/scripts/check-size.ts | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: dist, path: dist, retention-days: 7, if-no-files-found: error }
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: build-logs, path: build/log, retention-days: 7 }
+
+  machine:
+    name: Machines in Node
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - run: npm run test:unit
+      - run: npm run test:boot
+
+  native:
+    name: scuba on ${{ matrix.os }}
+    needs: build
+    # macOS minutes cost more, so pull requests test only Linux.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - name: Build
+        run: npm run build:native
+        env: { CC: clang, CXX: clang++ }
+      - name: Test
+        run: npm run test:native
+        env: { CC: clang, CXX: clang++ }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "scuba-${{ matrix.os }}", path: native/target/release/scuba, retention-days: 7, if-no-files-found: error }
+
+  browsers:
+    name: Page in ${{ matrix.browser }}
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { browser: [chromium, firefox, webkit] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: dist, path: dist }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: scuba-ubuntu-24.04, path: native/target/release }
+      - run: chmod +x native/target/release/scuba
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+        env: { PLAYWRIGHT_BROWSERS_PATH: build/browsers }
+      - name: Test
+        run: npm run test:e2e -- --project ${{ matrix.browser }}
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: "traces-${{ matrix.browser }}", path: test-results, retention-days: 7 }
