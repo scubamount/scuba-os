@@ -237,5 +237,7 @@ html:not(.js) { scrollbar-width: auto; }
   .size { height: auto; } .size .pin { position: relative; height: auto; } #squares { flex: none; height: 52vw; }
 }
 @media (max-width: 420px) { .figures { gap: 28px 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .figures div:first-child dd { font-size: 3.6rem; } }
+/* On the narrowest phones a name and its two times do not fit on one line. */
+@media (max-width: 374px) { .lane { grid-template-columns: 1fr; } .lane .when { grid-row: 2; } .lane .track { grid-row: 3; } .when span { margin-left: 12px; } }
 @media (forced-colors: active) { :root { scrollbar-width: auto; } .gauge .line { display: none; } .track i { background: CanvasText; } }
 @starting-style { #contents:popover-open { opacity: 0; } }

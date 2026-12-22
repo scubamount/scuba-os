@@ -1,10 +1,12 @@
 /** Phase 1 gate: real Linux boots to a working shell, headless, and runs real commands. */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { zstdDecompressSync } from 'node:zlib';
+import { Core, RUN } from '../../web/src/core.ts';
 import { DEFAULT_IMAGES, launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'shell' }); console.log(`# booted in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
@@ -63,4 +65,18 @@ test('a disk that does not load stops the start at once, with its reason', async
     for (const f of readdirSync(DEFAULT_IMAGES)) if (/^root.*\.scz$/.test(f)) writeFileSync(join(dir, f), new Uint8Array(statSync(join(DEFAULT_IMAGES, f)).size)); else symlinkSync(join(DEFAULT_IMAGES, f), join(dir, f));
     const t = performance.now(); await assert.rejects(launch({ mode: 'desktop', images: `${dir}/` }), (e: Error & { code?: string }) => { assert.equal(e.code, 'io', e.message); return /did not load/.test(e.message); }); assert.ok(performance.now() - t < 15_000);
   } finally { rmSync(dir, { recursive: true }); }
+});
+test('a boot that ends in a panic is an error at once, not a wait for the time limit', async () => {
+  const t = performance.now(); await assert.rejects(launch({ mode: 'shell', cmdline: 'rdinit=/none init=/none' }).then((v) => v.kill()), (e: SandboxError) => e.code === 'exited' && /stopped before it was ready/.test(e.message)); assert.ok(performance.now() - t < 5000, `${(performance.now() - t).toFixed(0)} ms`);
+});
+test('Linux starts when the host pauses for half a second, at any point', () => {
+  // The clock here is made up, so each start is the same on every computer.
+  const at = (n: string) => readFileSync(join(DEFAULT_IMAGES, n)), m = JSON.parse(at('manifest.json').toString()), mod = new WebAssembly.Module(at(m.core)), kernel = zstdDecompressSync(at(m.kernel.file)), initrd = zstdDecompressSync(at(m.initramfs.file)), bad: number[] = [];
+  for (let pause = 4e6; pause < 24e6; pause += 25e4) {
+    let out = '', now = 0, r = 0, paused = false; const c = new Core(mod, { console: (p, b) => { if (!p) out += new TextDecoder().decode(b); }, blk: () => -1, net() {} }, { ramMib: 128, width: 1024, height: 768, flags: 0 }), { x } = c;
+    x.sc_set_epoch_us(1.79e15); c.boot(kernel, initrd, 'quiet console=hvc0 panic=-1 scuba.mode=shell', new Uint8Array(64).fill(7));
+    for (let n = 0; n < 5000 && r < RUN.POWEROFF && !out.includes('shell ready'); n++) { const i = x.sc_counter(0); r = x.sc_run(5e4, now); now += (x.sc_counter(0) - i) / 700 + (r === RUN.IDLE ? Math.max(0, x.sc_idle_us()) : 0) + 1; if (!paused && x.sc_counter(0) >= pause) { paused = true; now += 5e5; } }
+    if (!out.includes('shell ready')) bad.push(pause);
+  }
+  assert.deepEqual(bad, []);
 });

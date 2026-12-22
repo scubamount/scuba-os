@@ -90,7 +90,7 @@ export class Machine {
   }
   kill(): void { this.stop('killed', true); }
   private stop(reason: Extract<MachineEvent, { type: 'exit' }>['reason'], tell: boolean, message?: string): void {
-    if (this.state !== 'running') return; this.state = 'dead'; this.ws?.close(); this.agent.reset(new SandboxError('exited', `the machine stopped: ${reason}`), false); this.disks.forEach((d) => d.log.close()); this.wake(); if (tell) this.emit({ type: 'exit', reason, message });
+    if (this.state !== 'running') return; this.state = 'dead'; this.ws?.close(); this.agent.reset(new SandboxError('exited', `the machine stopped: ${reason}`), false); this.disks.forEach((d) => d.log.close()); this.lost?.(new SandboxError('exited', `the machine stopped before it was ready: ${reason}`)); this.wake(); if (tell) this.emit({ type: 'exit', reason, message });
   }
   private live(): void { if (this.state !== 'running') throw new SandboxError('exited', 'the machine is not running'); }
   private async within<T>(ms: number, what: string, f: () => Promise<T>): Promise<T> {

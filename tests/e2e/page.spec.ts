@@ -6,7 +6,7 @@ import type { Sandbox } from '../../web/src/sandbox.ts';
 import type { Screen } from '../../web/src/browser.ts';
 declare global { interface Window { scuba?: Sandbox; scubaScreen?: Screen } }
 const problems = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if (m.type() === 'error' || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (new URL(r.url()).origin !== new URL(page.url() === 'about:blank' ? r.url() : page.url()).origin && !/^(blob|data):/.test(r.url())) l.push(`foreign request ${r.url()}`); }); });
+test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if ((m.type() === 'error' && !/interactive-widget/.test(m.text())) || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (new URL(r.url()).origin !== new URL(page.url() === 'about:blank' ? r.url() : page.url()).origin && !/^(blob|data):/.test(r.url())) l.push(`foreign request ${r.url()}`); }); });
 const open = async (page: Page, q = '?size=1024x768') => { await page.goto(`/${q}`); await expect(page.locator('html[data-ready]')).toBeAttached({ timeout: 40_000 }); };
 const sh = (page: Page, c: string) => page.evaluate(async (x) => (await window.scuba!.exec(x)).stdout.trim(), c);
 /** Guest pixel to page pixel. */

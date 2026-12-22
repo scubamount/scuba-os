@@ -3,6 +3,8 @@
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=linux
 B=/bin/busybox
 $B mount -t devtmpfs dev /dev; $B mkdir -p /dev/pts /dev/shm
+# Linux adds the console in the background. When the host pauses at the wrong time, it is not there yet, and a failed exec would end PID 1.
+n=0; until true 2>/dev/null </dev/console || [ $n -ge 2000 ]; do n=$((n+1)); $B usleep 1000; done
 exec </dev/console >/dev/console 2>&1
 $B mount -t proc proc /proc; $B mount -t sysfs sys /sys
 $B mount -t devpts -o mode=620,ptmxmode=666 devpts /dev/pts

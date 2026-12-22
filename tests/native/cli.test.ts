@@ -1,13 +1,17 @@
 /** The command line, the process sandbox and the static server of the native binary. */
 import assert from 'node:assert/strict';
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-const bin = process.env.SCUBA_BIN ?? fileURLToPath(new URL('../../native/target/release/scuba', import.meta.url)), run = (args: string[], input = '') => { const r = spawnSync(bin, args, { input, encoding: 'utf8' }); return { code: r.status, out: r.stdout, err: r.stderr }; };
+const bin = process.env.SCUBA_BIN ?? fileURLToPath(new URL('../../native/target/release/scuba', import.meta.url)), run = (args: string[], input = '') => {
+  // The input is a file: about 1 in 1000 times, spawnSync on macOS 27 does not end a large `input`, whatever the program is.
+  const dir = mkdtempSync(join(tmpdir(), 'scuba-in-')); writeFileSync(join(dir, 'in'), input); const fd = openSync(join(dir, 'in'), 'r');
+  try { const r = spawnSync(bin, args, { stdio: [fd, 'pipe', 'pipe'], encoding: 'utf8', timeout: 50_000 }); return { code: r.status, out: r.stdout, err: r.stderr }; } finally { closeSync(fd); rmSync(dir, { recursive: true }); }
+};
 
 test('run passes on output, exit codes, input and files', () => {
   assert.deepEqual(run(['run', 'echo out; echo err >&2; exit 5']), { code: 5, out: 'out\n', err: 'err\n' }); assert.equal(run(['run', '--stdin', 'wc -c'], 'x'.repeat(100_000)).out.trim(), '100000'); assert.equal(run(['run', '--', 'printf', '%s|', 'a b', '*']).out, 'a b|*|');

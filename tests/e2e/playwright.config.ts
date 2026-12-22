@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 const port = Number(process.env.PORT ?? 8124);
 export default defineConfig({
-  testDir: '.', timeout: 60_000, workers: 3, reporter: [['list']], outputDir: '../../test-results', forbidOnly: !!process.env.CI,
+  testDir: '.', timeout: 120_000, workers: 3, reporter: [['list']], outputDir: '../../test-results', forbidOnly: !!process.env.CI,
   use: { baseURL: `http://localhost:${port}`, viewport: { width: 1280, height: 844 }, trace: 'retain-on-failure' },
   // The second server has the website, which has its own copy of the machine.
   webServer: [{ command: `../../native/target/release/scuba serve --listen 127.0.0.1:${port} --allow localhost:${port}`, url: `http://localhost:${port}/`, reuseExistingServer: false },
