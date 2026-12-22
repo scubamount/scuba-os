@@ -24,4 +24,4 @@ The emulator core and device models are C++23, built by Clang for `wasm32` with 
 - **Stability.** The 60-line Zig spike needed two source fixes for Zig 0.17 changes.
 
 ## Consequences
-- Rules that replace compiler guarantees: every guest-physical access goes through one bounds-checked function, devices never keep raw guest pointers across a run slice, and sanitizer runs are part of CI.
+- Rules that replace compiler guarantees: every guest-physical access goes through one bounds-checked function, devices never keep raw guest pointers across a run slice, and the ISA suite also runs on a build with ASan and UBSan.

@@ -1,0 +1,22 @@
+Copyright (c) 2026 scubamount. All rights reserved.
+
+This repository is private. No license is granted to use, copy, change or
+distribute the files in it, except where a file or this notice says otherwise.
+
+Exceptions:
+
+1. Third-party code keeps its own license. See THIRD_PARTY.md.
+
+2. The directory guest/ holds build recipes and patches for a Linux guest.
+   - guest/patches/linux/ is licensed under GPL-2.0-only, like the kernel.
+   - The other patches in guest/patches/ have the license of the program that
+     they change.
+   - guest/xserver/scuba.c is licensed under the MIT license.
+
+3. The guest images that this repository builds are collections of separate
+   programs. Many of them are under the GPL or the LGPL. Whoever gives an image
+   to another person must also offer the matching source. docs/DEPENDENCIES.md
+   says how to find it.
+
+THE FILES ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED.

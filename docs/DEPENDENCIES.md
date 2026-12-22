@@ -1,19 +1,28 @@
 # Dependencies, licenses and build matrix
 
-Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `guest/apk.lock` and `tools/docker/toolchain.lock`.
+Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `guest/apk.lock`, `package-lock.json`, `native/Cargo.lock` and `tools/docker/toolchain.lock`.
+
+`guest/images.lock` records the SHA-256 of each guest image. `tools/scripts/guest-lock.sh` compares a build with it. On 2026-12-21 a build in an empty volume gave the same bytes for the kernel, the initramfs, both disks and the guest daemon.
+
+**Known limit.** Alpine deletes a package from its server when a newer version replaces it. `guest/apk.lock` then still detects a wrong file, but the download fails. Keep `build/dl` to be safe. The toolchain image has the same limit: its base is pinned by digest, its packages are not. `tools/build.sh` warns when they differ from `toolchain.lock`.
 
 ## What is ours and what is reused
 | Written here | Reused unmodified | Reused with changes |
 |---|---|---|
-| CPU, MMU, SBI, all device models, device tree writer | Linux kernel, musl, BusyBox, `st`, Xfe, X libraries, fonts | TinyX: evdev pointer driver added |
-| TypeScript SDK, workers, page, MCP server | Berkeley SoftFloat | FOX and JWM: features disabled at configure time |
+| CPU, MMU, SBI, all device models, device tree writer | musl, BusyBox, `st`, Xfe, X libraries, fonts | Linux: one line, a larger input buffer |
+| TypeScript SDK, workers, page | Berkeley SoftFloat, Zstandard | TinyX: evdev input driver added, two patches |
+| `scuba`: native host, MCP server, network gateway | Rust crates, see `THIRD_PARTY.md` | JWM: three patches. FOX and JWM: features turned off at configure time |
 | Guest init scripts and `scuba-agentd` | riscv-tests | |
 
 ## Host side
 | Component | License | Ships in |
 |---|---|---|
 | scuba-os core and web layer | Proprietary for now, see `LICENSE` | `core-*.wasm`, page |
-| Berkeley SoftFloat 3 | BSD-3-Clause | `core-*.wasm` |
+| Berkeley SoftFloat 3 | BSD-3-Clause | `core-*.wasm`, `scuba` |
+| Zstandard 1.5.7 | BSD-3-Clause | `zstd-*.wasm`, `scuba` |
+| Rust crates | Permissive, listed in `THIRD_PARTY.md` | `scuba` |
+
+Used only to build and test: TypeScript, esbuild, Playwright (Apache-2.0 and MIT) and the two official MCP clients (MIT).
 
 ## Guest side
 Guest images contain GPL and LGPL programs, so whoever distributes an image must also offer the matching source. The lock files, configs and patches in `guest/` identify it exactly.
@@ -31,12 +40,14 @@ Guest images contain GPL and LGPL programs, so whoever distributes an image must
 |---|---|---|
 | `core-tail.wasm`, `core-switch.wasm` | Clang 23, wasm-ld, Binaryen | Toolchain image |
 | Native core with ASan and UBSan | Clang 23 | Toolchain image |
+| `zstd.wasm` | Clang 23, wasm-ld | Toolchain image |
 | Kernel, guest daemon, TinyX, FOX, JWM | Clang 23 to riscv64, Alpine 3.25 sysroot | Toolchain image |
 | SDK and page | TypeScript, esbuild | Node 26 |
+| `scuba` | Rust 1.89 or later and Clang | macOS arm64, Linux |
 
 | Runtime | Role |
 |---|---|
-| Chromium | Primary, tested in CI |
-| Firefox, Safari | Capability detection. Support is claimed only after a recorded test |
+| Chromium | Primary, tested |
+| Firefox, WebKit | Tested with the Playwright builds. Safari itself was not tested |
 | Node | Build scripts and tests of the browser code path |
-| Rust (`native/`) | Headless host, MCP server, static server and egress proxy for agents |
+| `scuba` | Headless host, MCP server, static server and network gateway |

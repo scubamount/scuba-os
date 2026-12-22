@@ -12,7 +12,7 @@
     "typecheck": "tsc -p .",
     "images": "node tools/scripts/pack-images.ts && node tools/scripts/hot-chunks.ts && node tools/scripts/pack-images.ts",
     "build": "node tools/scripts/build-web.ts",
-    "build:native": "tools/scripts/fetch-native.sh && cargo build --release --locked --manifest-path native/Cargo.toml",
+    "build:native": "tools/scripts/fetch-sources.sh zstd && cargo build --release --locked --manifest-path native/Cargo.toml",
     "dev": "native/target/release/scuba serve",
     "test:unit": "node --test tests/unit/*.test.ts",
     "test:boot": "node --test --test-timeout=60000 tests/boot/*.test.ts",

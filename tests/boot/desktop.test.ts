@@ -5,6 +5,7 @@ import { charKey } from '../../web/src/keys.ts';
 import { launch, type Sandbox } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'desktop' }); console.log(`# desktop in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
+test('the desktop starts within its budget', () => assert.ok(vm.boot_.bootMs < 6000, `${vm.boot_.bootMs.toFixed(0)} ms`));
 after(() => vm?.kill());
 const waitFor = async <T>(what: string, f: () => Promise<T | undefined | false>, ms = 8000): Promise<T> => { const end = Date.now() + ms; for (;;) { const v = await f(); if (v) return v; if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 50)); } };
 const win = (re: RegExp) => waitFor(String(re), async () => (await vm.windows()).find((w) => re.test(w.title)));

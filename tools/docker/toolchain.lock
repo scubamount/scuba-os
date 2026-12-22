@@ -29,6 +29,7 @@ coreutils-env-9.11-r3
 coreutils-fmt-9.11-r3
 coreutils-sha512sum-9.11-r3
 cpio-2.15-r0
+curl-8.24.0-r0
 diffutils-3.12-r0
 dtc-1.7.2-r2
 e2fsprogs-1.47.4-r0
@@ -101,8 +102,6 @@ llvm23-linker-tools-23.1.6-r0
 lz4-libs-1.10.0-r1
 m4-1.4.21-r0
 make-4.4.1-r4
-meson-1.12.1-r0
-meson-pyc-1.12.1-r0
 mpc1-1.3.1-r1
 mpdecimal-4.0.1-r0
 mpfr4-4.2.2-r0
@@ -131,7 +130,6 @@ readline-8.3.3-r1
 rsync-3.5.2-r1
 rust-1.100.1-r0
 rust-wasm-1.100.1-r0
-samurai-1.3-r0
 scanelf-1.3.11-r0
 scudo-malloc-23.1.6-r0
 simdjson-5.2.0-r0
@@ -139,6 +137,7 @@ simdutf-9.4.0-r0
 skalibs-libs-2.16.0.0-r0
 sqlite-libs-3.54.1-r1
 ssl_client-1.38.0-r9
+util-macros-1.20.2-r0
 utmps-libs-0.1.3.4-r1
 wasi-libc-27.20250626-r1
 xz-5.8.5-r0

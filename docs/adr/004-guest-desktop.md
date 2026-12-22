@@ -36,3 +36,17 @@ A direct boot skips a firmware stage and its memory. The core still implements M
 
 ## Input
 TinyX has no evdev support. A relative PS/2 mouse would drift from the host pointer. We add a small absolute-pointer driver, so a click at (x, y) lands at (x, y).
+
+## Our changes to upstream programs
+Each change is one file in `guest/patches/`. Each fixes a problem that a test showed.
+
+| Patch | Problem | Change |
+|---|---|---|
+| `linux/evdev-buffer.patch` | Linux keeps 64 input events for a reader. A fast agent, or a busy host, sends more, and keys were lost | 2048 events |
+| `tinyx-riscv.patch` | TinyX does not know riscv64 | Adds the architecture |
+| `tinyx-grab-motion.patch` | The server dropped a pointer motion that ended in another window, even during a grab. A dragged window stopped short of the pointer | Delivers every motion during a grab |
+| `jwm-xft-without-pango.patch` | JWM draws smooth text only through Pango | Draws it with Xft alone |
+| `jwm-clock.patch` | JWM drew the clock about three times a second. The desktop was never idle, so `waitForIdle` timed out | Draws it only when the text changes |
+| `jwm-motion.patch` | JWM took motion events from behind a button press, and dropped the newest position during a grab | Keeps the order of events |
+
+One upstream bug has a workaround and no patch. The BusyBox shell asks the terminal for the cursor position. With the cursor in column 2, 3 or 5 of row 1, it reads the answer as a key and drops the text that was typed after it. Our prompt is wider than that.

@@ -21,16 +21,16 @@ Chunks are fetched with HTTP `Range` on the single compressed file. The file nam
 | OPFS unavailable or full | Continue with a memory cache, and report `storage: "memory"` |
 
 ## Overlay
-- Browser: OPFS through `FileSystemSyncAccessHandle` in the VM worker. Data is an append-only block log, and the block map lives in memory.
+- Browser: OPFS through `FileSystemSyncAccessHandle` in the VM worker. Data is a log of blocks, and the block map lives in memory. Blocks have reference counts, so space that no snapshot uses is written again.
 - Tests in Node: the same code over a memory store. The native host has its own store (ADR-008).
-- Ephemeral by default: a session's overlay is deleted on `kill()`. Persistence is opt-in.
+- Always ephemeral: the overlay ends with the session. There is no persistent mode.
 
 ## Snapshots
 A snapshot is CPU state, device state, RAM pages and the overlay map.
 - The core tracks dirty pages through the write TLB: the first store to a clean page takes the slow path and marks it.
 - `restore()` to the last snapshot copies back only the pages dirtied since then.
-- The overlay is append-only, so a snapshot stores the block map and the log length. Restoring truncates nothing that another snapshot uses.
-- Zero pages are elided, and the exported form is compressed.
+- A snapshot holds the block map and a reference to each block. A block is reused only when no snapshot and no live map needs it.
+- Zero pages take no space. Snapshots live in memory and cannot be exported.
 
 A snapshot is refused while a disk request is in flight. The host drains requests first.
 

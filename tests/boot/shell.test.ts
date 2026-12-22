@@ -5,6 +5,7 @@ import { after, before, test } from 'node:test';
 import { launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'shell' }); console.log(`# booted in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
+test('the shell starts within its budget', () => assert.ok(vm.boot_.bootMs < 2000, `${vm.boot_.bootMs.toFixed(0)} ms`));
 after(() => vm?.kill());
 const sh = async (c: string) => { const r = await vm.exec(c); assert.equal(r.exitCode, 0, r.stderr); return r.stdout.trim(); };
 

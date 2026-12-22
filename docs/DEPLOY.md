@@ -1,0 +1,101 @@
+# Deploy
+
+`dist/` is a complete site of static files. It needs no server code. Any host works if it can send the headers below.
+
+## What the host must do
+
+1. **Send COOP and COEP.** The machine uses `SharedArrayBuffer`. A browser gives it only to a page with these two headers. Without them, the page shows an error that names them.
+2. **Use HTTPS.** `localhost` is the only exception.
+3. **Answer `Range` requests** for `images/*.scz`. Without them the page still works, but it downloads the whole root image, about 8 MB, before the desktop starts.
+4. **Not change the files.** The page checks the SHA-256 of each image chunk. `.scz` and `.zst` files are compressed already.
+5. **Cache by name.** Files with a hash in the name never change. `index.html`, `app/scuba.js` and `images/manifest.json` must be checked on each visit.
+
+`dist/_headers` holds the exact values. The local server, `scuba serve`, reads the same file, so tests run with the headers that you deploy.
+
+| Header | Why |
+|---|---|
+| `Cross-Origin-Opener-Policy: same-origin` | Turns on `SharedArrayBuffer`, with the next one |
+| `Cross-Origin-Embedder-Policy: require-corp` | Turns on `SharedArrayBuffer` |
+| `Cross-Origin-Resource-Policy: same-origin` | Other sites cannot load the files |
+| `Content-Security-Policy` | The page can load code only from its own origin, and connect only to its own origin |
+| `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` | Hardening |
+
+Use an origin that holds nothing else of value. `SharedArrayBuffer` gives precise timers, which help side-channel attacks between pages of one origin.
+
+## Hosts
+
+Only `scuba serve` was tested. The other settings follow the documentation of each host. After you deploy, run the check at the end of this page.
+
+### Cloudflare Pages, Netlify
+
+Upload `dist/`. Both read `dist/_headers`. `! Cache-Control` in that file removes the general value before the special one is set. This is Cloudflare syntax. On Netlify, delete those two lines and check the result.
+
+### nginx
+
+```nginx
+server {
+  listen 443 ssl;
+  root /srv/scuba-os/dist;
+  include mime.types;
+  types { application/wasm wasm; }
+
+  add_header Cross-Origin-Opener-Policy same-origin always;
+  add_header Cross-Origin-Embedder-Policy require-corp always;
+  add_header Cross-Origin-Resource-Policy same-origin always;
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Cache-Control $scuba_cache always;
+}
+# In the http block. A location with its own add_header would lose all headers above, so a map sets the one that changes.
+map $uri $scuba_cache {
+  default no-cache;
+  "~^/(app|images)/[^/]*-[0-9a-f]+\." "public, max-age=31536000, immutable";
+}
+```
+
+### Amazon S3 with CloudFront
+
+Keep the bucket private and use origin access control. Set the headers in a response headers policy. Set `Cache-Control` as object metadata when you upload. S3 answers `Range`.
+
+### GitHub Pages
+
+It cannot send COOP and COEP, so the machine does not start there.
+
+## Network for guests
+
+A machine has no network device unless you ask for one. To allow some hosts, run the server that is built into `scuba`:
+
+```bash
+scuba serve --listen 127.0.0.1:8080 --allow example.com --allow '*.example.org:443'
+```
+
+Then open the page with `?proxy=/net`. Frames go over a WebSocket to the server, which opens the real connections.
+
+- `--allow host` means ports 80 and 443. `*.example.com` means every name below it. `*` means every public host.
+- Private and local addresses are blocked, even if an allowed name resolves to one. Only a rule with that exact host and port opens one.
+- The server writes a line to stderr for each connection that it blocks. It does not log allowed connections.
+
+**Before you put `/net` on the internet:**
+
+- `/net` checks the `Origin` header. That stops other web pages. It does not stop a program, because a program can send any `Origin`. Put a login in front of the server.
+- With `--allow '*'`, anyone who can reach `/net` can use your address for their traffic. Do not combine it with a public server.
+- `scuba serve` speaks plain HTTP. Put a TLS proxy in front of it, and keep the default listen address, `127.0.0.1`.
+- On any address other than localhost, start the server with `--origin https://page.example.com`, the origin of the page. Without it, `/net` refuses the page.
+- If the page is on a different origin from `/net`, also add `wss://` and the server's host to `connect-src`.
+
+## Check a deployment
+
+```bash
+curl -sI https://sandbox.example.com/ | grep -iE 'cross-origin|content-security|cache-control'
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' "https://sandbox.example.com/images/$(curl -s https://sandbox.example.com/images/manifest.json | grep -oE 'root-[0-9a-f]+\.json' | xargs -I{} curl -s https://sandbox.example.com/images/{} | grep -oE 'root-[0-9a-f]+\.scz')"
+```
+
+The first command must show the two COOP and COEP lines. The second must print `206`. Then open the page. **Details** shows how much was downloaded.
+
+## Release steps
+
+1. `tools/build.sh`
+2. `node tools/scripts/check-size.ts`
+3. `npm run test:boot && npm run test:e2e`
+4. Upload `dist/`. Upload the new `images/` and `app/` files first and `index.html` last. Keep the old hashed files for a day, because open pages still ask for them.

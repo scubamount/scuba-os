@@ -24,7 +24,8 @@ The main thread never executes guest code and never waits on a lock.
 |---|---|---|
 | `emulator/` | C++23 core, SoftFloat glue | Host side |
 | `web/` | TypeScript SDK, workers, page | Host side |
-| `tools/` | Toolchain image, build scripts, MCP server | Host side |
+| `native/` | The `scuba` program: native host, MCP server, network gateway | Host side |
+| `tools/` | Toolchain image, build scripts | Host side |
 | `guest/` | Kernel config, userspace recipes, patches, guest daemon | Guest side, contains GPL recipes |
 | `tests/` | ISA, boot, end-to-end, benchmarks | Host side |
 
@@ -115,12 +116,12 @@ See ADR-007. `boot`, `reset`, `kill`, `exec`, `readFile`, `writeFile`, `screensh
 
 | Item | Limit | Gate |
 |---|---|---|
-| Core Wasm, compressed | 500 KB, target 250 KB | CI |
-| Kernel and initramfs, compressed | 15 MB | CI |
-| Desktop image | 40 MB | CI |
-| Guest RAM | 128 MiB default, 512 MiB maximum | CI |
-| Cold boot to shell | 2 s | Benchmark, reported |
-| Cold boot to desktop | 6 s | Benchmark, reported |
-| Snapshot restore | 200 ms | Benchmark, reported |
+| Core Wasm, compressed | 500 KB, target 250 KB | `check-size.ts`, at the target |
+| Kernel and initramfs, compressed | 15 MB | `check-size.ts` |
+| Whole desktop, compressed | 40 MB | `check-size.ts` |
+| Guest RAM | 128 MiB default, 512 MiB maximum | The core refuses more |
+| Cold boot to shell | 2 s | Boot tests |
+| Cold boot to desktop | 6 s | Boot tests |
+| Snapshot restore | 200 ms | Boot tests |
 
-Size limits fail the build. Time limits are reported, because shared CI machines are too noisy to gate on.
+Each limit fails a check. The measured times are about ten times below their limits, so a slow shared computer still passes.
