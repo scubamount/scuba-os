@@ -39,6 +39,7 @@ const values: Record<string, string> = {
   log: esc(text(`${site}assets/log.txt`).split('\n').filter((l) => l.length > 24).slice(0, 23).map((l) => l.slice(0, 92)).join('\n')),
   cells: Array.from({ length: pieces.total }, (_, i) => `<rect x="${(i % 15) * 10}" y="${Math.floor(i / 15) * 11}" width="9" height="10"${pieces.read.includes(i) ? ' class="read"' : ''}/>`).join(''),
   lanes: LANES.map(([name, h]) => `<li class="lane" data-host="${h}"><span class="who">${name}</span><span class="track"><i class="to-desktop"></i><i class="to-shell"></i></span><span class="when"><b>${ms(desktop[h])} ms</b> <span>shell at ${ms(shell[h])}</span></span></li>`).join('\n'),
+  badge: `<svg viewBox="3 15 58 35" aria-hidden="true">${/<\/desc>(.*)<\/svg>/s.exec(text(`${site}brand/badge-dark.svg`))![1]!}</svg>`,  // cut to the edges of the mask
   ...story(), trialCount: String(uses.trialCount), trials: (uses.trials / 1000).toFixed(1), ten: (uses.ten / 1000).toFixed(2), riscv: (uses.riscv / 1000).toFixed(2), hour: String(uses.hour),
 };
 const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.map(([, h]) => `.lane[data-host=${h}]{--shell:${shell[h] / SCALE};--shell-ms:${shell[h]}ms;--desktop:${desktop[h] / SCALE};--desktop-ms:${desktop[h]}ms}`).join('\n')}\n`;
@@ -48,27 +49,35 @@ const fonts = Object.fromEntries([['host', 'host-grotesk/files/host-grotesk-lati
 writeFileSync(`${out}assets/fonts-license.txt`, ['host-grotesk', 'martian-mono'].map((f) => text(`${root}node_modules/@fontsource-variable/${f}/LICENSE`)).join('\n\n'));
 const app = readdirSync(`${out}app`), named = (p: string) => `"./${app.find((f) => f.startsWith(p))!}"`;
 const bundle = async (entry: string) => Buffer.from((await build({ entryPoints: [site + entry], bundle: true, format: 'esm', target: ['chrome114', 'firefox125', 'safari17'], minify: true, write: false, legalComments: 'none', define: { VM_WORKER: named('vm-'), RENDER_WORKER: named('render-'), SCALE: String(SCALE) } })).outputFiles[0]!.contents);
-const css = (await build({ stdin: { contents: (text(`${site}style.css`) + lanes).replaceAll('FONT_HOST', fonts.host!.replace('assets/', '')).replaceAll('FONT_MARTIAN', fonts.martian!.replace('assets/', '')), loader: 'css' }, minify: true, write: false })).outputFiles[0]!.text;
+/** The roles, and the fonts under their hashed names. The styles of the page come after them. */
+const tokens = Object.entries({ 'host-grotesk': fonts.host!, 'martian-mono': fonts.martian! }).reduce((t, [name, f]) => { const from = `url("fonts/${name}.woff2")`; if (!t.includes(from)) throw new Error(`site/brand/tokens.css has no ${from}`); return t.replace(from, `url("${f.replace('assets/', '')}")`); }, text(`${site}brand/tokens.css`));
+const small = async (contents: string) => (await build({ stdin: { contents, loader: 'css' }, minify: true, write: false })).outputFiles[0]!.text;
+const css = await small(tokens + text(`${site}style.css`) + lanes), sans = put('assets', 'computer', 'css', await small(/@font-face\{font-family:"Host Grotesk".*?\}/s.exec(tokens)![0]));
 Object.assign(values, { fontHost: fonts.host!, fontMartian: fonts.martian!, css: put('assets', 'site', 'css', css), first: put('app', 'first', 'js', await bundle('first.ts')), main: put('app', 'site', 'js', await bundle('main.ts')) });
-for (const f of ['index.html', 'llms.txt']) writeFileSync(out + f, text(site + f).replace(/\{\{(\w+)\}\}/g, (_, k: string) => { const v = values[k]; if (v === undefined || (/NaN|undefined/.test(v) && k !== 'jobs')) throw new Error(`site/${f} asks for {{${k}}}: ${v}`); return v; }));
+/** Capitals of this weight and spacing touch, or nearly touch, in a few pairs, such as E and A. The first letter of each pair gets more room. */
+const open = (html: string) => html.replace(/<(h[12])\b.*?<\/\1>/gs, (h) => h.replace(/>[^<]+/g, (t) => t.replace(/e(?=[avx.])|k(?=[t.])|t(?=w)|y(?=t)|s(?=[st,])|[go](?=o)|o(?=[cs])|u(?=[tx])|r(?=,)/gi, '<span class="sc-open">$&</span>')));
+for (const f of ['index.html', 'llms.txt']) writeFileSync(out + f, open(text(site + f).replace(/\{\{(\w+)\}\}/g, (_, k: string) => { const v = values[k]; if (v === undefined || (/NaN|undefined/.test(v) && k !== 'jobs')) throw new Error(`site/${f} asks for {{${k}}}: ${v}`); return v; })));
 // Without this file, Cloudflare Pages answers each wrong address with the front page. The address can have any depth, so the links start at the root of the site.
 const base = url ? new URL(url).pathname : '/';
-writeFileSync(`${out}404.html`, `<!doctype html>
+writeFileSync(`${out}404.html`, open(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Page not found: scuba-os</title>
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#080B0D">
 <link rel="icon" href="${base}assets/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${base}${values.css}">
 </head>
 <body class="lost">
-<main><h1>This page does not exist.</h1><p>The computer is still here.</p><a class="act" href="${base}">Go to the computer</a></main>
+<header class="bar"><a class="name" href="${base}">${values.badge}<span>scuba os</span></a></header>
+<main><h1><span>This page does not exist.</span> <span>The computer is still here.</span></h1><a class="act" href="${base}">Go to the computer</a></main>
 </body>
 </html>
-`);
-writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/'));
+`));
+// The computer page has the font only here. In dist/ it uses the font of the system, so the program and the measured size stay small.
+writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/').replace('</head>', `<link rel="preload" href="../${fonts.host}" as="font" type="font/woff2" crossorigin>\n<link rel="stylesheet" href="../${sans}">\n</head>`));
 const headers = text(`${root}web/public/_headers`).replace("img-src 'self' data:;", "img-src 'self' data:; font-src 'self'; manifest-src 'self';"); if (!headers.includes('font-src')) throw new Error('web/public/_headers changed: no img-src to extend');
 writeFileSync(`${out}licenses.txt`, text(`${root}guest/NOTICES.txt`));  // whoever serves the guest also gives its licenses
 // The names of the styles and fonts hold a hash of their content. The pictures keep their names, so a browser asks again after a day.

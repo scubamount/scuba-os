@@ -27,7 +27,7 @@ function start(): Promise<Sandbox> {
     try {
       const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: ', in this tab' })); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
-      await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); vm = window.scuba = m; $('#whole').textContent = 'It never stopped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
+      await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); vm = window.scuba = m; $('#whole').innerHTML = 'It n<span class="sc-open">e</span>ver <span class="sc-open">s</span>topped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
     } catch (e) { drop(); status('The computer did not start. Try again.'); throw e; }
   })();
 }
@@ -66,6 +66,8 @@ else status('Ready to start');
 // ---- the stage
 const pin = $('.stage .pin'), rig = $('#rig'), intro = $('#intro'), ORDER = ['screen', 'linux', 'processor', 'memory', 'disk'], plates = ORDER.map((n) => $(`.plate[data-part=${n}]`)), corners = plates.map((p) => p.querySelector('.corner')!), texts = $$('#parts li');
 const NS = 'http://www.w3.org/2000/svg', leads = ORDER.map((n) => { const g = document.createElementNS(NS, 'g'), li = $(`#parts [data-part=${n}]`); g.innerHTML = '<line/><circle r="4"/><text></text><text class="n"></text>'; g.querySelectorAll('text')[0]!.textContent = li.querySelector('h2')!.textContent!.replace('The ', '').replace(/^./, (c) => c.toUpperCase()); g.querySelectorAll('text')[1]!.textContent = li.querySelector('.fact')!.textContent; $('#leads').append(g); return g; });
+// Dotted lines from plate to plate, at the three corners that can be seen, show that the parts belong together.
+const ties = document.createElementNS(NS, 'path'), posts = plates.map((p) => ['a', 'b', 'c'].map((n) => p.appendChild(Object.assign(document.createElement('b'), { className: `post ${n}` })))); $('#leads').prepend(ties);
 let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, frame = 0, last = 0, seen = true;
 const unit = () => (phone.matches ? innerWidth / 390 : Math.min(innerWidth / 1440, innerHeight / 900, 1.333)), progress = (el: HTMLElement) => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - innerHeight));
 const FIRST = 0.24, STEP = 0.128, LAST = 0.9;
@@ -81,10 +83,10 @@ function pose(now: number): void {
   const k = (1 - o) * (1 - flat), scale = mix(mix(1, Math.min(960 / plates[0]!.offsetWidth, small ? 1 : 1.07), flat), small ? 0.68 * Math.min(1, (innerHeight * 0.64 - 60) / (innerWidth * 1.12)) : 0.6, o);  // on a phone, the parts stay above their text
   rig.style.transform = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + ending * (small ? 0 : -46 * u)}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`;
   plates[0]!.style.setProperty('--thick', String(mix(small ? 56 : 96, small ? 5 : 12, o)));
-  plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.opacity = String(1 - over * 0.72); });
+  plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.setProperty('--seen', String(1 - over * 0.72)); });
   const gone = still ? 0 : win(at, 0.035, 0.1); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
-  const line = small ? 0 : win(o, 0.75, 1); if (line) { const c = corners.map((x) => x.getBoundingClientRect()), b = pin.getBoundingClientRect(), x2 = Math.min(Math.max(...c.map((r) => r.left)) + 34 * u, innerWidth - 190); let floor = -99; c.map((r, i) => [r.top - b.top, i] as const).sort((a, z) => a[0] - z[0]).forEach(([y, i]) => { const g = leads[i]!, yy = Math.max(y, floor + 40); floor = yy; const l = g.firstElementChild!; for (const [n, v] of [['x1', c[i]!.left], ['y1', y], ['x2', x2], ['y2', yy]] as const) l.setAttribute(n, String(v)); g.children[1]!.setAttribute('cx', String(c[i]!.left)); g.children[1]!.setAttribute('cy', String(y)); for (const [t, d] of [[2, -2], [3, 15]] as const) { g.children[t]!.setAttribute('x', String(x2 + 10)); g.children[t]!.setAttribute('y', String(yy + d)); } g.style.opacity = String(line); g.toggleAttribute('data-now', w[i]! > 0.5); }); } else for (const g of leads) g.style.opacity = '0';
+  const line = small ? 0 : win(o, 0.75, 1); ties.style.opacity = String(line); if (line) { const c = corners.map((x) => x.getBoundingClientRect()), b = pin.getBoundingClientRect(), ends = posts.map((l) => l.map((x) => x.getBoundingClientRect())); ties.setAttribute('d', [0, 1, 2].map((k) => `M${ends.map((l) => `${l[k]!.left} ${l[k]!.top - b.top}`).join('L')}`).join('')); const x2 = Math.min(Math.max(...c.map((r) => r.left)) + 34 * u, innerWidth - 190); let floor = -99; c.map((r, i) => [r.top - b.top, i] as const).sort((a, z) => a[0] - z[0]).forEach(([y, i]) => { const g = leads[i]!, yy = Math.max(y, floor + 40); floor = yy; const l = g.firstElementChild!; for (const [n, v] of [['x1', c[i]!.left], ['y1', y], ['x2', x2], ['y2', yy]] as const) l.setAttribute(n, String(v)); g.children[1]!.setAttribute('cx', String(c[i]!.left)); g.children[1]!.setAttribute('cy', String(y)); for (const [t, d] of [[2, -2], [3, 15]] as const) { g.children[t]!.setAttribute('x', String(x2 + 10)); g.children[t]!.setAttribute('y', String(yy + d)); } g.style.opacity = String(line); g.toggleAttribute('data-now', w[i]! > 0.5); }); } else for (const g of leads) g.style.opacity = '0';
   machine.classList.toggle('slot-ready', o < 0.05 && !detach);
   if (seen && (at !== p || flat !== (detach ? 1 : 0) || px !== tx || py !== ty)) wake();
 }
@@ -136,12 +138,12 @@ back.onclick = async () => {
 };
 
 // ---- size
-const size = $('#size'), sheet = $<HTMLCanvasElement>('#squares'), groups = sheet.dataset.squares!.split(' ').map(Number), total = groups.reduce((a, b) => a + b), INK = ['#ffc629', '#e9f3f2', '#d98a6a', '#7fc4c6', '#2f8390'], WHEN = [[0.02, 0.09], [0.09, 0.16], [0.16, 0.23], [0.25, 0.46], [0.48, 0.86]]; let drawn = -1, near = false;
+const size = $('#size'), sheet = $<HTMLCanvasElement>('#squares'), groups = sheet.dataset.squares!.split(' ').map(Number), total = groups.reduce((a, b) => a + b), INK = $$('#bill div').map((d) => getComputedStyle(d).getPropertyValue('--c')), EMPTY = getComputedStyle(size).getPropertyValue('--empty'), WHEN = [[0.02, 0.09], [0.09, 0.16], [0.16, 0.23], [0.25, 0.46], [0.48, 0.86]]; let drawn = -1, near = false;
 function draw(force = false): void {
   if (!near && !force) return; const p = still ? 1 : clamp((innerHeight * 0.55 - size.getBoundingClientRect().top) / (size.offsetHeight - innerHeight * 0.45)), n = groups.map((g, i) => Math.round(g * win(p, WHEN[i]![0], WHEN[i]![1]))), sum = n.reduce((a, b) => a + b); $$('#bill div').forEach((d, i) => d.toggleAttribute('data-in-now', i < 5 ? p > WHEN[i]![0] || still : sum === total)); if (sum === drawn && !force) return; drawn = sum; $('#total').textContent = (sum / 1000).toFixed(1);
   const b = sheet.getBoundingClientRect(), d = Math.min(3, devicePixelRatio), W = Math.round(b.width * d), H = Math.round(b.height * d); if (W < 9 || H < 9) return; if (sheet.width !== W || sheet.height !== H) { sheet.width = W; sheet.height = H; }
   let c = Math.floor(Math.sqrt((W * H) / total)); while (Math.floor(W / c) * Math.floor(H / c) < total) c--; const cols = Math.floor(W / c), g = c > 1 ? Math.max(1, Math.round(c * 0.16)) : 0, x = sheet.getContext('2d')!; x.clearRect(0, 0, W, H);
-  let i = 0; const lay = (upto: number, ink: string) => { x.fillStyle = ink; for (; i < upto; i++) x.fillRect((i % cols) * c, Math.floor(i / cols) * c, c - g, c - g); }; let end = 0; groups.forEach((all, j) => { lay(end + n[j]!, INK[j]!); end += all; lay(end, '#164350'); });
+  let i = 0; const lay = (upto: number, ink: string) => { x.fillStyle = ink; for (; i < upto; i++) x.fillRect((i % cols) * c, Math.floor(i / cols) * c, c - g, c - g); }; let end = 0; groups.forEach((all, j) => { lay(end + n[j]!, INK[j]!); end += all; lay(end, EMPTY); });
 }
 watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
 
@@ -174,11 +176,11 @@ command.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventD
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
 
 // ---- the gauge, and the place in the page
-const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], LIGHT = new Set(['uses', 'copies', 'speed', 'undo', 'start', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
+const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], FLAME = new Set(['undo', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
 for (const s of sections) if (s.id !== 'top') { const i = document.createElement('i'); i.dataset.for = s.id; rail.prepend(i); }
 function where(): void {
   pending = 0; const max = root.scrollHeight - innerHeight, room = rail.clientHeight - 44; gauge.style.setProperty('--at', `${(scrollY / Math.max(1, max)) * room}px`);
-  const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', LIGHT.has(middle.id) ? 'var(--ink)' : 'var(--foam)');
+  const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', FLAME.has(middle.id) ? 'var(--sc-on-accent)' : 'var(--sc-text)');
   for (const a of links) if (a.getAttribute('href') === `#${middle.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
 }
 function marks(): void { const max = Math.max(1, root.scrollHeight - innerHeight), room = rail.clientHeight - 44; for (const i of $$('.gauge .line i[data-for]')) i.style.top = `${22 + Math.min(1, (document.getElementById(i.dataset.for!)!.getBoundingClientRect().top + scrollY) / max) * room}px`; where(); }
