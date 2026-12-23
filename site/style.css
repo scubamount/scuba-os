@@ -10,7 +10,7 @@
   --u: min(100vw / 1440, 100svh / 900, 1.333px);
   --edge: clamp(20px, 4.2vw, 72px); --bar: 64px;
   --h1: calc(114.5 * var(--u)); --h1-line: .88;
-  --plate: calc(824 * var(--u)); --block: 300;
+  --plate: calc(824 * var(--u)); --block: 420;
   font: 400 1.0625rem/1.55 var(--sc-font-sans); color: var(--sc-text); background: var(--sc-canvas);
   scrollbar-width: none; overscroll-behavior-y: none; -webkit-text-size-adjust: 100%; accent-color: var(--sc-accent);
 }
@@ -101,8 +101,8 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 #hold, .done { position: absolute; right: calc(var(--edge) + 20px); top: calc(var(--bar) + 22 * var(--u) + 2 * var(--h1-line) * var(--h1) - 58px); } #hold { top: calc(var(--bar) + 162 * var(--u) - 22px); }
 .proof { margin-top: calc(28 * var(--u)); border-bottom: 1px solid var(--sc-rule); } .proof div { display: grid; grid-template-columns: calc(142 * var(--u)) 1fr; align-items: baseline; padding: calc(8 * var(--u)) 0; border-top: 1px solid var(--sc-rule); } .proof dt { order: 1; color: var(--soft); } .proof dd { font-weight: 700; font-size: calc(31 * var(--u)); line-height: 1.2; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .apart { display: none; }
-.scene { position: absolute; inset: 0; z-index: 1; }
-.rig { position: absolute; left: calc(916 * var(--u) + (100vw - 1440 * var(--u)) * .62); top: calc(var(--bar) + 480 * var(--u)); width: 0; height: 0; transform-style: preserve-3d; transform: perspective(calc(2600 * var(--u))) scale(.93) rotateX(11deg) rotateY(-19deg); }
+.scene { position: absolute; inset: 0; z-index: 1; overflow-x: clip; }  /* a print is a whole number of dots wide, so it can be wider than the window by less than one */
+.rig { position: absolute; left: calc(916 * var(--u) + (100vw - 1440 * var(--u)) * .62); top: calc(var(--bar) + 468 * var(--u)); width: 0; height: 0; transform-style: preserve-3d; transform: perspective(calc(2600 * var(--u))) scale(.88) rotateX(11deg) rotateY(-19deg); }
 /* A plate has a ground, a face, three sides and a rim. The face can go quiet (--seen, from main.ts). The rest stays, so it is always a solid part and hides what is behind it. A side is drawn only while it looks at you, and it never crosses a plate, because the browser would cut the plate there and lose parts of its rim. A strip under the lit plate (.under) closes the joint between its rim and its sides. On the closed block only one plate has sides. There they start inside the rim (--tuck), because the browser rounds a rim down to whole pixels, and the bright one goes a little over its neighbours (--over). */
 .plate { position: absolute; width: var(--plate); height: calc(var(--plate) / 1.5); left: calc(var(--plate) / -2); top: calc(var(--plate) / -3); transform-style: preserve-3d; transform: translateZ(calc(var(--z, 0) * var(--u))); outline: var(--lip) solid var(--rim); transition: outline-color var(--sc-motion-panel); --lip: calc(4.5 * var(--u) + 1px); --out: calc(100% + var(--lip) - var(--tuck)); --rim: var(--sc-divider); --lit: var(--steel-low); --low: var(--sc-surface); --deep: calc(var(--thick, 12) * var(--u)); --over: 0px; --tuck: 0px; }
 .plate::before, .plate::after, .left { content: ""; position: absolute; backface-visibility: hidden; background: var(--lit); transition: background-color var(--sc-motion-panel); }
@@ -131,7 +131,9 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 .machine[data-using] canvas { cursor: none; touch-action: none; }
 .slot-ready { cursor: pointer; }
 /* Prints: one pixel for each cell, and the pointer goes through them. */
-.print, .hang, .melt { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
+.print, .hang, .melt, .dots { position: absolute; left: 0; top: 0; image-rendering: pixelated; pointer-events: none; }
+/* The screen of a computer that does not run is a print, and so is the lower side of the closed one. The picture under a whole print stays out of sight, and so does a picture that has no print yet. A screen reader still finds it. */
+[data-off] .slot > img, .slot[data-off] > img, [data-off] .machine > img, .js:not(.late) .stage:not([data-ready]) .machine > img { opacity: 0; } .stage[data-dots]:not([data-open]) .plate[data-part=screen]::before { background: var(--sc-canvas); } .slot > .dots { z-index: 1; }
 /* The part that the text is about is the real one. The others are prints, behind it and in front of it. */
 .stage[data-print] .plate:not([data-now]) { visibility: hidden; } .stage[data-print]:not(:has(.plate[data-now])) .plate[data-part=screen] { visibility: visible; }
 .leads { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -180,6 +182,8 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 .undo .slot { position: relative; aspect-ratio: 3 / 2; background: var(--sc-canvas); outline: clamp(5px, .7vw, 10px) solid var(--sc-canvas); margin: clamp(5px, .7vw, 10px); max-height: calc(100svh - var(--bar) - 9vw - 100px); justify-self: end; width: calc(100% - 2 * clamp(5px, .7vw, 10px)); max-width: calc(1.5 * (100svh - var(--bar) - 9vw - 100px)); }
 /* The deleted screen runs down over the end of the section and over what comes next. */
 .melt { z-index: 1; }
+/* A computer without a system has no colour. It is still the true screen. The colour goes when the print covers it, and comes back under the lines. */
+.undo:has(#now[data-gone]) .machine canvas { filter: grayscale(1) contrast(1.2) brightness(.86); transition: filter 1ms 170ms; }
 .result { display: block; margin-top: 24px; min-height: 6.2em; } .result b { display: block; font-size: clamp(2.4rem, 3.6vw, 3.4rem); line-height: 1.05; letter-spacing: -.03em; margin-bottom: 6px; } .result code { font-size: .875em; }
 
 /* 4. Size */
@@ -293,11 +297,11 @@ html:not(.js) { scrollbar-width: auto; }
   .head { grid-template-columns: minmax(0, 1fr); } .undo .wrap, .uses .wrap, .job, .ask:has(pre), .ways li { grid-template-columns: minmax(0, 1fr); } .ask pre { grid-area: auto; margin-top: 14px; } .job { grid-template-rows: none; } .calls li { max-height: none; } .kit { grid-template-columns: 1fr 1fr; } .uses .say { position: static; } .undo .slot { justify-self: start; } .ask { order: -2; } .job .seen { order: -1; border-left: 0; border-bottom: 1px solid var(--sc-rule); } .figures { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
-  :root { --u: calc(100vw / 390); --plate: calc(100vw - 2 * var(--edge)); --block: 200; --bar: 60px; --h1: min(44 * var(--u), 7.2svh); --h1-line: .92; --head: calc(3 * var(--h1-line) * var(--h1)); }
+  :root { --u: calc(100vw / 390); --plate: calc(100vw - 2 * var(--edge)); --block: 320; --bar: 60px; --h1: min(44 * var(--u), 7.2svh); --h1-line: .92; --head: calc(3 * var(--h1-line) * var(--h1)); }
   h1 b { display: block; } .intro { padding-top: calc(var(--bar) + 10px); padding-right: var(--edge); }
   .side { position: absolute; left: var(--edge); right: var(--edge); top: calc(var(--bar) + 10px + var(--head) + 18px + var(--plate) / 1.5 + 15px + 9 * var(--u) + var(--hang, 0px)); width: auto; margin: 0; max-width: 560px; }
   #hold, .done { top: calc(var(--bar) + 12px); right: var(--edge); }
-  .rig { left: calc(50vw - 8 * var(--u)); top: calc(var(--bar) + 10px + var(--head) + 18px + var(--plate) / 3); transform: perspective(calc(1100 * var(--u))) scale(.92) rotateX(9deg) rotateY(-15deg); }
+  .rig { left: calc(50vw - 14 * var(--u)); top: calc(var(--bar) + 10px + var(--head) + 18px + var(--plate) / 3); transform: perspective(calc(1100 * var(--u))) scale(.9) rotateX(9deg) rotateY(-15deg); }
   .face pre { height: calc(210 * var(--u)); margin: calc(8 * var(--u)); font-size: calc(6.2 * var(--u)); line-height: calc(10 * var(--u)); } .plate { --thick: 5; }
   .parts { left: var(--edge); right: var(--edge); width: auto; } .js:not(.still) .parts li { top: auto; bottom: max(32px, env(safe-area-inset-bottom)); translate: 0 0; min-height: 28svh; } .js:not(.still) .parts [data-part=all] { top: min(var(--bar) + 10px + var(--head) + 18px + var(--plate) / 1.5 + 78px, 100svh - 190px); bottom: auto; min-height: 0; }
   .proof { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; margin-top: 16px; padding: 12px 0; border-top: 1px solid var(--sc-rule); } .proof div { display: flex; flex-direction: column; padding: 0; border: 0; } .proof dt { font-size: .875rem; line-height: 1.3; } .proof dd { font-size: 1.5rem; }
@@ -344,7 +348,7 @@ html:not(.js) { scrollbar-width: auto; }
 @media (forced-colors: active) {
   :root { scrollbar-width: auto; } .gauge { display: none; } h1, h2, h3, .sc-name, .total, .figures dd { forced-color-adjust: none; } h1, h1 > span + span, h2, h3, .ask h3, .tell h3, .sc-name, .total, .figures dd { color: CanvasText; } .leads circle, .leads text, .leads .n, .leads [data-now] .n { fill: CanvasText; } .act, .copy { border: 1px solid; } .nav a { border-color: Canvas; } .nav a[aria-current] { border-bottom-color: Highlight; } #now > span::after, .track .to-desktop { background: CanvasText; } .track .to-shell { background: Highlight; }
   .calls [aria-current], .jobs [aria-pressed=true], .bill dt::before, .fork::before, .fork::after { forced-color-adjust: none; }
-  .print, .hang, .melt, .lost .diver, .hoist { display: none !important; } .stage[data-print] .plate:not([data-now]) { visibility: visible; } .stage:not([data-open]) .plate[data-part=screen]::after { background-image: none; }
+  .print, .hang, .melt, .dots, .lost .diver, .lost .over, .hoist { display: none !important; } [data-off] .slot > img, .slot[data-off] > img, [data-off] .machine > img { opacity: 1; } .stage[data-dots]:not([data-open]) .plate[data-part=screen]::before { background: var(--low); } .stage[data-print] .plate:not([data-now]) { visibility: visible; } .stage:not([data-open]) .plate[data-part=screen]::after { background-image: none; }
 }
 /* 404.html: the diver looks for the page, and the name of the site hangs at the edge in signal flags. */
 .lost { --band: clamp(40px, 5.4vw, 96px); }

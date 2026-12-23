@@ -25,6 +25,16 @@ test('a visitor can type into the machine, and leave it', async ({ page }) => {
   const b = (await page.locator('#machine canvas').boundingBox())!; expect(Math.abs(b.width / b.height - 1.5)).toBeLessThan(0.02); await page.mouse.click(b.x + b.width * (300 / 960), b.y + b.height * (100 / 640)); await expect.poll(() => page.evaluate(async () => (await window.scuba!.windows()).find((w) => w.focused)?.title)).toMatch(/Xfe/);
   await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden(); await expect(page.locator('#use')).toBeFocused();
 });
+/** The print of the screen while the computer does not run: how many white and how many Flame dots there are in it. */
+const dots = (page: Page, q: string) => page.evaluate((s) => { const n = { white: 0, flame: 0 }; for (const c of document.querySelectorAll<HTMLCanvasElement>(`${s} .dots`)) if (!c.hidden) for (const v of new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)) { if (v === 0xffffffff) n.white++; else if (v === 0xff3978ff) n.flame++; } return n; }, q);
+test('the screen is a print until the computer runs, and again when it has stopped', async ({ page }) => {
+  await page.goto('/'); await expect.poll(async () => (await dots(page, '#scene')).white).toBeGreaterThan(1000); expect((await dots(page, '#scene')).flame).toBeGreaterThan(100); expect(await page.evaluate(() => { const i = document.querySelector<HTMLImageElement>('#machine > img')!, c = document.querySelector('.dots')!; return [getComputedStyle(i).opacity, i.alt.length > 40, getComputedStyle(c).pointerEvents, c.getAttribute('aria-hidden')]; })).toEqual(['0', true, 'none', 'true']);  // the picture is under its print, and a screen reader still finds it
+  await live(page); await expect.poll(async () => (await dots(page, '#scene')).white, { timeout: 5000 }).toBe(0); expect((await dots(page, '#scene')).flame).toBeGreaterThan(100);  // the lower side of the computer keeps its dots
+  await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect.poll(async () => (await dots(page, '#scene')).white).toBeGreaterThan(1000);
+});
+test('the section that breaks the computer has the same print until it runs', async ({ page }) => {
+  await page.route('**/images/**', (r) => r.abort()); await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); await to(page, '#undo'); await expect(page.locator('#slot-undo #machine')).toBeVisible(); await expect.poll(async () => (await dots(page, '#slot-undo')).white).toBeGreaterThan(1000); await expect(page.locator('#slot-undo')).toHaveAttribute('data-off', ''); problems.set(page, []);
+});
 test('undo brings back a machine without a system', async ({ page }) => {
   await page.goto('/'); await live(page); await to(page, '#undo'); await expect(page.locator('#slot-undo #machine')).toBeVisible(); const files = () => page.evaluate(async () => (await window.scuba!.exec('find / -xdev | wc -l')).stdout.trim().split('\n').at(-1)).catch(() => 'nothing'), before = Number(await files()); expect(before).toBeGreaterThan(700);
   await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect(page.locator('#now')).toHaveAttribute('data-gone', ''); expect(Number.isNaN(Number(await files())) || Number(await files()) < 50).toBe(true);
@@ -42,10 +52,16 @@ test('the deleted screen runs down and leaves the true one, and its lines gather
   }
   expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.melt')!); return [s.pointerEvents, document.querySelector('.melt')!.getAttribute('aria-hidden')]; })).toEqual(['none', 'true']);
 });
-test('a fast click puts the screen back while it still runs, and a failed restore leaves no lines', async ({ page }) => {
+test('lines hide the screen before the machine changes it', async ({ page }) => {
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect.poll(async () => { const m = await melt(page); return m.there && m.hangs && m.covers < 0.03; }, { timeout: 45_000 }).toBe(true);
+  await page.evaluate(() => { const vm = window.scuba!, restore = vm.restore.bind(vm), w = window as unknown as { goOn?: () => void }; vm.restore = async (id) => { await new Promise<void>((r) => { w.goOn = r; }); return restore(id); }; }); await page.locator('#back').click(); await page.waitForFunction(() => 'goOn' in window); expect((await melt(page)).covers).toBeGreaterThan(0.9); await expect(page.locator('#result')).toContainText('It is gone');
+  await page.evaluate(() => (window as unknown as { goOn: () => void }).goOn()); await expect(page.locator('#result')).toContainText('Back in'); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false);
+});
+test('a fast click puts the screen back while it still runs, and a failed restore leaves no lines and can be tried again', async ({ page }) => {
   await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#back')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 40_000 }); await page.waitForTimeout(500); expect((await melt(page)).there).toBe(true);
   await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in'); await page.locator('#wreck').click(); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect.poll(async () => (await melt(page)).hangs, { timeout: 8000 }).toBe(true);
   await page.evaluate(() => { window.scuba!.restore = () => Promise.reject(new Error('That did not work.')); }); await page.locator('#back').click(); await expect(page.locator('#result')).toHaveText('That did not work.'); await expect.poll(async () => (await melt(page)).there, { timeout: 5000 }).toBe(false);
+  await expect(page.locator('#wreck')).toHaveAttribute('aria-disabled', 'true'); await page.evaluate(() => { delete (window.scuba as { restore?: unknown }).restore; }); await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in'); expect(await page.evaluate(async () => (await window.scuba!.exec('ls /etc')).exitCode)).toBe(0);
 });
 test('the page says "gone" only when it is, and does not type into a program of the visitor', async ({ page }) => {
   await page.goto('/'); await live(page); await page.locator('#use').click(); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.waitForTimeout(400); await page.keyboard.type('vi notes.txt'); await page.keyboard.press('Enter'); await page.waitForTimeout(600); await page.keyboard.press('Control+Alt+KeyQ');
@@ -101,6 +117,15 @@ test('the part that the text is about is the real one, and the others are prints
   await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); const now = () => page.evaluate(() => ({ real: [...document.querySelectorAll<HTMLElement>('.plate')].filter((p) => getComputedStyle(p).visibility === 'visible').map((p) => p.dataset.part), prints: [...document.querySelectorAll<HTMLCanvasElement>('.print')].filter((c) => !c.hidden && c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v)).length }));
   for (const [share, part, prints] of [[0.3, 'screen', 1], [0.43, 'linux', 2], [0.81, 'disk', 1]] as const) { await to(page, '#top', share); await expect.poll(now, `at ${share}`).toEqual({ real: [part], prints }); } await to(page, '#top', 0); await expect.poll(async () => (await now()).prints).toBe(0); await expect(page.locator('.hang')).toBeVisible();
 });
+test('no line is left when the parts come out, also in a quick scroll', async ({ page }) => {
+  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await expect(page.locator('.hang')).toBeVisible(); await page.waitForTimeout(1200);
+  const n = await page.evaluate(() => new Promise<{ lines: number; prints: number; both: number }>((done) => { const all = { lines: 0, prints: 0, both: 0 }, top = document.querySelector<HTMLElement>('#top')!, shows = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].some((c) => !c.hidden); let i = 0; const step = () => { scrollTo({ top: Math.min(1, i / 28) * 0.21 * (top.offsetHeight - innerHeight), behavior: 'instant' }); const lines = shows('.hang'), prints = shows('.print'); all.lines += Number(lines); all.prints += Number(prints); all.both += Number(lines && prints); if (++i < 100) requestAnimationFrame(step); else done(all); }; requestAnimationFrame(step); }));
+  expect(n.lines).toBeGreaterThan(0); expect(n.prints).toBeGreaterThan(0); expect(n.both).toBe(0);
+});
+test('a part whose picture comes late still gets its print', async ({ page }) => {
+  await page.route('**/images/**', (r) => r.abort()); await page.route(/assets\/(bytes|memory)\.png/, async (r) => { await new Promise((f) => setTimeout(f, 4000)); await r.continue().catch(() => {}); }); await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#top', 0.3);
+  const white = () => page.evaluate(() => { let n = 0; for (const c of document.querySelectorAll<HTMLCanvasElement>('.print')) if (!c.hidden) for (const v of new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)) if (v === 0xffffffff) n++; return n; }), first = await white(); expect(first).toBeGreaterThan(100); await expect.poll(white, { timeout: 10_000 }).toBeGreaterThan(first * 1.3); problems.set(page, []);
+});
 test('the real parts show while the browser takes its graphics away', async ({ page }) => {
   await page.addInitScript(() => { const all = new Set<WebGL2RenderingContext>(), get = HTMLCanvasElement.prototype.getContext; Object.assign(window, { all }); HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: Parameters<typeof get>) { const g = get.apply(this, a); if (g instanceof WebGL2RenderingContext) all.add(g); return g; } as typeof get; });
   await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await page.evaluate(() => (window as unknown as { all: Set<unknown> }).all.clear()); await to(page, '#top', 0.43);
@@ -154,11 +179,18 @@ test.describe('without motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test('nothing is pinned or hidden', async ({ page }) => {
     await page.goto('/'); await page.waitForTimeout(500); expect(await page.evaluate(() => getComputedStyle(document.querySelector('.stage .pin')!).position)).toBe('relative'); await expect(page.locator('#parts li:visible')).toHaveCount(5); expect(await page.evaluate(() => [...document.querySelectorAll('[data-in]')].filter((e) => getComputedStyle(e).opacity !== '1').length)).toBe(0);
+    for (const width of [390, 760, 800, 1280]) { await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(150); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0); }
+  });
+  test('the print of the screen goes at once when the computer runs', async ({ page }) => {
+    await page.goto('/'); await expect.poll(async () => (await dots(page, '#scene')).white).toBeGreaterThan(1000); await live(page); await page.waitForTimeout(100); expect((await dots(page, '#scene')).white).toBe(0);
   });
   test('the deleted screen is a cut to the true one, with short lines that stand still', async ({ page }) => {
     await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const picture = () => page.evaluate(() => document.querySelector<HTMLCanvasElement>('.melt')!.toDataURL()), a = await melt(page), first = await picture(); expect(a.there && a.hangs && a.covers < 0.03).toBe(true); await page.waitForTimeout(700); expect(await picture()).toBe(first);
     await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in'); expect((await melt(page)).there).toBe(false);
   });
+});
+test('less motion that somebody asks for during the visit counts at once', async ({ page }) => {
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const a = await melt(page); expect(a.there && a.hangs && a.covers < 0.03).toBe(true);
 });
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });

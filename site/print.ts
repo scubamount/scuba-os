@@ -4,15 +4,19 @@ import { cells } from './brand/diver.js';
 
 /** An empty picture for the page. */
 export const sheet = (name: string): HTMLCanvasElement => { const c = document.createElement('canvas'); c.className = name; c.setAttribute('aria-hidden', 'true'); c.hidden = true; return c; };
-const blank = (width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] => { const c = document.createElement('canvas'); c.width = width; c.height = height; return [c, c.getContext('2d', { willReadFrequently: true })!]; };
-const light = (r: number, g: number, b: number) => r * 0.3 + g * 0.59 + b * 0.11;
-/** What the computer shows now, in grey. It comes from the memory of the machine, where the guest draws. Dark parts are lifted a little, so that the wallpaper has dots, and the first rows more than the rest. */
-export function shown(vm: Sandbox | undefined, width: number, height: number): HTMLCanvasElement | undefined {
-  const d = vm?.display; if (!d || width < 2 || height < 2) return undefined; const from = new Uint32Array(d.memory.buffer, d.offset, d.width * d.height), [to, x] = blank(width, height), out = x.createImageData(width, height), px = new Uint32Array(out.data.buffer), span = (i: number, n: number, all: number): [number, number] => { const a = Math.floor((i * all) / n); return [a, Math.max(a + 1, Math.floor(((i + 1) * all) / n))]; };
-  const columns = Array.from({ length: width }, (_, i) => span(i, width, d.width));
-  for (let j = 0; j < height; j++) { const [y0, y1] = span(j, height, d.height), lift = 1.06 + 0.5 * Math.max(0, 1 - (8 * j) / height); for (let i = 0; i < width; i++) { const [x0, x1] = columns[i]!; let sum = 0; for (let y = y0; y < y1; y++) for (let k = y * d.width + x0, end = y * d.width + x1; k < end; k++) { const v = from[k]!; sum += light((v >> 16) & 255, (v >> 8) & 255, v & 255); } const l = Math.round(255 * Math.min(1, (sum / ((y1 - y0) * (x1 - x0)) / 255) ** 0.72 * lift)); px[j * width + i] = 0xff000000 | (l << 16) | (l << 8) | l; } }
-  x.putImageData(out, 0, 0); return to;
+export const blank = (width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] => { const c = document.createElement('canvas'); c.width = width; c.height = height; return [c, c.getContext('2d', { willReadFrequently: true })!]; };
+export const light = (r: number, g: number, b: number) => r * 0.3 + g * 0.59 + b * 0.11;
+export const part = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a))), smooth = (v: number) => v * v * (3 - 2 * v);
+/** How light a dot prints, from 0 to 1, for a part of the picture in row `j`. Dark parts are lifted a little, so that the wallpaper has dots, and the first rows more than the rest. */
+export const lifted = (v: number, j: number, height: number) => Math.min(1, v ** 0.72 * (1.06 + 0.5 * Math.max(0, 1 - (8 * j) / height)));
+/** What the computer shows now, one tone from 0 to 255 for each dot. It comes from the memory of the machine, where the guest draws. */
+function grey(vm: Sandbox | undefined, width: number, height: number): Uint8Array | undefined {
+  const d = vm?.display; if (!d || width < 2 || height < 2) return undefined; const from = new Uint32Array(d.memory.buffer, d.offset, d.width * d.height), to = new Uint8Array(width * height), span = (i: number, n: number, all: number): [number, number] => { const a = Math.floor((i * all) / n); return [a, Math.max(a + 1, Math.floor(((i + 1) * all) / n))]; }, columns = Array.from({ length: width }, (_, i) => span(i, width, d.width));
+  for (let j = 0; j < height; j++) { const [y0, y1] = span(j, height, d.height); for (let i = 0; i < width; i++) { const [x0, x1] = columns[i]!; let sum = 0; for (let y = y0; y < y1; y++) for (let k = y * d.width + x0, end = y * d.width + x1; k < end; k++) { const v = from[k]!; sum += light((v >> 16) & 255, (v >> 8) & 255, v & 255); } to[j * width + i] = Math.round(255 * lifted(sum / ((y1 - y0) * (x1 - x0)) / 255, j, height)); } }
+  return to;
 }
+const picture = (g: Uint8Array, width: number, height: number): HTMLCanvasElement => { const [to, x] = blank(width, height), out = x.createImageData(width, height), px = new Uint32Array(out.data.buffer); g.forEach((v, i) => { px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }); x.putImageData(out, 0, 0); return to; };
+export const shown = (vm: Sandbox | undefined, width: number, height: number): HTMLCanvasElement | undefined => { const g = grey(vm, width, height); return g && picture(g, width, height); };
 
 // ---- the parts of the computer
 const VERTEX = '#version 300 es\nin vec4 at; in vec2 uv; out vec2 v; void main(){ v=uv; gl_Position=at; }';
@@ -46,20 +50,21 @@ function press(again: () => void): { lost(): boolean; picture(i: number, source:
     },
   };
 }
-/** The picture of a plate in grey, stretched from black to white. */
-function levels(plate: HTMLElement, width: number, height: number): HTMLCanvasElement | undefined {
-  const i = plate.querySelector('img')!; if (!i.complete || !i.naturalWidth) { i.loading = 'eager'; return undefined; } const [c, x] = blank(width, height); x.drawImage(i, 0, 0, width, height); const d = x.getImageData(0, 0, width, height), at = (k: number) => light(d.data[k]!, d.data[k + 1]!, d.data[k + 2]!); let low = 255, high = 0;
+const asked = new WeakSet<HTMLImageElement>();
+/** The picture of a plate in grey, stretched from black to white. When it is still on the way, `again` says that it has come. */
+function levels(plate: HTMLElement, width: number, height: number, again: () => void): HTMLCanvasElement | undefined {
+  const i = plate.querySelector('img')!; if (!i.complete || !i.naturalWidth) { if (!asked.has(i)) { asked.add(i); i.addEventListener('load', again, { once: true }); i.loading = 'eager'; } return undefined; } const [c, x] = blank(width, height); x.drawImage(i, 0, 0, width, height); const d = x.getImageData(0, 0, width, height), at = (k: number) => light(d.data[k]!, d.data[k + 1]!, d.data[k + 2]!); let low = 255, high = 0;
   for (let k = 0; k < d.data.length; k += 4) { low = Math.min(low, at(k)); high = Math.max(high, at(k)); } for (let k = 0; k < d.data.length; k += 4) d.data.fill((255 * (at(k) - low)) / Math.max(1, high - low), k, k + 3); x.putImageData(d, 0, 0); return c;
 }
 /** The face of each part in grey, in the order of the parts. Undefined while its picture is on the way. */
-const FACES: Array<(plate: HTMLElement) => HTMLCanvasElement | undefined> = [
-  (plate) => levels(plate, 480, 320),
+const FACES: Array<(plate: HTMLElement, again: () => void) => HTMLCanvasElement | undefined> = [
+  (plate, again) => levels(plate, 480, 320, again),
   (plate) => {  // the log breaks its lines like the page does
     const [c, x] = blank(824, 549); x.fillRect(0, 0, 824, 549); x.font = '500 18px "Martian Mono"'; x.fillStyle = '#fff'; let y = 38;
     for (let rest of plate.querySelector('pre')!.textContent!.split('\n')) while (rest && y < 540) { let n = rest.length; while (n > 1 && x.measureText(rest.slice(0, n)).width > 772) n--; if (n < rest.length && rest.lastIndexOf(' ', n) > 0) n = rest.lastIndexOf(' ', n) + 1; x.fillText(rest.slice(0, n), 26, y); rest = rest.slice(n); y += 28.5; } return c;
   },
-  (plate) => levels(plate, 186, 122),
-  (plate) => { const pages = levels(plate, 256, 128); if (!pages) return undefined; const [c, x] = blank(1024, 682); x.imageSmoothingEnabled = false; x.drawImage(pages, 0, 0, 1024, 682); for (let i = 0; i < 32; i++) x.fillRect(i * 32, 0, 5, 682); for (let i = 0; i < 16; i++) x.fillRect(0, i * 42.6, 1024, 5); return c; },
+  (plate, again) => levels(plate, 186, 122, again),
+  (plate, again) => { const pages = levels(plate, 256, 128, again); if (!pages) return undefined; const [c, x] = blank(1024, 682); x.imageSmoothingEnabled = false; x.drawImage(pages, 0, 0, 1024, 682); for (let i = 0; i < 32; i++) x.fillRect(i * 32, 0, 5, 682); for (let i = 0; i < 16; i++) x.fillRect(0, i * 42.6, 1024, 5); return c; },
   (plate) => { const [c, x] = blank(930, 624); x.scale(6, 6); x.fillStyle = '#111'; x.fillRect(0, 0, 155, 104); for (const r of plate.querySelectorAll('rect')) { x.fillStyle = r.classList.contains('read') ? '#fff' : '#4a4a4a'; x.fillRect(Number(r.getAttribute('x')) + 3, Number(r.getAttribute('y')) + 3, 9, 10); } return c; },
 ];
 /** Where a part is on the turned rig, and how bright it prints. */
@@ -70,16 +75,17 @@ export interface Prints {
   hide(): void;
   /** Makes the pictures of the parts before somebody scrolls. */
   ready(): void;
-  /** The guest has drawn since the last print of its screen. */
-  old(): boolean;
+  /** Looks at the screen of the guest again. True when it shows something else. The guest also draws when nothing changes. */
+  fresh(): boolean;
 }
 export function prints(rig: HTMLElement, plates: HTMLElement[], vm: () => Sandbox | undefined, again: () => void): Prints | undefined {
-  const out = press(again); if (!out) return undefined; const back = sheet('print'), front = sheet('print'), has: boolean[] = [], beat = () => { const d = vm()?.display; return d ? Atomics.load(new Int32Array(d.control), 0) : -1; }; rig.before(back); rig.after(front); let was = -1, turned = -1e9, seed = 1, taken = -1e9, last = -1;
-  const ready = () => { plates.forEach((p, i) => { const c = has[i] ? undefined : FACES[i]!(p); if (c) { out.picture(i, c); has[i] = true; } }); };
+  const out = press(again); if (!out) return undefined; const back = sheet('print'), front = sheet('print'), has: boolean[] = [], beat = () => { const d = vm()?.display; return d ? Atomics.load(new Int32Array(d.control), 0) : -1; }; rig.before(back); rig.after(front); let was = -1, turned = -1e9, seed = 1, taken = -1e9, last = -1, screen: Uint8Array | undefined;
+  const look = () => { const b = beat(), g = b === last ? undefined : grey(vm(), 480, 320); if (!g) return false; last = b; if (screen && g.every((v, i) => v === screen![i])) return false; screen = g; out.picture(0, picture(g, 480, 320)); return true; };
+  const ready = () => { plates.forEach((p, i) => { const c = has[i] ? undefined : FACES[i]!(p, again); if (c) { out.picture(i, c); has[i] = true; } }); };
   return {
-    ready, old: () => beat() !== last, hide() { was = -1; back.hidden = front.hidden = true; },
+    ready, fresh: look, hide() { was = -1; back.hidden = front.hidden = true; },
     draw(m, places, lit, deep, u, calm, now) {
-      if (out.lost()) { was = -1; back.hidden = front.hidden = true; return undefined; } ready(); if (lit && now - taken > 240 && beat() !== last) { const b = beat(), c = shown(vm(), 480, 320); if (c) { taken = now; last = b; out.picture(0, c); } }
+      if (out.lost()) { was = -1; back.hidden = front.hidden = true; return undefined; } ready(); if (lit && now - taken > 240) { taken = now; look(); }
       if (was !== lit) { if (was >= 0) { turned = now; seed += 1.7; } was = lit; } const slip = Math.max(0, 1 - (now - turned) / 280) * calm;  // rows slip once when another part has its turn
       const W = plates[0]!.offsetWidth / 2, H = plates[0]!.offsetHeight / 2, X = W + 4.5 * u + 1, Y = H + 4.5 * u + 1, ox = rig.offsetLeft, oy = rig.offsetTop, { clientWidth: wide, clientHeight: high } = rig.parentElement!, { cell: c, width, height } = cells(back, wide, high); cells(front, wide, high);
       const slabs = places.map(({ y, z, bright }, picture): Slab => {

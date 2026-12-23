@@ -1,5 +1,6 @@
 /** The page around the machine: it takes the computer apart as you scroll, and lets you use it, break it and put it back. */
 import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox } from '../web/src/browser.ts';
+import { type Dots, dots, type Face } from './dots.ts';
 import { hanging, melting } from './drips.ts';
 import { type Place, type Prints, prints } from './print.ts';
 import { compose, SIZE } from './scene.ts';
@@ -25,11 +26,11 @@ const seat = () => (use.hidden || getComputedStyle(use).visibility === 'hidden' 
 function start(): Promise<Sandbox> {
   return starting ??= (async () => {
     const lacks = missingFeatures(); if (lacks.length) { status('This browser cannot run it here'); throw new Error(`This browser lacks ${lacks.join(', ')}.`); }
-    status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; melt.clear(); use.hidden = false; off(back, true); off(wreck, false); };
+    status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); runs(false); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; melt.clear(); use.hidden = false; off(back, true); off(wreck, false); };
     try {
       const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: ', in this tab' })); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
-      await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); vm = window.scuba = m; $('#whole').innerHTML = 'It n<span class="sc-open">e</span>ver <span class="sc-open">s</span>topped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
+      await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); runs(true); vm = window.scuba = m; $('#whole').innerHTML = 'It n<span class="sc-open">e</span>ver <span class="sc-open">s</span>topped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
     } catch (e) { drop(); status('The computer did not start. Try again.'); throw e; }
   })();
 }
@@ -70,9 +71,18 @@ const pin = $('.stage .pin'), rig = $('#rig'), intro = $('#intro'), title = $('#
 const NS = 'http://www.w3.org/2000/svg', leads = ORDER.map((n) => { const g = document.createElementNS(NS, 'g'), li = $(`#parts [data-part=${n}]`); g.innerHTML = '<line/><circle r="4"/><text></text><text class="n"></text>'; g.querySelectorAll('text')[0]!.textContent = li.querySelector('h2')!.textContent!.replace('The ', '').replace(/^./, (c) => c.toUpperCase()); g.querySelectorAll('text')[1]!.textContent = li.querySelector('.fact')!.textContent; $('#leads').append(g); return g; });
 // Dotted lines from plate to plate, at the three corners that can be seen, show that the parts belong together.
 const ties = document.createElementNS(NS, 'path'), posts = plates.map((p) => ['a', 'b', 'c'].map((n) => p.appendChild(Object.assign(document.createElement('b'), { className: `post ${n}` })))); $('#leads').prepend(ties);
-let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = false;
+let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = false, spare = 1e9;
+/** Without a graphics processor the crew would stop the page for two seconds, so it stays a still print there. */
+const slow = () => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return true; let name = String(g.getParameter(g.RENDERER)); if (/^WebKit/.test(name)) { const e = g.getExtension('WEBGL_debug_renderer_info'); if (e) name = String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name); };
 /** The lines, the prints and the crew each need WebGL, and to make that takes time. So the first screen comes first, and they are made after it, or when somebody gets to them sooner. */
-const hang = hanging($('#scene')), press = () => (print === undefined ? (print = prints(rig, plates, () => vm, () => wake()) ?? null) : print), crew = () => void import('./brand/crew.js'); let print: Prints | null | undefined = still ? null : undefined;  // undefined: not made yet
+const hang = hanging($('#scene')), press = () => (print === undefined ? (print = prints(rig, plates, () => vm, () => wake()) ?? null) : print), crew = () => { if (!stands && !slow()) void import('./brand/crew.js'); stands = true; }; let stands = false, print: Prints | null | undefined = still ? null : undefined;  // undefined: not made yet
+/** The screen of the computer is a print while it does not run: at the top of the page, turned like the computer, and flat in the section where it gets broken. The entrance of the page does not wait for the prints. */
+const less = matchMedia('(prefers-reduced-motion: reduce)'), calm = () => still || less.matches, broken = $('#slot-undo'), runs = (v: boolean) => { upper?.turn(v); lower?.turn(v); if (v) stage.setAttribute('data-ready', ''); }; let upper: Dots | undefined, lower: Dots | undefined, laying = 0;
+function lay(): void { laying = 0; if (!lower) return; const w = broken.clientWidth, h = broken.clientHeight, more = lower.draw([[0, 0, 1], [w, 0, 1], [0, h, 1]], performance.now()); broken.toggleAttribute('data-off', lower.whole()); if (more) laying ||= requestAnimationFrame(lay); }
+function shade(): void {
+  upper = dots($('#scene'), (c) => rig.after(c), $('#machine img'), () => calm() || !seen, wake); lower = dots(broken, (c) => broken.append(c), $('#slot-undo > img'), () => { const b = broken.getBoundingClientRect(); return calm() || b.bottom < 0 || b.top > innerHeight; }, lay);
+  stage.toggleAttribute('data-dots', !!upper); stage.toggleAttribute('data-ready', !upper); if (vm) runs(true); new ResizeObserver(lay).observe(broken); wake();
+}
 const unit = () => (phone.matches ? innerWidth / 390 : Math.min(innerWidth / 1440, innerHeight / 900, 1.333)), progress = (el: HTMLElement) => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - innerHeight));
 const FIRST = 0.24, STEP = 0.128, LAST = 0.9;
 function pose(now: number): void {
@@ -86,21 +96,22 @@ function pose(now: number): void {
   const cx = mix(rig.offsetLeft, small ? innerWidth / 2 - aside : Math.min(innerWidth * 0.565, innerWidth - 190 - 434 * u), o), cy = mix(rig.offsetTop, small ? innerHeight * 0.37 : innerHeight * 0.52, o);
   const under = title.offsetTop + title.offsetHeight - 14 * u, used = Math.min(960 / plates[0]!.offsetWidth, small ? 1 : Math.min(1.07, (innerHeight - under - 8) / (h + 8))), down = small ? 0 : flat * Math.max(0, under + used * (h / 2 + 4) - rig.offsetTop);  // in use, the screen stays between the headline and the end of the window
   const up = ending * (!small ? 46 * u : innerWidth > innerHeight ? rig.offsetTop - h / 2 - 84 : 0);  // at the end, the computer comes up beside its text, and in a low window to the header
-  const k = (1 - o) * (1 - flat), scale = mix(mix(small ? 0.92 : 0.93, used, flat), small ? 0.68 * Math.min(1, (innerHeight * 0.64 - 60) / (innerWidth * 1.12)) : 0.6, o);  // on a phone, the parts stay above their text
+  const k = (1 - o) * (1 - flat), scale = mix(mix(small ? 0.9 : 0.88, used, flat), small ? 0.68 * Math.min(1, (innerHeight * 0.64 - 60) / (innerWidth * 1.12)) : 0.6, o);  // on a phone, the parts stay above their text
   const turned = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + down - up}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`; rig.style.transform = turned;
-  const thick = mix(small ? 200 : 300, small ? 5 : 12, win(o, 0, 0.3)); plates[0]!.style.setProperty('--thick', String(thick));  // the case of the closed computer draws back first, and then its parts come out behind it
-  const places: Place[] = []; plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.setProperty('--seen', String(1 - over * 0.72)); places.push({ y, z: z * u, bright: 1 - over * 0.3 }); });
-  const lit = o > 0.15 ? Math.max(0, w.findIndex((v) => v > 0.5)) : -1, ink = lit < 0 ? print : press(), slips = lit >= 0 && ink?.draw(new DOMMatrix(turned), places, lit, (small ? 5 : 12) * u, u, win(o, 0.5, 0.9), now); if (ink) { if (lit < 0) ink.hide(); stage.toggleAttribute('data-print', lit >= 0 && slips !== undefined); }
+  const thick = mix(small ? 320 : 420, small ? 5 : 12, win(o, 0, 0.3)); plates[0]!.style.setProperty('--thick', String(thick));  // the case of the closed computer draws back first, and then its parts come out behind it
+  const places: Place[] = []; plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.setProperty('--seen', String(1 - over * 0.72)); places.push({ y, z: z * u, bright: 1 - over * 0.72 }); });
+  const lit = o > 0.15 && plates[0]!.offsetWidth * scale > 150 ? Math.max(0, w.findIndex((v) => v > 0.5)) : -1, ink = lit < 0 ? print : press(), slips = lit >= 0 && ink?.draw(new DOMMatrix(turned), places, lit, (small ? 5 : 12) * u, u, win(o, 0.5, 0.9), now); if (ink) { if (lit < 0) ink.hide(); stage.toggleAttribute('data-print', lit >= 0 && slips !== undefined); }
   const gone = still ? 0 : win(at, 0.035, 0.1); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
   // The lower edge of the case runs: short lines on the closed computer, and they go in while it opens.
-  const hung = wet ? k * (1 - win(o, 0, 0.25)) : 0; out = ease(out, hung, hung < out ? 0.06 : 0.24);
-  { const m = new DOMMatrix(turned), W = plates[0]!.offsetWidth, lip = 3 * u + 1, corner = (x: number, z = 0) => { const q = m.transformPoint({ x: x * (W / 2 + lip), y: h / 2 + lip, z }); return { x: rig.offsetLeft + q.x / q.w, y: rig.offsetTop + q.y / q.w }; };
-    const edge = [corner(-1), corner(1), corner(1, -thick * u)], low = Math.max(...edge.map((e) => e.y)), room = small ? (ending ? texts[5]!.offsetTop : side.offsetTop) - low - 12 : Math.min(170 * u, innerHeight - low + 22 * u);
-    hang(edge, room > 24 ? out : 0, room, rig.offsetLeft + W * 0.503, Math.floor(rig.offsetTop)); }
+  const hung = wet ? k * (1 - win(o, 0, 0.06)) : 0; out = hung < out ? hung : ease(out, hung, 0.24);
+  let turning = false; { const m = new DOMMatrix(turned), W = plates[0]!.offsetWidth, lip = 3 * u + 1, at3 = (x: number, y: number, z = 0) => { const q = m.transformPoint({ x, y, z }); return [q.x + rig.offsetLeft * q.w, q.y + rig.offsetTop * q.w, q.w]; }, corner = (x: number, z = 0) => { const [a, b, w] = at3(x * (W / 2 + lip), h / 2 + lip, z) as [number, number, number]; return { x: a / w, y: b / w }; };
+    const edge = [corner(-1), corner(1), corner(1, -thick * u)], low = Math.max(...edge.map((e) => e.y)), room = small ? (ending ? texts[5]!.offsetTop : side.offsetTop) - low - 12 : still ? innerHeight - low - 14 : (innerHeight - low) * 1.8;
+    if (upper) { const X = W / 2 + lip, Y = h / 2 + lip, under: Face = [at3(-X, Y), at3(X + 4, Y), at3(-X, Y, -thick * u)]; turning = upper.draw([at3(-W / 2, -h / 2), at3(W / 2, -h / 2), at3(-W / 2, h / 2)], now, o < 0.3 && k > 0.02 ? under : undefined, 1 - win(o, 0.02, 0.14), room); const whole = upper.whole(); stage.toggleAttribute('data-off', whole); if (whole) stage.setAttribute('data-ready', ''); }
+    if (!o && !ending) spare = room; hang(edge, Math.min(room, ending ? room : spare) > 24 ? out : 0, room, rig.offsetLeft + W * 0.503, Math.floor(rig.offsetTop)); }  // where the closed computer has no room for lines, none come while it opens
   const line = small ? 0 : win(o, 0.75, 1); ties.style.opacity = String(line); if (line) { const c = corners.map((x) => x.getBoundingClientRect()), b = pin.getBoundingClientRect(), ends = posts.map((l) => l.map((x) => x.getBoundingClientRect())); ties.setAttribute('d', [0, 1, 2].map((k) => `M${ends.map((l) => `${l[k]!.left} ${l[k]!.top - b.top}`).join('L')}`).join('')); const x2 = Math.min(Math.max(...c.map((r) => r.left)) + 34 * u, innerWidth - 190); let floor = -99; c.map((r, i) => [r.top - b.top, i] as const).sort((a, z) => a[0] - z[0]).forEach(([y, i]) => { const g = leads[i]!, yy = Math.max(y, floor + 40); floor = yy; const l = g.firstElementChild!; for (const [n, v] of [['x1', c[i]!.left], ['y1', y], ['x2', x2], ['y2', yy]] as const) l.setAttribute(n, String(v)); g.children[1]!.setAttribute('cx', String(c[i]!.left)); g.children[1]!.setAttribute('cy', String(y)); for (const [t, d] of [[2, -2], [3, 15]] as const) { g.children[t]!.setAttribute('x', String(x2 + 10)); g.children[t]!.setAttribute('y', String(yy + d)); } g.style.opacity = String(line); g.toggleAttribute('data-now', w[i]! > 0.5); }); } else for (const g of leads) g.style.opacity = '0';
   machine.classList.toggle('slot-ready', o < 0.05 && !detach);
-  if (seen && (at !== p || flat !== (detach ? 1 : 0) || px !== tx || py !== ty || out !== hung || slips)) wake();
+  if (seen && (at !== p || flat !== (detach ? 1 : 0) || px !== tx || py !== ty || out !== hung || slips || turning)) wake();
 }
 function wake(): void { if (!frame) { frame = requestAnimationFrame(pose); } }
 watch(stage, (on) => { seen = onStage = on; place(); if (on) { wake(); if (free()) void play(); } else leave(); });
@@ -113,7 +124,7 @@ function slot(q: string): void { const s = $(q); if (machine.parentElement !== s
 let undoNear = false;
 function place(top = false): void { if (jobs) return; const here = !!machine.closest('#slot-top'); if (here && !top) { if (undoNear && !seen) slot('#slot-undo'); } else if (top || !undoNear) slot('#slot-top'); }
 watch($('#undo'), (on) => { undoNear = on; place(); }, { rootMargin: '40% 0px' });
-void Promise.race([document.fonts.ready, sleep(1200)]).then(() => { air(); pose(performance.now()); root.classList.add('go'); setTimeout(() => { wet = true; wake(); }, still ? 0 : 1500); setTimeout(() => press()?.ready(), 2200); setTimeout(crew, 3000); });  // one after the other, and none of them while the first screen still moves
+void Promise.race([document.fonts.ready, sleep(1200)]).then(() => { air(); pose(performance.now()); root.classList.add('go'); shade(); setTimeout(() => { wet = true; wake(); }, still ? 0 : 1500); setTimeout(() => press()?.ready(), 2200); setTimeout(crew, 3000); });  // one after the other, and none of them while the first screen still moves
 watch($('#floor'), (on) => { if (on) crew(); }, { rootMargin: '150% 0px' });
 
 // ---- speed
@@ -126,7 +137,7 @@ function yours(ms: number): void { const li = $('#yours'), top = Math.ceil(ms / 
 
 // ---- undo
 const wreck = $<HTMLButtonElement>('#wreck'), back = $<HTMLButtonElement>('#back'), result = $('#result'); let saved = ''; off(back, true); back.disabled = false;
-const melt = melting($('#slot-undo'), $('#speed h2'), still);
+const melt = melting($('#slot-undo'), $('#speed h2'), calm);
 const heading = () => $('#now').toggleAttribute('data-gone', gone);  // the headline marks the half that can be done now
 /** Opens a terminal of its own: the one on the desktop can be busy with something of the visitor. It covers that one. */
 async function terminal(m: Sandbox): Promise<void> {
@@ -149,8 +160,8 @@ wreck.onclick = async () => {
 };
 back.onclick = async () => {
   if (isOff(back)) return; off(back, true); jobs++;
-  try { const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
-  jobs--; off(wreck, false); place();
+  try { await melt.cover(); const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
+  jobs--; if (gone && saved && vm) off(back, false); else off(wreck, false); place();  // after a failure, the visitor can try again
 };
 
 // ---- size
@@ -208,4 +219,4 @@ new ResizeObserver(marks).observe(document.body);
 // ---- what the machine did
 const ran = $('#ran'), tally = $('#count'); let asking = false, before = 0, latest = 0;  // an undo also takes back the counter of the machine
 async function told(): Promise<void> { if (!vm || asking || document.hidden) return; asking = true; try { const now = (await vm.stats()).instructions; if (now < latest) before += latest - now; latest = now; const n = before + now; tally.textContent = `${count(n)} instructions so far`; ran.innerHTML = `Your computer ran <b>${count(n)}</b> instructions on this visit. Close the tab and it stops.`; } catch { /* it stopped */ } asking = false; }
-let floorSeen = false; watch($('#floor'), (on) => { floorSeen = on; }); setInterval(() => { if (floorSeen || (seen && at > 0.85)) void told(); if (seen && stage.hasAttribute('data-print') && !plates[0]!.hasAttribute('data-now') && print?.old()) wake(); }, 400);
+let floorSeen = false; watch($('#floor'), (on) => { floorSeen = on; }); setInterval(() => { if (floorSeen || (seen && at > 0.85)) void told(); if (seen && stage.hasAttribute('data-print') && !plates[0]!.hasAttribute('data-now') && print?.fresh()) wake(); }, 400);
