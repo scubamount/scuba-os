@@ -11,6 +11,8 @@
 
 **Pictures come from the live machine.** `npm run site:capture`, `npm run site` and `npm run site:pictures` make all of them again. They need `cwebp`, `ffmpeg` and Chromium.
 
+**Colours, fonts and the mark come from Flame Carbon, the design of [Scuba Labs](https://github.com/scubamount/scuba-labs).** `site/brand/flame-carbon.json` lists the files, their version and their hashes. Do not change these files here: a unit test compares them with the list. The website takes its colours by role from `site/brand/tokens.css`. The computer page has its own short copy, because its size counts.
+
 Record a decision that others will ask about in `docs/adr/`.
 
 Contributions are under the [Apache License 2.0](LICENSE), like the project. Changes in `guest/patches/` have the license of the program that they change.
