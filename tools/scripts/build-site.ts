@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build, type Plugin } from 'esbuild';
 import { story } from './agent-story.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), site = `${root}site/`, dist = `${root}dist/`, out = `${root}dist-site/`;
@@ -30,6 +30,9 @@ const n0 = (v: number) => Math.round(v).toLocaleString('en-US'), kb = (v: number
 const parts = [core, page, zstd, linux, disk], squares = parts.map((b) => Math.floor(b / 1000)); { let left = Math.round(all / 1000) - squares.reduce((a, b) => a + b, 0); for (const [i] of parts.map((b, i) => [i, b % 1000] as const).sort((a, b) => b[1] - a[1])) if (left-- > 0) squares[i]!++; }
 const shell = row('Boot to a shell'), desktop = row('Boot to the desktop'), SCALE = 500;
 const LANES = ([['The scuba program', 'scuba'], ['Chromium', 'chromium'], ['WebKit', 'webkit'], ['Firefox', 'firefox']] as const).toSorted((a, b) => desktop[a[1]] - desktop[b[1]]);
+/** The projects at the end of the page, in the order of their divers. The names and the glyphs come from the design source. */
+const CREW = { 'scuba-os': 'https://scubaos.pages.dev/', scubadive: 'https://scubamount.github.io/scubadive/', 'agent-inflight': 'https://scubamount.github.io/agent-inflight/', 'sco-core': 'https://scuba-sc.github.io/sco-core/', 'sc-offline': 'https://github.com/scuba-sc/sc-offline', 'scuba-sc': 'https://github.com/scuba-sc' }, marks = json<{ projects: Array<{ id: string; name: string; geometry: string; print?: string }> }>(`${site}brand/manifest.json`).projects;
+const crew = Object.entries(CREW).map(([id, href]) => { const m = marks.find((x) => x.id === id); if (!m) throw new Error(`site/brand/manifest.json has no ${id}`); return `    <a href="${href}" data-d="${m.print ?? m.geometry}"${id === 'scuba-os' ? ' aria-current="page"' : ''}>${m.name}</a>`; }).join('\n');
 const url = process.env.SITE_URL ?? ''; if (url && !/^https:\/\/[^/]+\/(.*\/)?$/.test(url)) throw new Error('SITE_URL must be like https://example.com/'); if (!url) console.log('SITE_URL is not set: link previews of the published site will have no picture');
 const values: Record<string, string> = {
   url,
@@ -40,7 +43,7 @@ const values: Record<string, string> = {
   cells: Array.from({ length: pieces.total }, (_, i) => `<rect x="${(i % 15) * 10}" y="${Math.floor(i / 15) * 11}" width="9" height="10"${pieces.read.includes(i) ? ' class="read"' : ''}/>`).join(''),
   lanes: LANES.map(([name, h]) => `<li class="lane" data-host="${h}"><span class="who">${name}</span><span class="track"><i class="to-desktop"></i><i class="to-shell"></i></span><span class="when"><b>${ms(desktop[h])} ms</b> <span>shell at ${ms(shell[h])}</span></span></li>`).join('\n'),
   badge: `<svg viewBox="3 15 58 35" aria-hidden="true">${/<\/desc>(.*)<\/svg>/s.exec(text(`${site}brand/badge-dark.svg`))![1]!}</svg>`,  // cut to the edges of the mask
-  ...story(), trialCount: String(uses.trialCount), trials: (uses.trials / 1000).toFixed(1), ten: (uses.ten / 1000).toFixed(2), riscv: (uses.riscv / 1000).toFixed(2), hour: String(uses.hour),
+  crew, ...story(), trialCount: String(uses.trialCount), trials: (uses.trials / 1000).toFixed(1), ten: (uses.ten / 1000).toFixed(2), riscv: (uses.riscv / 1000).toFixed(2), hour: String(uses.hour),
 };
 const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.map(([, h]) => `.lane[data-host=${h}]{--shell:${shell[h] / SCALE};--shell-ms:${shell[h]}ms;--desktop:${desktop[h] / SCALE};--desktop-ms:${desktop[h]}ms}`).join('\n')}\n`;
 
@@ -48,11 +51,26 @@ const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.m
 const fonts = Object.fromEntries([['host', 'host-grotesk/files/host-grotesk-latin-wght-normal'], ['martian', 'martian-mono/files/martian-mono-latin-wght-normal']].map(([k, f]) => [k!, put('assets', k!, 'woff2', readFileSync(`${root}node_modules/@fontsource-variable/${f}.woff2`))]));
 writeFileSync(`${out}assets/fonts-license.txt`, ['host-grotesk', 'martian-mono'].map((f) => text(`${root}node_modules/@fontsource-variable/${f}/LICENSE`)).join('\n\n'));
 const app = readdirSync(`${out}app`), named = (p: string) => `"./${app.find((f) => f.startsWith(p))!}"`;
-const bundle = async (entry: string) => Buffer.from((await build({ entryPoints: [site + entry], bundle: true, format: 'esm', target: ['chrome114', 'firefox125', 'safari17'], minify: true, write: false, legalComments: 'none', define: { VM_WORKER: named('vm-'), RENDER_WORKER: named('render-'), SCALE: String(SCALE) } })).outputFiles[0]!.contents);
+/** drip.js 1.1.0 packs the row where a line starts into bytes. While a picture falls apart that row has a fraction, and the fraction would spoil the end of the line. So the build rounds it. */
+const rows: Plugin = { name: 'whole-rows', setup: (b) => { b.onLoad({ filter: /\/brand\/drip\.js$/ }, ({ path }) => ({ contents: text(path).replace('L=clamp(L,0.,4095.);', 'L=floor(clamp(L,0.,4095.));') })); } };
+const bundle = async (entry: string) => Buffer.from((await build({ entryPoints: [site + entry], bundle: true, format: 'esm', target: ['chrome114', 'firefox125', 'safari17'], minify: true, write: false, legalComments: 'none', plugins: [rows], define: { VM_WORKER: named('vm-'), RENDER_WORKER: named('render-'), SCALE: String(SCALE), GLYPH: JSON.stringify(marks.find((m) => m.id === 'scuba-os')!.print) } })).outputFiles[0]!.contents);
 /** The roles, and the fonts under their hashed names. The styles of the page come after them. */
 const tokens = Object.entries({ 'host-grotesk': fonts.host!, 'martian-mono': fonts.martian! }).reduce((t, [name, f]) => { const from = `url("fonts/${name}.woff2")`; if (!t.includes(from)) throw new Error(`site/brand/tokens.css has no ${from}`); return t.replace(from, `url("${f.replace('assets/', '')}")`); }, text(`${site}brand/tokens.css`));
+/** The name in signal flags on a Flame ground: white and yellow print white, red prints ink, blue prints carbon, and black is the ground. */
+const { flags } = json<{ flags: Record<string, Array<[string, string]>> }>(`${site}brand/flags.json`), TONES: Record<string, string> = { w: '#fff', g: '#fff', f: '#080B0D', s: '#3A4147' };
+const flag = (c: string): string => { if (!flags[c]) throw new Error(`site/brand/flags.json has no ${c}`); return flags[c].filter(([t]) => TONES[t]).map(([t, d]) => `<path fill="${TONES[t]}" d="${d}"/>`).join(''); };
+/** For the side of the computer. That side looks away from the reader, so a flag is wide in this picture and square on the page. */
+const plate = (name: string, wide = 64, high = 6.1): string => {
+  const letters = [...name.toUpperCase()], n = letters.filter((c) => c !== ' ').length, gap = (100 - n * high) / (n + 1 + 0.7 * (letters.length - n)); let y = gap;
+  const g = letters.map((c) => { if (c === ' ') { y += 0.7 * gap; return ''; } const at = y; y += high + gap; return `<g transform="translate(${(100 - wide) / 2} ${at.toFixed(2)}) scale(${wide / 8} ${high / 8})">${flag(c)}</g>`; }).join('');
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>`)}`;
+};
+/** For a band at the edge of a page. */
+const hoist = (name: string): string => `<p class="hoist" aria-hidden="true">${[...name.toUpperCase()].filter((c) => c !== ' ').map((c) => `<svg viewBox="0 0 8 8">${flag(c)}</svg>`).join('')}</p>`;
 const small = async (contents: string) => (await build({ stdin: { contents, loader: 'css' }, minify: true, write: false })).outputFiles[0]!.text;
-const css = await small(tokens + text(`${site}style.css`) + lanes), sans = put('assets', 'computer', 'css', await small(/@font-face\{font-family:"Host Grotesk".*?\}/s.exec(tokens)![0]));
+/** The last screen. This page has it on Flame only, so the picture for a dark ground stays out. */
+const end = text(`${site}brand/crew.css`).replace(/\.sc-crew\.dark::before,\.sc-crew\.dark::after\{[^}]*\}\n/, ''); if (end.includes('crew-dark')) throw new Error('site/brand/crew.css asks for crew-dark.png');
+const css = await small(tokens + end + text(`${site}style.css`).replace('HOIST', () => plate('Scuba OS')) + lanes), sans = put('assets', 'computer', 'css', await small(/@font-face\{font-family:"Host Grotesk".*?\}/s.exec(tokens)![0]));
 Object.assign(values, { fontHost: fonts.host!, fontMartian: fonts.martian!, css: put('assets', 'site', 'css', css), first: put('app', 'first', 'js', await bundle('first.ts')), main: put('app', 'site', 'js', await bundle('main.ts')) });
 /** Capitals of this weight and spacing touch, or nearly touch, in a few pairs, such as E and A. The first letter of each pair gets more room. */
 const open = (html: string) => html.replace(/<(h[12])\b.*?<\/\1>/gs, (h) => h.replace(/>[^<]+/g, (t) => t.replace(/e(?=[avx.])|k(?=[t.])|t(?=w)|y(?=t)|s(?=[st,])|[go](?=o)|o(?=[cs])|u(?=[tx])|r(?=,)/gi, '<span class="sc-open">$&</span>')));
@@ -72,7 +90,8 @@ writeFileSync(`${out}404.html`, open(`<!doctype html>
 </head>
 <body class="lost">
 <header class="bar"><a class="name" href="${base}" aria-label="scuba os, to the front page">${values.badge}<span>scuba os</span></a></header>
-<main><h1><span>This page does not exist.</span> <span>The computer is still here.</span></h1><a class="act" href="${base}">Go to the computer</a></main>
+<main><div class="diver" aria-hidden="true"></div>${hoist('Scuba OS')}<div class="say"><h1><span>No page at</span> <span>this address.</span></h1><a class="act" href="${base}">Go to the computer</a></div></main>
+<script type="module" src="${base}${put('app', 'lost', 'js', await bundle('lost.ts'))}"></script>
 </body>
 </html>
 `));
@@ -92,4 +111,4 @@ writeFileSync(`${out}_headers`, `${headers.trimEnd()}
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 `);
-for (const [k, v] of Object.entries(values)) if (!['log', 'cells', 'lanes', 'tabs', 'jobs', 'tools', 'toolText'].includes(k)) console.log(k.padEnd(14), v);
+for (const [k, v] of Object.entries(values)) if (!['log', 'cells', 'lanes', 'tabs', 'jobs', 'tools', 'toolText', 'crew'].includes(k)) console.log(k.padEnd(14), v);

@@ -9,6 +9,8 @@ test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); p
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 const live = (page: Page) => expect(page.locator('#machine[data-live]')).toBeAttached({ timeout: 40_000 });
 const to = async (page: Page, id: string, share = 0) => { await page.evaluate(([q, s]) => { const e = document.querySelector<HTMLElement>(q as string)!; scrollTo({ top: e.getBoundingClientRect().top + scrollY + (s as number) * (e.offsetHeight - innerHeight), behavior: 'instant' }); }, [id, share] as const); await page.waitForTimeout(900); };
+/** The lines and the prints need WebGL 2. Without it the page has none of them. */
+const drawsLines = (page: Page) => page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
 
 test('the first screen paints before the machine loads, and the machine then starts by itself', async ({ page }) => {
   const early: string[] = []; let painted = false; page.on('request', (r) => { if (!painted && r.url().includes('/images/')) early.push(r.url()); });
@@ -87,8 +89,16 @@ test('the agent session, the contents and the copy buttons work', async ({ page 
   for (const a of await page.locator('a[href^="#"]').all()) expect(await page.locator((await a.getAttribute('href'))!).count(), (await a.getAttribute('href'))!).toBe(1);
 });
 test('each link at the end, and each link of the contents in a low window, can be reached', async ({ page }) => {
-  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); await to(page, '#floor', 1); expect(await page.evaluate(() => [...document.querySelectorAll('#floor a')].filter((a) => { const b = a.getBoundingClientRect(); return !a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }).map((a) => a.textContent))).toEqual([]);  // the large name must not lie over a link
+  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); await to(page, '#floor', 1); expect(await page.locator('#floor a').count()).toBe(14); for (const a of await page.locator('#floor a').all()) { await a.scrollIntoViewIfNeeded(); expect(await a.evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 20)); }), (await a.textContent())!).toBe(true); }  // neither the large name nor a picture lies over a link
   await page.setViewportSize({ width: 844, height: 390 }); await page.locator('.menu').click(); await page.locator('#contents a').last().scrollIntoViewIfNeeded(); await expect(page.locator('#contents a').last()).toBeInViewport({ ratio: 1 });
+});
+test('the crew at the end has one link for each project, and leaves room for the scrollbar', async ({ page }) => {
+  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); const crew = page.getByRole('navigation', { name: 'Scuba Labs projects' }); expect(await crew.locator('a').evaluateAll((l) => l.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')]))).toEqual([['Scuba OS', 'https://scubaos.pages.dev/', 'page'], ['Scubadive', 'https://scubamount.github.io/scubadive/', null], ['Agent Inflight', 'https://scubamount.github.io/agent-inflight/', null], ['SCO Core', 'https://scuba-sc.github.io/sco-core/', null], ['SC Offline', 'https://github.com/scuba-sc/sc-offline', null], ['Scuba-SC', 'https://github.com/scuba-sc', null]]);
+  for (const [width, height] of [[1280, 844], [390, 844], [320, 568]] as const) { await page.setViewportSize({ width, height }); await to(page, '#floor', 1); expect(await page.evaluate(() => { scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }); const b = (q: string) => document.querySelector(q)!.getBoundingClientRect(), all = [...document.querySelectorAll('.sc-crew a')].map((a) => a.getBoundingClientRect()); return { rail: b('.sc-crew').right <= b('.gauge .line').left + 1, name: b('.sc-name').right <= b('.gauge .line').left, links: all.every((r) => r.left >= 0 && r.width > 90 && r.height > 44), end: Math.abs(b('#floor').bottom - innerHeight) < 1 }; }), `at ${width}`).toEqual({ rail: true, name: true, links: true, end: true }); }
+});
+test('a wrong address gets a page with a way back', async ({ page }) => {
+  await page.goto('/404.html'); await expect(page.getByRole('heading', { name: 'No page at this address.' })).toBeVisible(); await expect(page.locator('.lost .diver')).toHaveAttribute('aria-hidden', 'true'); if (await drawsLines(page)) await expect(page.locator('.lost .diver canvas')).toBeVisible(); await expect(page.getByRole('link', { name: 'Go to the computer' })).toBeInViewport({ ratio: 1 });
+  for (const [width, height] of [[320, 568], [390, 844], [844, 390], [1920, 1080]] as const) { await page.setViewportSize({ width, height }); expect(await page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, document.querySelector('h1')!.getBoundingClientRect().right <= document.querySelector('.hoist')!.getBoundingClientRect().left]), `at ${width}`).toEqual([true, true]); }
 });
 test('on a phone, no part of the computer leaves the window', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/'); await expect(page.locator('html.go')).toBeAttached();

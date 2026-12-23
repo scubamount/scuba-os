@@ -239,7 +239,7 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
 </section>
 </main>
 
-<footer class="floor" id="floor">
+<footer class="floor sc-end" id="floor">
   <div class="wrap">
     <p class="ran" id="ran">Close this tab and the computer stops.</p>
     <ul>
@@ -252,8 +252,12 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
       <li><a href="assets/fonts-license.txt">Font licenses</a></li>
       <li><a href="https://scubalabs.pages.dev/">Part of Scuba Labs</a></li>
     </ul>
-    <div class="sign"><p class="big" id="big" aria-hidden="true">Scuba <span>O</span>S</p></div>
+    <div class="sign"><p class="sc-name" id="big" aria-hidden="true">Scuba <span>O</span>S</p></div>
   </div>
+  <nav class="sc-crew" aria-label="Scuba Labs projects">
+    <canvas aria-hidden="true"></canvas>
+{{crew}}
+  </nav>
 </footer>
 <script type="module" src="{{main}}"></script>
 </body>

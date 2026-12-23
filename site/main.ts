@@ -1,6 +1,7 @@
 /** The page around the machine: it takes the computer apart as you scroll, and lets you use it, break it and put it back. */
 import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox } from '../web/src/browser.ts';
 import { compose, SIZE } from './scene.ts';
+import './brand/crew.js';
 declare const SCALE: number;  // milliseconds across the bars, set by the build
 declare global { interface Window { scuba?: Sandbox } }
 const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector<T>(q)!, $$ = <T extends Element = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];
