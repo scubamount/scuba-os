@@ -161,8 +161,32 @@ test('on a phone, no part of the computer leaves the window', async ({ page }) =
   for (const share of [0.3, 0.43, 0.56, 0.69, 0.81]) { await to(page, '#top', share); expect(await page.evaluate(() => [...document.querySelectorAll('.plate .corner, .plate .post')].map((e) => e.getBoundingClientRect()).filter((b) => b.left < 0 || b.right > innerWidth).length), `at ${share}`).toBe(0); }
 });
 test('each use leads to its own session', async ({ page }) => {
-  await page.goto('/'); const links = page.locator('#uses a[data-job]'); expect(await links.count()).toBe(4);
+  await page.goto('/'); const links = page.locator('#uses a[data-job]'); expect(await links.count()).toBe(5);
   for (const a of await links.all()) { const id = (await a.getAttribute('data-job'))!; await a.click(); await expect(page.locator('.job:visible')).toHaveCount(1); await expect(page.locator(`.job[data-job=${id}]`)).toBeVisible(); await expect(page.locator(`[data-tab=${id}]`)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.jobs')).toBeInViewport(); }
+});
+const tab = (page: Page) => page.locator('.jobs [aria-pressed=true]').getAttribute('data-tab'), step = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.job[data-on] .calls button')].findIndex((b) => b.hasAttribute('aria-current')));
+test('the sessions follow each other, and the page stands still', async ({ page }) => {
+  await page.goto('/'); await to(page, '#agents'); await page.locator('.jobs').evaluate((e) => scrollBy({ top: e.getBoundingClientRect().top - 90, behavior: 'instant' })); const place = () => page.evaluate(() => { const b = document.querySelector('#session')!.getBoundingClientRect(); return [scrollY, Math.round(b.top), Math.round(b.height)]; }), before = await place(); expect(await tab(page)).toBe('gui');
+  await expect.poll(() => tab(page), { timeout: 20_000 }).toBe('bug'); expect(await step(page)).toBe(0); await expect(page.locator('.job:visible')).toHaveCount(1); expect(await place()).toEqual(before);
+  await page.locator('#session').hover({ position: { x: 300, y: 400 } }); await page.waitForTimeout(400); const held = await step(page); await page.waitForTimeout(3600); expect(await step(page)).toBe(held); await page.mouse.move(2, 200); await expect.poll(() => step(page), { timeout: 5000 }).not.toBe(held);
+  await page.locator('#pause').click(); await page.mouse.move(2, 200); const now = await step(page); await page.waitForTimeout(3600); expect(await step(page)).toBe(now);
+});
+test('a session that the visitor picked stays, and its address leads to it', async ({ page }) => {
+  await page.goto('/#demo-sh'); await expect.poll(() => tab(page)).toBe('sh'); await expect(page.locator('.jobs')).toBeInViewport(); await page.locator('[data-tab=sh]').blur(); await page.mouse.move(2, 200);
+  await expect.poll(() => step(page), { timeout: 25_000, intervals: [200] }).toBe(4); await expect.poll(() => step(page), { timeout: 9000, intervals: [200] }).toBe(0); expect(await tab(page)).toBe('sh');
+  await page.locator('[data-tab=risk]').click(); expect(new URL(page.url()).hash).toBe('#demo-risk'); await page.evaluate(() => { location.hash = '#demo-bug'; }); await expect.poll(() => tab(page)).toBe('bug'); await expect(page.locator('.jobs')).toBeInViewport();
+});
+test('the climb and the scores on the page are the recorded ones', async ({ page }) => {
+  const read = (f: string) => JSON.parse(readFileSync(new URL(`../../site/${f}`, import.meta.url), 'utf8')), climb = read('climb.json'), score = read('score.json'); await page.goto('/');
+  await expect(page.locator('.gain b')).toHaveText(String(climb.end.times)); await expect(page.locator('.rounds > li')).toHaveCount(climb.generations.length + 1); const all = climb.generations.flatMap((g: { tries: Array<{ verdict: string }> }) => g.tries);
+  await expect(page.locator('.rounds [data-end]')).toHaveCount(all.length); for (const [k, v] of [['kept', 'kept'], ['wrong', 'wrong']] as const) await expect(page.locator(`.rounds [data-end=${k}]`)).toHaveCount(all.filter((t: { verdict: string }) => t.verdict === v).length);
+  await expect(page.locator('.table > li')).toHaveCount(score.agents.length); await expect(page.locator('.tally [data-right]')).toHaveCount(score.agents.flatMap((a: { tries: Array<{ passed: boolean }> }) => a.tries).filter((t: { passed: boolean }) => t.passed).length);
+});
+test('a reader can take the lesson, get it wrong, get it right, and reset the computer', async ({ page }) => {
+  await page.goto('/'); await live(page); await page.locator('#lesson').scrollIntoViewIfNeeded(); await page.waitForTimeout(900); const run = (i: number) => page.locator('#lesson ol button').nth(i).click(), said = page.locator('#said'), done = page.locator('#lesson [data-done]');
+  await run(0); await expect(said).toContainText('rice 4'); await run(1); await expect(said).toContainText('bread 4'); await run(2); await expect(said).toContainText('Not yet. Tea is still on the list.'); await expect(done).toHaveCount(2);
+  await page.locator('#own').click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type("sed -i 's/tea/coffee/' shop.txt; cat shop.txt"); await page.keyboard.press('Enter'); await expect(said).toContainText('Right. Coffee is on the list.'); await expect(done).toHaveCount(3);
+  await page.locator('#reset').click(); await expect(said).toContainText(/Back at the first step, in [\d.,]+ ms/); await expect(done).toHaveCount(0); await run(0); await expect(said).toContainText('tea 3'); await expect(said).toContainText('rice 4');
 });
 test('a script that sleeps for an hour does not take an hour', async ({ page }) => {
   await page.goto('/computer/'); const r = await page.evaluate(async () => { const { launch } = await import(new URL('../app/scuba.js', location.href).href) as typeof import('../../web/src/browser.ts'), vm = await launch({ mode: 'shell', clock: 'virtual' }), a = performance.now(), x = await vm.exec('a=$(date +%s); sleep 3600; b=$(date +%s); echo $((b-a))', { timeoutMs: 8_000_000 }); vm.kill(); return { out: x.stdout, ms: performance.now() - a }; }); expect(r.out).toBe('3600\n'); expect(r.ms).toBeLessThan(5000);

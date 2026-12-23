@@ -90,19 +90,21 @@
   <div class="wrap">
     <div class="say">
       <h2 data-in>What it is good for</h2>
-      <p class="lead" data-in>Ten jobs, for your agent or for you.</p>
+      <p class="lead" data-in>Twelve jobs, for your agent or for you.</p>
     </div>
     <ul>
       <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in a machine of its own.</p><a href="#agents" data-job="sh">See it test a script</a></li>
       <li data-in><h3>Break things on purpose</h3><p>Take a snapshot, try <code>rm -rf</code>, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
+      <li data-in><h3>Keep a bug as it happened</h3><p>Take a snapshot of the broken machine, and fix a copy. The original stays broken.</p><a href="#agents" data-job="bug">See it fix a backup</a></li>
       <li data-in><h3>Look inside an installer</h3><p>Find each file that a script makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
       <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines, and keep the winner.</p><a href="#copies">See both copies</a></li>
+      <li data-in><h3>Let it climb</h3><p>Keep the best script, copy its machine, and try again until nothing gets faster.</p><a href="#climb">See every round</a></li>
       <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
-      <li data-in><h3>Score an agent fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">See the steps</a></li>
+      <li data-in><h3>Score an agent fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="#score">See {{scoreAgents}} agents</a></li>
       <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in {{hour}}&nbsp;ms.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See the clock option</a></li>
       <li data-in><h3>Do one job, then throw it away</h3><p>Ten new machines, all at once, in {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
       <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in {{riscv}}&nbsp;s, with the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See the two commands</a></li>
-      <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. Visitors install nothing.</p><a href="#start">See the code</a></li>
+      <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. Visitors install nothing.</p><a href="#lesson">Take the lesson</a></li>
     </ul>
   </div>
 </section>
@@ -132,10 +134,44 @@
     echo "$l" &gt;&gt; out.txt
 done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a snapshot, in {{snapTime}}.</p></div>
       <i class="fork" aria-hidden="true"></i>
-      <div class="branch kept"><h3>First copy</h3><p>Running in {{copyA}}</p><pre>awk '!seen[$0]++' in.txt</pre><p class="time">{{timeA}} s</p><p class="end">Same output. Kept.</p></div>
-      <div class="branch lost-one"><h3>Second copy</h3><p>Running in {{copyB}}</p><pre>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</pre><p class="time">{{timeB}} s</p><p class="end">Same output. Deleted.</p></div>
+      <div class="branch kept"><h3>First copy</h3><p>Running in {{copyA}}</p><pre>awk '!seen[$0]++' in.txt</pre><p class="time">{{timeA}} s</p><p class="end">Same output on this file. Kept.</p></div>
+      <div class="branch lost-one"><h3>Second copy</h3><p>Running in {{copyB}}</p><pre>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</pre><p class="time">{{timeB}} s</p><p class="end">Same output on this file. Deleted.</p></div>
     </div>
     <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Read every call of this session, and of the others</a></p>
+  </div>
+</section>
+
+<section class="climb" id="climb" data-ask="use">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-in>Keep the winner, go again</h2>
+      <p class="lead" data-in>Each round copies the best machine and tries {{climbCopies}} new scripts, one in each copy. The test stays outside, so no script can change it. Fast but wrong is out.</p>
+    </div>
+    <div class="board" data-in>
+      {{stairs}}
+      <ol class="rounds">
+        <li><h3>Start</h3><ul><li><b>The slow script from above</b><span>Its answers are the test.</span></li><li class="out"><b>The quick one from above</b><span>Out. Wrong on a line that starts with a space.</span></li></ul></li>
+{{rounds}}
+      </ol>
+    </div>
+    <div class="won" data-in>
+      <p class="gain"><b>{{climbTimes}}</b> times faster in {{climbRounds}} rounds, {{climbSeconds}} and {{climbCost}}. {{climbWhy}}</p>
+      <div class="origin"><h3>{{climbTitle}}</h3><pre tabindex="0">{{climbScript}}</pre></div>
+    </div>
+    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#hill-climb">Read every script, its test and its limits</a></p>
+  </div>
+</section>
+
+<section class="score" id="score" data-ask="use">
+  <div class="wrap">
+    <div class="head">
+      <h2 data-in>Same job, same start</h2>
+      <p class="lead" data-in>Score agents fairly. Each of these {{scoreMachines}} tries got its own copy of one snapshot, and the same test judged the script that it left behind.</p>
+    </div>
+    <ol class="table" data-in>
+{{scoreRows}}
+    </ol>
+    <p class="source">Middle of {{scoreTries}} tries. The job: write a script that is at least {{scoreTimes}} times faster and gives exactly the same answer. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#same-job-same-start">Read the job and every script</a></p>
   </div>
 </section>
 
@@ -220,6 +256,15 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
       <li data-in><div><h3>Put it in your page</h3><p>The same machine, from JavaScript. Change the command and run it here.</p></div><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
 createScreen(canvas).attach(vm);
 await vm.exec('<span id="command" role="textbox" aria-label="Command to run in the computer">uname -a</span>');</code><button type="button" class="copy" data-copy="c4">Copy</button><button type="button" class="copy go-run" id="run">Run</button><output class="answer-box" id="answer" hidden></output></div></li>
+      <li data-in id="lesson"><div><h3>Put a lesson around it</h3><p>Your reader tries each step in a real computer. This one is the computer of this page, and a reset takes all of it back to the first step.</p></div><div class="lesson">
+        <ol>
+          <li><p>Read a list.</p><div class="line"><code>cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
+          <li><p>Change rice to bread.</p><div class="line"><code>sed -i 's/rice/bread/' shop.txt; cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
+          <li><p>Now you: change tea to coffee.</p><div class="line"><code><span class="own" id="own" role="textbox" aria-label="Your command for the third step">sed -i 's/rice/bread/' shop.txt; cat shop.txt</span></code><button type="button" class="copy go-run">Run</button></div></li>
+        </ol>
+        <output class="answer-box" id="said" hidden></output>
+        <p class="acts"><button type="button" class="quiet" id="reset" disabled>Reset the computer</button></p>
+      </div></li>
       <li data-in><div><h3>Open it in a tab</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="quiet" href="computer/">Open the computer</a></p></li>
     </ol>
   </div>

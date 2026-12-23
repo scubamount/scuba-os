@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } f
 import { fileURLToPath } from 'node:url';
 import { build, type Plugin } from 'esbuild';
 import { story } from './agent-story.ts';
+import { climbStyles, experiments } from './experiment-story.ts';
 
 const root = fileURLToPath(new URL('../../', import.meta.url)), site = `${root}site/`, dist = `${root}dist/`, out = `${root}dist-site/`;
 const text = (f: string) => readFileSync(f, 'utf8'), json = <T>(f: string) => JSON.parse(text(f)) as T;
@@ -43,9 +44,9 @@ const values: Record<string, string> = {
   cells: Array.from({ length: pieces.total }, (_, i) => `<rect x="${(i % 15) * 10}" y="${Math.floor(i / 15) * 11}" width="9" height="10"${pieces.read.includes(i) ? ' class="read"' : ''}/>`).join(''),
   lanes: LANES.map(([name, h]) => `<li class="lane" data-host="${h}"><span class="who">${name}</span><span class="track"><i class="to-desktop"></i><i class="to-shell"></i></span><span class="when"><b>${ms(desktop[h])} ms</b> <span>shell at ${ms(shell[h])}</span></span></li>`).join('\n'),
   badge: `<svg viewBox="3 15 58 35" aria-hidden="true">${/<\/desc>(.*)<\/svg>/s.exec(text(`${site}brand/badge-dark.svg`))![1]!}</svg>`,  // cut to the edges of the mask
-  crew, ...story(), trialCount: String(uses.trialCount), trials: (uses.trials / 1000).toFixed(1), ten: (uses.ten / 1000).toFixed(2), riscv: (uses.riscv / 1000).toFixed(2), hour: String(uses.hour),
+  crew, ...story(), ...experiments(), trialCount: String(uses.trialCount), trials: (uses.trials / 1000).toFixed(1), ten: (uses.ten / 1000).toFixed(2), riscv: (uses.riscv / 1000).toFixed(2), hour: String(uses.hour),
 };
-const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.map(([, h]) => `.lane[data-host=${h}]{--shell:${shell[h] / SCALE};--shell-ms:${shell[h]}ms;--desktop:${desktop[h] / SCALE};--desktop-ms:${desktop[h]}ms}`).join('\n')}\n`;
+const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.map(([, h]) => `.lane[data-host=${h}]{--shell:${shell[h] / SCALE};--shell-ms:${shell[h]}ms;--desktop:${desktop[h] / SCALE};--desktop-ms:${desktop[h]}ms}`).join('\n')}\n${climbStyles()}`;
 
 // ---- files
 const fonts = Object.fromEntries([['host', 'host-grotesk/files/host-grotesk-latin-wght-normal'], ['martian', 'martian-mono/files/martian-mono-latin-wght-normal']].map(([k, f]) => [k!, put('assets', k!, 'woff2', readFileSync(`${root}node_modules/@fontsource-variable/${f}.woff2`))]));
@@ -111,4 +112,4 @@ writeFileSync(`${out}_headers`, `${headers.trimEnd()}
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 `);
-for (const [k, v] of Object.entries(values)) if (!['log', 'cells', 'lanes', 'tabs', 'jobs', 'tools', 'toolText', 'crew'].includes(k)) console.log(k.padEnd(14), v);
+for (const [k, v] of Object.entries(values)) if (!['log', 'cells', 'lanes', 'tabs', 'jobs', 'tools', 'toolText', 'crew', 'stairs', 'rounds', 'climbScript', 'scoreRows'].includes(k)) console.log(k.padEnd(14), v);

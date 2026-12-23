@@ -58,7 +58,7 @@ This is Claude Code with a real request. The calls, the pictures and the times a
   <img src="docs/media/copies.webp" width="100%" alt="The slow script takes 7.52 seconds. After a snapshot there are two copies. The first copy uses awk, takes 0.06 seconds, and is kept. The second copy uses sort, takes 0.40 seconds, and is deleted.">
 </picture>
 
-A machine has no network until you name a host with `--allow <host>`. [The guide for agents](docs/MCP.md) has the tools, the setup and the limits, and [every call of five sessions](docs/agent-sessions.md) is there to read.
+A machine has no network until you name a host with `--allow <host>`. [The guide for agents](docs/MCP.md) has the tools, the setup and the limits, and [every call of six sessions](docs/agent-sessions.md) is there to read.
 
 ## What it is good for
 
@@ -66,10 +66,12 @@ A machine has no network until you name a host with `--allow <host>`. [The guide
 |---|---|
 | Let an agent run commands, edit files and test scripts away from your real computer | [A session](docs/MCP.md#test-a-script) |
 | Break things on purpose, then go back | [A session](docs/MCP.md#break-things-on-purpose) |
+| Keep a bug as it happened, and fix it in a copy | [A session](docs/MCP.md#keep-a-bug-as-it-happened) |
 | See what an install script changes before you run it | [A session](docs/MCP.md#look-inside-an-installer) |
 | Try two fixes from one snapshot | [A session](docs/MCP.md#compare-two-fixes) |
+| Let scripts compete, round after round, until nothing gets faster | [Every round](docs/experiments.md#hill-climb) |
 | Test a program with windows, while your own desktop stays as it is | [A session](docs/MCP.md#test-a-program-with-windows) |
-| Score an agent, or repeat a test, from the same start: 100 trials in 1.2 s | [How](docs/MCP.md#repeat-a-test-from-the-same-start) |
+| Score agents, or repeat a test, from the same start: 100 trials in 1.2 s | [Three agents](docs/experiments.md#same-job-same-start) |
 | Skip the waiting: a script that sleeps for an hour is done in 31 ms | [How](docs/MCP.md#skip-the-waiting) |
 | Do one job in a new machine: ten at once in 0.15 s | [`scuba run`](docs/MCP.md#do-one-job-then-throw-it-away) |
 | Test a RISC-V build without the hardware | [How](docs/MCP.md#try-a-risc-v-build) |
@@ -146,6 +148,7 @@ The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the me
 | To learn about | Read |
 |---|---|
 | How to give it to an agent | [docs/MCP.md](docs/MCP.md) |
+| A hill climb and a comparison of agents, with every step | [docs/experiments.md](docs/experiments.md) |
 | The parts, and how they work together | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | The decisions, and their reasons | [docs/adr](docs/adr) |
 | How to build, test and change it | [CONTRIBUTING.md](CONTRIBUTING.md) |

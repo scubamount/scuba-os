@@ -174,15 +174,20 @@ function draw(force = false): void {
 }
 watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
 
-// ---- agents: one session at a time, one step at a time
-const asked = $$('.job'), tabs = $$<HTMLButtonElement>('.jobs button[aria-pressed]'), pause = $<HTMLButtonElement>('#pause'), session = $('#session'); let job = 0, step = 0, timer = 0, held = false, paused = still;
-const steps = () => [...asked[job]!.querySelectorAll<HTMLButtonElement>('.calls button')], backs = () => [...asked[job]!.querySelectorAll<HTMLElement>('.back')]; step = steps().findIndex((b) => b.hasAttribute('aria-current'));
+// ---- agents: one session at a time, one step at a time, and then the next session
+const asked = $$('.job'), tabs = $$<HTMLButtonElement>('.jobs button[aria-pressed]'), pause = $<HTMLButtonElement>('#pause'), session = $('#session'); let job = 0, step = 0, timer = 0, held = false, paused = still, chosen = false;  // chosen: the visitor picked a session, so it stays
+const steps = () => [...asked[job]!.querySelectorAll<HTMLButtonElement>('.calls button')], backs = () => [...asked[job]!.querySelectorAll<HTMLElement>('.back')], ready = (j = job) => { for (const i of asked[j]!.querySelectorAll('img')) i.loading = 'eager'; }, first = () => steps().findIndex((b) => b.hasAttribute('aria-current')); step = first();
+function turn(j: number): void { job = j; tabs.forEach((x, k) => { x.setAttribute('aria-pressed', String(k === j)); }); asked.forEach((x, k) => { x.toggleAttribute('data-on', k === j); }); step = first(); ready(); }
 function show(i: number): void { step = i; steps().forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); backs().forEach((b, j) => { b.toggleAttribute('data-on', i === j); }); }
-const tick = () => { clearTimeout(timer); const all = steps(); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) show((step + 1) % all.length); tick(); }, step === all.length - 1 ? 5200 : backs()[step]!.matches('pre') || all[step]!.textContent!.startsWith('act') ? 3000 : 1300); };
-const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play' : 'Pause'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; show((step + 1) % steps().length); tick(); } };  // the pointer is on the button, and that must not hold the session
-const ready = () => { for (const i of asked[job]!.querySelectorAll('img')) i.loading = 'eager'; };
-tabs.forEach((t, j) => { t.onclick = () => { job = j; tabs.forEach((x, k) => { x.setAttribute('aria-pressed', String(k === j)); }); asked.forEach((x, k) => { x.toggleAttribute('data-on', k === j); }); step = steps().findIndex((b) => b.hasAttribute('aria-current')); if (!paused) { held = false; show(0); tick(); } ready(); }; });
-for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); $(`[data-tab=${a.dataset.job}]`).click(); session.scrollIntoView(); $(`[data-tab=${a.dataset.job}]`).focus({ preventScroll: true }); held = false; });
+/** After its last step a session makes room for the next one. It repeats when the visitor picked it, or wants less motion. */
+const tick = () => { clearTimeout(timer); const all = steps(), last = step === all.length - 1, next = (job + 1) % asked.length; if (last) ready(next); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) { if (last && !chosen && !calm() && tabs[0]!.getBoundingClientRect().top > 0) turn(next); show(last ? 0 : step + 1); } tick(); }, last ? 5200 : backs()[step]!.matches('pre') || all[step]!.textContent!.startsWith('act') ? 3000 : 1300); };
+const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play' : 'Pause'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; chosen = false; show((step + 1) % steps().length); tick(); } };  // the pointer is on the button, and that must not hold the session
+/** The address of the page names the session that the visitor picked, so a link can share it. */
+function pick(id: string): void { chosen = true; turn(asked.findIndex((x) => x.dataset.job === id)); if (!paused) { held = false; show(0); tick(); } history.replaceState(null, '', `#demo-${id}`); }
+function visit(id: string): void { pick(id); session.scrollIntoView(); $(`[data-tab=${id}]`).focus({ preventScroll: true }); held = false; }
+const linked = () => { const id = /^#demo-(\w+)$/.exec(location.hash)?.[1]; if (id && asked.some((x) => x.dataset.job === id)) visit(id); }; addEventListener('hashchange', linked); linked();
+for (const t of tabs) t.onclick = () => pick(t.dataset.tab!);
+for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); visit(a.dataset.job!); });
 asked.forEach((x) => { x.querySelectorAll<HTMLButtonElement>('.calls button').forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; }); });  // a step that the visitor chose stays
 session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
 watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
@@ -191,13 +196,25 @@ watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); 
 for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const code = $(`#${b.dataset.copy}`); try { await navigator.clipboard.writeText(code.textContent!); b.textContent = 'Copied'; } catch { getSelection()!.selectAllChildren(code); b.textContent = 'Selected'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
 
 // ---- one command, from the page, in the computer
-const command = $('#command'), go = $<HTMLButtonElement>('#run'), answer = $('#answer'); command.setAttribute('contenteditable', 'plaintext-only'); command.spellcheck = false; if (command.contentEditable !== 'plaintext-only') command.contentEditable = 'true';
-go.onclick = async () => {
-  if (isOff(go)) return; const text = command.textContent!.replace(/\s+/g, ' ').trim(); if (!text) { command.focus(); return; } off(go, true); answer.hidden = false; if (gone) { answer.textContent = 'You deleted the system. Put it back in the section above first.'; off(go, false); return; } if (jobs) { answer.textContent = 'The computer is deleting its files at the moment. Try again when it is done.'; off(go, false); return; } let began = false; if (!vm) answer.textContent = 'Starting the computer.';
-  try { const m = await start(), t = performance.now(); began = true; const r = await m.exec(text, { timeoutMs: 20_000 }), ms = performance.now() - t, b = document.createElement('b'), out = (r.stdout + r.stderr).trimEnd(); b.textContent = r.timedOut ? 'Stopped after 20 seconds' : `Exit code ${r.exitCode}, in ${short(ms)} ms`; answer.replaceChildren(b, out.length > 4000 ? `${out.slice(0, 4000)}\n(cut here)` : out || '(no output)'); }
-  catch (e) { answer.textContent = vm ? (e as Error).message : began ? 'The computer stopped. Run it again to start a new one.' : 'The computer did not start. Try again.'; } finally { off(go, false); }
-};
-command.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click(); } });
+const command = $('#command'), go = $<HTMLButtonElement>('#run'), answer = $('#answer'), editable = (e: HTMLElement) => { e.setAttribute('contenteditable', 'plaintext-only'); e.spellcheck = false; if (e.contentEditable !== 'plaintext-only') e.contentEditable = 'true'; }; editable(command);
+/** Runs a command and writes its result into a box. Says why when it cannot. */
+async function order(text: string, box: HTMLElement, button: HTMLElement, o: { cwd?: string; first?: (m: Sandbox) => Promise<void> } = {}): Promise<Sandbox | undefined> {
+  off(button, true); box.hidden = false; const why = gone ? 'You deleted the system. Put it back in the section above first.' : jobs ? 'The computer is deleting its files at the moment. Try again when it is done.' : ''; if (why) { box.textContent = why; off(button, false); return undefined; } let began = false; if (!vm) box.textContent = 'Starting the computer.';
+  try { const m = await start(); began = true; await o.first?.(m); const t = performance.now(), r = await m.exec(text, { timeoutMs: 20_000, ...(o.cwd ? { cwd: o.cwd } : {}) }), ms = performance.now() - t, b = document.createElement('b'), out = (r.stdout + r.stderr).trimEnd(); b.textContent = r.timedOut ? 'Stopped after 20 seconds' : `Exit code ${r.exitCode}, in ${short(ms)} ms`; box.replaceChildren(b, out.length > 4000 ? `${out.slice(0, 4000)}\n(cut here)` : out || '(no output)'); return m; }
+  catch (e) { box.textContent = vm ? (e as Error).message : began ? 'The computer stopped. Run it again to start a new one.' : 'The computer did not start. Try again.'; return undefined; } finally { off(button, false); }
+}
+const typed = (e: HTMLElement) => e.textContent!.replace(/\s+/g, ' ').trim(), onEnter = (e: HTMLElement, f: () => void) => e.addEventListener('keydown', (k) => { if (k.key === 'Enter') { k.preventDefault(); f(); } });
+go.onclick = () => { if (isOff(go)) return; const text = typed(command); if (text) void order(text, answer, go); else command.focus(); }; onEnter(command, () => go.click());
+
+// ---- a lesson. Before its first step it takes a snapshot, and a reset goes back to that.
+const lesson = $$('#lesson ol > li'), own = $('#own'), said = $('#said'), reset = $<HTMLButtonElement>('#reset'), example = own.textContent!; let origin: { m: Sandbox; id: string } | undefined; editable(own); off(reset, true); reset.disabled = false;
+lesson.forEach((li, i) => { const b = li.querySelector('button')!; b.onclick = async () => {
+  if (isOff(b)) return; const text = typed(li.querySelector('code')!); if (!text) { own.focus(); return; } mine = true; li.append(said);
+  const m = await order(text, said, b, { cwd: '/root', first: async (m) => { await playing; if (origin?.m !== m) { origin = { m, id: (await m.snapshot('Lesson')).id }; for (const x of lesson) x.removeAttribute('data-done'); } } }); if (!m) return; off(reset, false);
+  const has = await m.exec('cat shop.txt', { cwd: '/root' }).then((r) => r.stdout, () => ''), right = [has !== '', /^bread /m.test(has), /^coffee /m.test(has) && !/^tea /m.test(has)][i]!; li.toggleAttribute('data-done', right); if (i === 2) said.querySelector('b')!.textContent = right ? 'Right. Coffee is on the list.' : 'Not yet. Tea is still on the list.';
+}; });
+onEnter(own, () => lesson[2]!.querySelector('button')!.click());
+reset.onclick = async () => { if (isOff(reset) || !origin) return; off(reset, true); try { if (origin.m !== vm || jobs || gone) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
 
 // ---- entrances
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
