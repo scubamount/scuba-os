@@ -352,10 +352,11 @@ html:not(.js) { scrollbar-width: auto; }
 }
 /* 404.html: the diver looks for the page, and the name of the site hangs at the edge in signal flags. */
 .lost { --band: clamp(40px, 5.4vw, 96px); }
-.lost main { position: relative; display: grid; align-items: end; height: max(100vh, 360px); height: max(100svh, 360px); padding: var(--bar) calc(var(--band) + 24px) clamp(22px, 3vw, 44px) var(--edge); overflow: clip; }
+.lost main { position: relative; display: grid; align-items: end; height: max(100vh, 300px); height: max(100svh, 300px); padding: var(--bar) calc(var(--band) + 24px) clamp(22px, 3vw, 44px) var(--edge); overflow: clip; }
 .lost .say { position: relative; } .lost h1 { font-size: min(11.4vw, 21svh); line-height: .86; margin: 0 0 clamp(20px, 2.4vw, 36px) -.035em; }
-.lost .diver { position: absolute; inset: var(--bar) var(--band) 0 0; overflow: clip; } .lost .diver canvas { image-rendering: pixelated; } .lost .diver:not(.live) canvas { visibility: hidden; }
+.lost .diver { position: absolute; inset: var(--bar) var(--band) 0 0; overflow: clip; } .lost .diver canvas, .lost .over { image-rendering: pixelated; } .lost .over { position: absolute; z-index: 1; left: 0; top: var(--bar); pointer-events: none; } .lost .diver:not(.live) canvas { visibility: hidden; }
 /* The still print: without scripts, and without WebGL. */
 .lost .diver:not(.live) { background: url("lost.png") 60% 0 / auto 100% no-repeat; image-rendering: pixelated; }
 .hoist { position: absolute; inset: var(--bar) 0 0 auto; width: var(--band); display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding-block: clamp(16px, 2.4vh, 26px); background: var(--sc-accent); } .hoist svg { width: 62%; }
-@media (max-width: 760px), (max-aspect-ratio: 1/1) { .lost h1 { font-size: min(14.4vw, 13svh); } .lost h1 > span { white-space: normal; } .lost .diver:not(.live) { background-position: 50% 0; } }
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) { .lost h1 { font-size: min(11.4vw, 21svh, (100vw - 300px) / 6.6); } .lost .diver:not(.live) { background-position: calc(100% + 110px) 0; } }  /* the diver stands beside the words */
+@media (max-width: 760px) and (min-height: 501px), (max-aspect-ratio: 1/1) { .lost h1 { font-size: min(14.4vw, 13svh); } .lost h1 > span { white-space: normal; } .lost .diver:not(.live) { background-position: 50% 0; } }
