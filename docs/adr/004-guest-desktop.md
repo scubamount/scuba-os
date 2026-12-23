@@ -49,4 +49,7 @@ Each change is one file in `guest/patches/`. Each fixes a problem that a test sh
 | `jwm-clock.patch` | JWM drew the clock about three times a second. The desktop was never idle, so `waitForIdle` timed out | Draws it only when the text changes |
 | `jwm-motion.patch` | JWM took motion events from behind a button press, and dropped the newest position during a grab | Keeps the order of events |
 
-One upstream bug has a workaround and no patch. The BusyBox shell asks the terminal for the cursor position. With the cursor in column 2, 3 or 5 of row 1, it reads the answer as a key and drops the text that was typed after it. Our prompt is wider than that.
+Two faults between BusyBox and the terminal have a workaround in `/etc/profile` and no patch.
+
+- The BusyBox shell asks the terminal for the cursor position. With the cursor in column 2, 3 or 5 of row 1, it reads the answer as a key and drops the text that was typed after it. Our prompt is wider than that.
+- `st` sends the usual codes for Delete and Insert only after a program turns on its keypad mode. BusyBox never does. It did not know the other codes, and dropped the text that was typed after them. Our prompt turns the mode on. Three limits remain. A BusyBox program that runs in `st` without a shell, such as `st -e vi`, does not get it. With a prompt of a person's own, the mode stays off after a program that turns it off, such as nano. After Ctrl+Shift+Num Lock, a switch of `st` itself, Enter on the keypad does not run a command. A rule in the compose file of X would also give `st` the right codes, but each program that takes text through the X input method would then get the code as text, and no Delete key.

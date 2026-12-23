@@ -25,6 +25,14 @@ test('the terminal opens from the taskbar and takes keyboard input', async () =>
   await vm.exec('kill $(cat /tmp/busy)');
   assert.equal(await vm.readText('/tmp/typed'), 'Typed: ~!@#$%^&*()_+{}|:<>?\nriscv64\n');
 });
+test('Delete works at each prompt of the terminal, and Delete and Insert work in vi', async () => {
+  // Only in its keypad mode does st send codes for these keys that BusyBox knows. BusyBox drops any other code, and the text that comes right after it.
+  const idle = () => vm.waitForIdle(), run = async (...steps: string[]) => { for (const s of steps) { await vm.type(s); await idle(); } }, press = async (...keys: string[]) => { for (const k of keys) await vm.key(k); };
+  const edit = async (where: string) => { await vm.type('echo abcXdef > /tmp/del'); await press('Home', ...Array<string>(8).fill('Right'), 'Delete'); await run('YZ', '\n'); assert.equal(await vm.readText('/tmp/del'), 'abcYZdef\n', where); };
+  await edit('at a prompt'); for (const steps of [['vi /etc/hosts\n', ':q\n'], ['less /etc/profile\n', 'q'], ['top\n', 'q'], ['sh\n'], ['env -i sh\n']]) { await run(...steps); await edit(`after ${steps[0]}`); }
+  await vm.writeFile('/tmp/vi', 'abcXdef\n'); await run('vi /tmp/vi\n'); await press('Right', 'Right', 'Right', 'Delete', 'Insert'); await run('YZ'); await press('Escape'); await idle(); await run(':wq\n'); assert.equal(await vm.readText('/tmp/vi'), 'abcYZdef\n', 'in vi');
+  assert.doesNotMatch(await vm.serialTail(), /\x1b=/, 'the serial console can be open in the terminal of a person, so its keypad stays as it is');
+});
 test('the editor opens a file, edits it and saves it', async () => {
   await vm.writeFile('/root/note.txt', 'line one\n'); await vm.exec('xfw /root/note.txt >/dev/null 2>&1 &'); const w = await win(/note\.txt/); await vm.waitForIdle();
   await vm.click(w.x + 200, w.y + 200); await vm.key('ctrl+End'); await vm.type('line two'); await vm.key('ctrl+s');

@@ -50,6 +50,10 @@ describe('current protocol', () => {
     assert.deepEqual([png(await call('screenshot', { region: { x: 10, y: 20, width: 64, height: 32 } })).width], [64]);
     const s = ok(await call('snapshot')); ok(await call('exec', { command: 'rm -rf /usr/*' })); const w = await call('screenshot'); assert.equal(png(w).width, 1024, 'a broken machine still shows its screen'); assert.deepEqual(w.structuredContent!.windows, []); assert.match(w.structuredContent!.windows_error, /scuba-windows|not found|No such file/i); ok(await call('restore', { snapshot: s.snapshot })); assert.equal((await call('screenshot')).structuredContent!.windows[0].title, 'st');
   });
+  test('Delete works in the terminal, and the text after it stays', async () => {
+    const key = (keys: string) => ({ type: 'key', keys }), type = (text: string) => ({ type: 'type', text });
+    ok(await call('act', { actions: [type('echo abcXdef > /tmp/del'), key('Home'), ...Array(8).fill(key('Right')), key('Delete'), type('YZ'), { type: 'wait_idle' }, key('Enter'), { type: 'wait_idle' }], screenshot: false })); assert.equal(ok(await call('exec', { command: 'cat /tmp/del' })).stdout, 'abcYZdef\n');
+  });
   test('snapshot, restore and fork keep machines apart', async () => {
     ok(await call('exec', { command: 'echo one > /root/f; (while :; do sleep 0.05; echo x >> /tmp/live; done) > /dev/null 2>&1 &' })); const s = ok(await call('snapshot', { label: 'one' })); ok(await call('exec', { command: 'echo two > /root/f; sync' }));
     const f = ok(await call('vm_fork', { vm: 'vm-1', snapshot: s.snapshot })); assert.equal(f.vm, 'vm-2'); assert.equal(ok(await call('exec', { vm: 'vm-2', command: 'cat /root/f' })).stdout, 'one\n'); assert.equal(ok(await call('exec', { vm: 'vm-1', command: 'cat /root/f' })).stdout, 'two\n');

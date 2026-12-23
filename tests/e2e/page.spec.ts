@@ -20,6 +20,7 @@ const terminal = async (page: Page) => { await click(page, 18, 752); await expec
 test('boots to a desktop, takes mouse and keyboard input, and stays offline', async ({ page }) => {
   await open(page); await expect(page.locator('#cover')).toBeHidden(); expect(await page.evaluate(() => crossOriginIsolated)).toBe(true); expect(await sh(page, 'uname -m')).toBe('riscv64'); expect(await sh(page, 'ls /sys/class/net')).toBe('lo');
   await terminal(page); await type(page, 'echo "Mixed CASE {[~|]} 100%" > /tmp/typed\n'); await expect.poll(() => sh(page, 'cat /tmp/typed 2>/dev/null')).toBe('Mixed CASE {[~|]} 100%');
+  await type(page, 'echo abcXdef > /tmp/del'); for (const k of ['Home', ...Array<string>(8).fill('ArrowRight'), 'Delete']) await page.keyboard.press(k); await type(page, 'YZ'); await page.waitForTimeout(200); await page.keyboard.press('Enter'); await expect.poll(() => sh(page, 'cat /tmp/del 2>/dev/null')).toBe('abcYZdef');
   await type(page, 'sleep 100'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); await page.keyboard.press('Control+c'); await type(page, 'echo $? > /tmp/code\n'); await expect.poll(() => sh(page, 'cat /tmp/code 2>/dev/null')).toBe('130');
   expect(problems.get(page)).toEqual([]);
 });
