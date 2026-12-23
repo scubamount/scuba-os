@@ -30,11 +30,12 @@ const wins = climb.generations.flatMap((g, i) => g.tries.filter((t) => t.verdict
 function stairs(): string {
   const y = (v: number) => (100 - level(v)).toFixed(2), x = (i: number) => middleOf(i).toFixed(2); let best = 1, d = `M0 ${y(1)}`; const marks: string[] = [];
   climb.generations.forEach((g, i) => { best = wins.find((w) => w.round === i + 1)?.up ?? best; d += `H${x(i + 1)}V${y(best)}`; for (const t of g.tries) if (t.verdict !== 'wrong') marks.push(`<path class="${t.verdict === 'kept' ? 'win' : 'also'}" d="M${t.verdict === 'kept' ? x(i + 1) : (middleOf(i + 1) + 22 / COLUMNS).toFixed(2)} ${y(up(mid(latest(t))))}h0"/>`); });
-  const data = climb.generations.map((g) => g.tries.map((t) => [t.verdict === 'wrong' ? 0 : Math.round(up(mid(latest(t))) * 10) / 10, t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right']));
+  const data = climb.generations.map((g) => g.tries.map((t) => [t.verdict === 'wrong' ? 0 : up(mid(latest(t))), t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right']));
   return `<div class="stairs" aria-hidden="true" data-high="${HIGH.toFixed(4)}" data-rounds='${JSON.stringify(data)}'><p class="height">${n0(climb.end.times)}x</p><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="best" d="${d}H100"/>${marks.join('')}</svg>${wins.map((w) => `<b data-on>${n0(w.up)}x</b>`).join('')}</div>`;
 }
 /** The page allows no styles in its text, so these come into the style sheet. */
-export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS}}\n@media (min-height:620px) and (prefers-reduced-motion:no-preference){.climb[data-live] .way{height:${100 + climb.generations.length * 66}svh}}\n${wins.map((w, i) => `.stairs b:nth-of-type(${i + 1}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n`;
+const signs = `${n0(climb.end.times)}x`.length, FIT = signs > 4 ? 4.3 / signs : 1;  // the big number has its size for four signs, such as 103x
+export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS};--fit:${FIT.toFixed(2)}}\n@media (min-height:620px) and (prefers-reduced-motion:no-preference){.js:not(.still) .way{height:${100 + climb.generations.length * 66}svh}}\n${wins.map((w, i) => `.stairs b:nth-of-type(${i + 1}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n`;
 const rounds = () => climb.generations.map((g, i) => `<li><h3>Round ${i + 1}</h3><ul>${g.tries.map((t) => `<li data-end="${t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right'}"><b>${esc(t.title)}</b><span>${esc(SAYS[t.verdict](t))}</span></li>`).join('')}</ul></li>`).join('\n');
 
 // ---- the same job for each agent
@@ -42,9 +43,10 @@ const seconds = score.agents.flatMap((a) => a.tries.map((t) => t.seconds)), LAST
 /** Each try stands at the second when it was done. Tries that would touch stand under each other. */
 const placed = score.agents.map(({ tries }) => { const ends: number[] = []; return tries.toSorted((a, b) => a.seconds - b.seconds).map((t) => { const at = (t.seconds / LAST) * 100; let row = ends.findIndex((e) => at - e > 4.4); if (row < 0) row = ends.length; ends[row] = at; return { t, at, row }; }); });
 const rows = () => score.agents.map(({ id, tries }, i) => { const right = tries.filter((t) => t.passed).length; return `<li><h3>${named(id)}</h3><div class="tries" aria-hidden="true">${placed[i]!.map(({ t }) => `<i data-at="${t.seconds}" data-on${t.passed ? ' data-right' : ''}></i>`).join('')}</div><p class="of"><b>${right} of ${tries.length}</b> right</p><p><b>${clock(mid(tries.map((t) => t.seconds)))}</b> to finish</p><p><b>${mid(tries.map((t) => t.calls))}</b> calls</p><p><b>${cents(mid(tries.map((t) => t.usd)))}</b> a try</p></li>`; }).join('\n');
-const minutes = () => Array.from({ length: Math.floor(LAST / 60) + 1 }, (_, m) => `<span>${m ? `${m} min` : '0'}</span>`).join('');
+const EACH = LAST > 300 ? 2 : 1, MINUTES = Array.from({ length: Math.floor(LAST / 60 / EACH) + 1 }, (_, i) => i * EACH);
+const minutes = () => MINUTES.map((m) => `<span>${m ? `${m} min` : '0'}</span>`).join('');
 const deep = (l: typeof placed[number]) => Math.max(...l.map((p) => p.row)) + 1;
-export const raceStyles = () => `.race{--most:${Math.max(...placed.map(deep))}}\n${placed.map((l, i) => `.table li:nth-child(${i + 1}){--rows:${deep(l)}}\n`).join('')}${placed.map((l, i) => l.map(({ at, row }, k) => `.table li:nth-child(${i + 1}) i:nth-child(${k + 1}){left:${at.toFixed(2)}%;--row:${row}}`).join('\n')).join('\n')}\n${Array.from({ length: Math.floor(LAST / 60) + 1 }, (_, m) => `.axis span:nth-child(${m + 1}){left:${((m * 6000) / LAST).toFixed(2)}%}`).join('\n')}\n`;
+export const raceStyles = () => `.race{--most:${Math.max(...placed.map(deep))}}\n${placed.map((l, i) => `.table li:nth-child(${i + 1}){--rows:${deep(l)}}\n`).join('')}${placed.map((l, i) => l.map(({ at, row }, k) => `.table li:nth-child(${i + 1}) i:nth-child(${k + 1}){left:${at.toFixed(2)}%;--row:${row}}`).join('\n')).join('\n')}\n${MINUTES.map((m, i) => `.axis span:nth-child(${i + 1}){left:${((m * 6000) / LAST).toFixed(2)}%}`).join('\n')}\n`;
 
 /** A number and its unit stay on one line. */
 const whole = (t: string) => t.replaceAll(' ', '&nbsp;');

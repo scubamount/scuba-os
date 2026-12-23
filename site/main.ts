@@ -195,7 +195,7 @@ session.addEventListener('pointerenter', () => { held = true; }); session.addEve
 watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
 
 // ---- the climb and the comparison
-climbing($('#climb')); racing($('#race'), calm);
+climbing($('#climb'), still); racing($('#race'), still);
 
 // ---- copy
 for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const code = $(`#${b.dataset.copy}`); try { await navigator.clipboard.writeText(code.textContent!); b.textContent = 'Copied'; } catch { getSelection()!.selectAllChildren(code); b.textContent = 'Selected'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
