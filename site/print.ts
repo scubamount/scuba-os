@@ -26,7 +26,7 @@ void main(){ float a=bayer(floor(gl_FragCoord.xy)); if(kind==1){ O=vec4(1); retu
 type Piece = number[][];
 interface Slab { picture: number; bright: number; face: Piece; rim: Piece; sides: Piece[] }
 /** One hidden WebGL canvas draws all prints. The print has the grid of the page and not of the part, so its dots stay even when the part is turned. */
-function press(): { picture(i: number, source: HTMLCanvasElement): void; draw(to: HTMLCanvasElement, slabs: Slab[], width: number, height: number, size: number, slip: number, seed: number): void } | undefined {
+function press(again: () => void): { lost(): boolean; picture(i: number, source: HTMLCanvasElement): void; draw(to: HTMLCanvasElement, slabs: Slab[], width: number, height: number, size: number, slip: number, seed: number): void } | undefined {
   const canvas = document.createElement('canvas'), gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true, depth: false }); if (!gl) return undefined;
   const kept: HTMLCanvasElement[] = [], data = new Float32Array(24), UV = [[0, 0], [1, 0], [1, 1], [0, 1]] as const; let made: WebGLTexture[] = [], kind: WebGLUniformLocation | null = null, tone: WebGLUniformLocation | null = null;
   const load = (i: number) => { made[i] ??= gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, made[i]!); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, kept[i]!); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v); };
@@ -34,9 +34,9 @@ function press(): { picture(i: number, source: HTMLCanvasElement): void; draw(to
     const p = gl.createProgram(); for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, source); gl.compileShader(s); gl.attachShader(p, s); } gl.bindAttribLocation(p, 0, 'at'); gl.bindAttribLocation(p, 1, 'uv'); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return false; gl.useProgram(p); kind = gl.getUniformLocation(p, 'kind'); tone = gl.getUniformLocation(p, 'tone');
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 24, 16); made = []; kept.forEach((_, i) => load(i)); return true;
   };
-  if (!start()) return undefined; canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()); canvas.addEventListener('webglcontextrestored', start);
+  if (!start()) return undefined; canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); again(); }); canvas.addEventListener('webglcontextrestored', () => { start(); again(); });
   return {
-    picture(i, source) { kept[i] = source; load(i); },
+    lost: () => gl.isContextLost(), picture(i, source) { kept[i] = source; load(i); },
     draw(to, slabs, width, height, size, slip, seed) {
       if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; } if (to.width !== width || to.height !== height) { to.width = width; to.height = height; } gl.viewport(0, 0, width, height); gl.clear(gl.COLOR_BUFFER_BIT);
       const put = (q: Piece, k: number, t = 0) => { gl.uniform1i(kind, k); gl.uniform1f(tone, t); q.forEach(([x, y, w], i) => data.set([(2 * x!) / (width * size) - w!, w! - (2 * y!) / (height * size), 0, w!, ...UV[i]!], i * 6)); gl.bufferSubData(gl.ARRAY_BUFFER, 0, data); gl.drawArrays(k === 1 ? gl.LINE_LOOP : gl.TRIANGLE_FAN, 0, 4); };
@@ -65,21 +65,21 @@ const FACES: Array<(plate: HTMLElement) => HTMLCanvasElement | undefined> = [
 /** Where a part is on the turned rig, and how bright it prints. */
 export interface Place { y: number; z: number; bright: number }
 export interface Prints {
-  /** Draws every part except `lit`: those under it behind the real one, and those over it in front. `m` is the turn of the rig, `deep` the thickness of a part, `u` the unit of the page. True while rows still slip. */
-  draw(m: DOMMatrix, places: Place[], lit: number, deep: number, u: number, calm: number, now: number): boolean;
+  /** Draws every part except `lit`: those under it behind the real one, and those over it in front. `m` is the turn of the rig, `deep` the thickness of a part, `u` the unit of the page. True while rows still slip, and undefined while the browser has taken its graphics away: then the real parts show. */
+  draw(m: DOMMatrix, places: Place[], lit: number, deep: number, u: number, calm: number, now: number): boolean | undefined;
   hide(): void;
   /** Makes the pictures of the parts before somebody scrolls. */
   ready(): void;
   /** The guest has drawn since the last print of its screen. */
   old(): boolean;
 }
-export function prints(rig: HTMLElement, plates: HTMLElement[], vm: () => Sandbox | undefined): Prints | undefined {
-  const out = press(); if (!out) return undefined; const back = sheet('print'), front = sheet('print'), has: boolean[] = [], beat = () => { const d = vm()?.display; return d ? Atomics.load(new Int32Array(d.control), 0) : -1; }; rig.before(back); rig.after(front); let was = -1, turned = -1e9, seed = 1, taken = -1e9, last = -1;
+export function prints(rig: HTMLElement, plates: HTMLElement[], vm: () => Sandbox | undefined, again: () => void): Prints | undefined {
+  const out = press(again); if (!out) return undefined; const back = sheet('print'), front = sheet('print'), has: boolean[] = [], beat = () => { const d = vm()?.display; return d ? Atomics.load(new Int32Array(d.control), 0) : -1; }; rig.before(back); rig.after(front); let was = -1, turned = -1e9, seed = 1, taken = -1e9, last = -1;
   const ready = () => { plates.forEach((p, i) => { const c = has[i] ? undefined : FACES[i]!(p); if (c) { out.picture(i, c); has[i] = true; } }); };
   return {
     ready, old: () => beat() !== last, hide() { was = -1; back.hidden = front.hidden = true; },
     draw(m, places, lit, deep, u, calm, now) {
-      ready(); if (lit && now - taken > 240 && beat() !== last) { const b = beat(), c = shown(vm(), 480, 320); if (c) { taken = now; last = b; out.picture(0, c); } }
+      if (out.lost()) { was = -1; back.hidden = front.hidden = true; return undefined; } ready(); if (lit && now - taken > 240 && beat() !== last) { const b = beat(), c = shown(vm(), 480, 320); if (c) { taken = now; last = b; out.picture(0, c); } }
       if (was !== lit) { if (was >= 0) { turned = now; seed += 1.7; } was = lit; } const slip = Math.max(0, 1 - (now - turned) / 280) * calm;  // rows slip once when another part has its turn
       const W = plates[0]!.offsetWidth / 2, H = plates[0]!.offsetHeight / 2, X = W + 4.5 * u + 1, Y = H + 4.5 * u + 1, ox = rig.offsetLeft, oy = rig.offsetTop, { clientWidth: wide, clientHeight: high } = rig.parentElement!, { cell: c, width, height } = cells(back, wide, high); cells(front, wide, high);
       const slabs = places.map(({ y, z, bright }, picture): Slab => {

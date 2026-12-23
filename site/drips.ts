@@ -41,8 +41,8 @@ export function melting(slot: HTMLElement, below: HTMLElement, still: boolean): 
     if (hang) { ink.draw(layer, kept, { ...all, only: 2, drop: size.short, rest: hang, fall: loose, bleed: 0.75, heat: 0.3 }); x.drawImage(layer, 0, 0); }
     if (now.open || now.reach) { ink.draw(layer, kept, { ...all, ...now, drop: size.drop, rest: 0, bleed: 0.6, cover: 0.9, heat: 0.22, seed: 3 }); x.drawImage(layer, 0, 0); }
   };
-  /** The end of a movement: only the short lines are left, or nothing. */
-  const rest = () => { hang = going === 'run' ? 1 : 0; loose = 0; going = ''; Object.assign(now, { open: 0, slip: 0, melt: 0, reach: 0, fall: 0 }); };
+  /** The end of a movement: only the short lines are left, or nothing. The window can have another size than at the start of it. */
+  const rest = () => { measure(); hang = going === 'run' ? 1 : 0; loose = 0; going = ''; Object.assign(now, { open: 0, slip: 0, melt: 0, reach: 0, fall: 0 }); };
   const tick = (t: number) => {
     frame = 0; began ||= t; const ms = t - began;
     if (going && ms >= LASTS[going]) rest();
