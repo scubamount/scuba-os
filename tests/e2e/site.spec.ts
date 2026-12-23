@@ -195,5 +195,5 @@ test('less motion that somebody asks for during the visit counts at once', async
 });
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });
-  test('every section can be read', async ({ page }) => { await page.goto('/'); for (const h of ['A real Linux computer', 'From nothing to a', 'Break it', 'One square for each kilobyte', 'Give your agent', 'One line to start', 'Limits']) await expect(page.locator('h1, h2').filter({ hasText: h })).toBeVisible(); await expect(page.locator('#parts li:visible')).toHaveCount(5); await expect(page.locator('#use')).toBeHidden(); });
+  test('every section can be read', async ({ page }) => { await page.goto('/'); for (const h of ['A real Linux computer', 'From nothing to a', 'Break it', 'One square for each kilobyte', 'Give your agent', 'One line to start', 'Limits']) await expect(page.locator('h1, h2').filter({ hasText: h })).toBeVisible(); await expect(page.locator('#parts li:visible')).toHaveCount(5); await expect(page.locator('#use')).toBeHidden(); expect(await page.locator('#parts').innerText()).not.toMatch(/one byte|boot log/); });  // the still picture has no plate that is lit
 });
