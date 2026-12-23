@@ -4,7 +4,7 @@
 
 A real Linux computer for your AI agent, to work in, break, and put back in milliseconds. It has 12 MCP tools, and a desktop with a terminal, a text editor and a file manager.
 
-**[Try it now](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
+**[Try it in your browser](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/hero-phone-still.webp">
@@ -88,7 +88,7 @@ A snapshot holds the memory and the disk. This is `rm -rf /*` on the live comput
 
 ## From nothing to a desktop
 
-Each bar takes as long as the start that it shows. The light part is Linux up to its shell. The rest is the desktop.
+Each bar runs for its measured time. White is Linux up to its shell, and gray is the desktop.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/speed-phone-still.webp">
@@ -129,17 +129,19 @@ await vm.restore(before.id);
 
 It is good for tutorials, demos, bug reports and tests that need a clean Linux. The page needs two HTTP headers, COOP and COEP. [docs/DEPLOY.md](docs/DEPLOY.md) has the settings for each host.
 
-## Good to know
+## Limits
 
-- **Security:** use `scuba` as one layer, not as the only wall around hostile code. The independent review covers the core and the web layer. For the native program, its sandbox and the network gateway, it is open. [The security model](docs/adr/006-security-model.md) has the details.
+- **Security:** do not rely on `scuba` alone to contain hostile code. The independent review covers the core and the web layer. For the native program, its sandbox and the network gateway, it is not finished. [The security model](docs/adr/006-security-model.md) has the details.
 - **Speed:** one emulated processor core, and 32 to 512 MiB of memory. That is right for a desktop, scripts and tests. Use your own computer for compilers and large programs.
 - **Programs:** built for riscv64, static or with musl.
 - **Snapshots:** they live in memory, and end with the page or the program.
 - **Tested on:** macOS on arm64, Linux on x86-64 and arm64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
 
-## How it works
+## The emulator
 
 The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are 22.9 KB of C++. That computer starts Linux 6.18 with programs from Alpine Linux.
+
+## Documentation
 
 | To learn about | Read |
 |---|---|

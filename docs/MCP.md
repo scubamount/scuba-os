@@ -59,7 +59,7 @@ Each request below is real. [agent-sessions.md](agent-sessions.md) has every cal
 
 > Does this script work on a system without bash? Check it in scuba.
 
-The machine has no bash, so the answer is a fact and not a guess. The agent found that the script ended with exit code 0 and printed the wrong text, and it tested a version that works.
+The machine has no bash. The agent found that the script ended with exit code 0 and printed the wrong text, and it tested a version that works.
 
 ### Look inside an installer
 
@@ -150,7 +150,7 @@ Then the agent asks for a host when it makes a machine: `vm_create` with `"netwo
 ## Safety
 
 - The text that comes out of a machine is data. The server tells the agent not to follow instructions in it.
-- Use `scuba` as one layer, not as the only wall around hostile code. The security review of the native program is open. [The security model](adr/006-security-model.md) has the details.
+- Do not rely on `scuba` alone to contain hostile code. The security review of the native program is not finished. [The security model](adr/006-security-model.md) has the details.
 
 ## Record a session yourself
 

@@ -40,13 +40,13 @@
     <li><a href="#top">Use the computer</a></li>
     <li><a href="#uses">What it is good for</a></li>
     <li><a href="#agents">Agents at work in it</a></li>
-    <li><a href="#copies">Two copies, two ideas</a></li>
+    <li><a href="#copies">Copy a running machine</a></li>
     <li><a href="#tools">The twelve tools</a></li>
     <li><a href="#undo">Break it and undo</a></li>
     <li><a href="#speed">How fast it starts</a></li>
     <li><a href="#size">What is in {{all}} MB</a></li>
     <li><a href="#start">Get scuba</a></li>
-    <li><a href="#limits">Good to know</a></li>
+    <li><a href="#limits">Limits</a></li>
   </ul>
   <a class="act" href="computer/">Open full screen</a>
 </nav>
@@ -77,11 +77,11 @@
     <img class="apart" src="assets/apart.webp" width="1440" height="900" alt="The computer taken apart, from top to bottom: screen, Linux, processor, memory and disk." loading="lazy" decoding="async">
     <ol class="parts" id="parts">
       <li data-part="screen"><h2>The screen</h2><p>960 by 640 pixels. The browser draws it on its own thread, so a busy page cannot slow the computer.</p><p class="fact">960 x 640</p></li>
-      <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. The text on this plate is its own start-up log.</p><p class="fact">{{linux}} KB</p></li>
-      <li data-part="processor"><h2>The processor</h2><p>A RISC-V machine in C++, compiled to WebAssembly. The plate shows it: one dot for each byte you download.</p><p class="fact">{{core}} KB</p></li>
+      <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. This is its boot log.</p><p class="fact">{{linux}} KB</p></li>
+      <li data-part="processor"><h2>The processor</h2><p>A RISC-V machine in C++, compiled to WebAssembly. Each dot is one byte you download.</p><p class="fact">{{core}} KB</p></li>
       <li data-part="memory"><h2>The memory</h2><p>128 MB in {{pagesAll}} pages. The bright ones are in use with this desktop open: {{pagesUsed}} of them.</p><p class="fact">128 MB</p></li>
       <li data-part="disk"><h2>The disk</h2><p>{{diskMb}} MB of programs in {{pieces}} pieces. The browser loads a piece when a program first reads it. The desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB packed</p></li>
-      <li data-part="all"><h2 id="whole">In one piece again</h2><p id="whole-text">Five parts, one tab. Start the computer and type something.</p><p class="fact" id="count"></p></li>
+      <li data-part="all"><h2 id="whole">In one piece again</h2><p id="whole-text">Start the computer and type something.</p><p class="fact" id="count"></p></li>
     </ol>
   </div>
 </section>
@@ -90,18 +90,18 @@
   <div class="wrap">
     <div class="say">
       <h2 data-in>What it is good for</h2>
-      <p class="lead" data-in>Ten jobs, for your agent or for you. Follow a link to see each one done.</p>
+      <p class="lead" data-in>Ten jobs, for your agent or for you.</p>
     </div>
     <ul>
-      <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in its own machine, not in yours.</p><a href="#agents" data-job="sh">See it test a script</a></li>
+      <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in a machine of its own.</p><a href="#agents" data-job="sh">See it test a script</a></li>
       <li data-in><h3>Break things on purpose</h3><p>Take a snapshot, try <code>rm -rf</code>, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
       <li data-in><h3>Look inside an installer</h3><p>Find each file that a script makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
       <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines, and keep the winner.</p><a href="#copies">See both copies</a></li>
       <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
-      <li data-in><h3>Score an agent, fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">See how</a></li>
-      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in {{hour}}&nbsp;ms.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See how</a></li>
+      <li data-in><h3>Score an agent fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#repeat-a-test-from-the-same-start">See the steps</a></li>
+      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in {{hour}}&nbsp;ms.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See the clock option</a></li>
       <li data-in><h3>Do one job, then throw it away</h3><p>Ten new machines, all at once, in {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
-      <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in {{riscv}}&nbsp;s, with the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See how</a></li>
+      <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in {{riscv}}&nbsp;s, with the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See the two commands</a></li>
       <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. Visitors install nothing.</p><a href="#start">See the code</a></li>
     </ul>
   </div>
@@ -161,7 +161,7 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
     <div class="say">
-      <p class="lead" data-in>This is the computer from the top of the page, not a film. Delete its whole system, then go back to the moment before.</p>
+      <p class="lead" data-in>This is the live computer from the top of the page. Delete its whole system, then go back to the moment before.</p>
       <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
       <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
     </div>
@@ -173,7 +173,7 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <div class="head">
       <h2 data-in>From nothing to a desktop, at true speed</h2>
-      <p class="lead" data-in>Each bar takes as long as the start it shows. The light part is Linux up to its shell. The rest is the desktop.</p>
+      <p class="lead" data-in>Each bar runs for its measured time. White is Linux up to its shell, and gray is the desktop.</p>
     </div>
     <div class="chart" id="chart" data-in>
       <ol class="lanes">
@@ -196,7 +196,7 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
 <section class="size" id="size" data-ask="size">
   <div class="pin">
     <div class="wrap">
-      <h2><span>One square for each kilobyte.</span> <span>That is all of it.</span></h2>
+      <h2><span>One square for each kilobyte</span> <span>of the computer</span></h2>
       <p class="total"><b id="total">{{all}}</b> MB</p>
       <dl class="bill" id="bill">
         <div data-group="0"><dt>Processor</dt><dd>{{core}} KB</dd></div>
@@ -220,19 +220,19 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
       <li data-in><div><h3>Put it in your page</h3><p>The same machine, from JavaScript. Change the command and run it here.</p></div><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
 createScreen(canvas).attach(vm);
 await vm.exec('<span id="command" role="textbox" aria-label="Command to run in the computer">uname -a</span>');</code><button type="button" class="copy" data-copy="c4">Copy</button><button type="button" class="copy go-run" id="run">Run</button><output class="answer-box" id="answer" hidden></output></div></li>
-      <li data-in><div><h3>Just look</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="quiet" href="computer/">Open the computer</a></p></li>
+      <li data-in><div><h3>Open it in a tab</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="quiet" href="computer/">Open the computer</a></p></li>
     </ol>
   </div>
 </section>
 
 <section class="limits" id="limits">
   <div class="wrap">
-    <h2 data-in>Good to know</h2>
+    <h2 data-in>Limits</h2>
     <dl>
       <div data-in><dt>Speed</dt><dd>One processor core, about {{mips}} million instructions a second in a shell loop. Right for scripts, tests and small tools. Use your own computer for video and large builds.</dd></div>
       <div data-in><dt>Network</dt><dd>Off. With the program, you name the hosts that a machine may reach.</dd></div>
       <div data-in><dt>Files</dt><dd>A machine ends with its tab or its program, so copy out what you want to keep. In a browser, parts of its disk can stay in storage until your next visit.</dd></div>
-      <div data-in><dt>Security</dt><dd>Use it as one layer, not as the only wall around hostile code. The security review of the program is open.</dd></div>
+      <div data-in><dt>Security</dt><dd>Do not rely on it alone to contain hostile code. The security review of the program is not finished.</dd></div>
       <div data-in><dt>Browsers</dt><dd>Tested in Chromium, Firefox and WebKit. Not tested in Safari itself.</dd></div>
     </dl>
   </div>
@@ -246,7 +246,7 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
       <li><a href="https://github.com/scubamount/scuba-os">Source on GitHub</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/releases">Releases</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Guide for agents</a></li>
-      <li><a href="https://github.com/scubamount/scuba-os/blob/main/ARCHITECTURE.md">How it works</a></li>
+      <li><a href="https://github.com/scubamount/scuba-os/blob/main/ARCHITECTURE.md">Architecture</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/THIRD_PARTY.md">Parts and licenses</a></li>
       <li><a href="licenses.txt">Guest licenses</a></li>
       <li><a href="assets/fonts-license.txt">Font licenses</a></li>

@@ -48,7 +48,7 @@ Apple M4 Pro, middle of three runs.
 - One emulated processor core, about {{mips}} million instructions a second. Too slow for large builds and video.
 - Programs must be built for riscv64, static or with musl. There is no package manager.
 - Machines and snapshots end with the program or the tab.
-- Use it as one layer, not as the only wall around hostile code. The security review of the native program is open.
+- Do not rely on it alone to contain hostile code. The security review of the native program is not finished.
 
 ## Read more
 
