@@ -111,7 +111,7 @@ Middle of three runs on an Apple M4 Pro, with the files already there. Other com
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/size-phone.webp">
-  <img src="docs/media/size.webp" width="100%" alt="10,622 squares, one for each kilobyte: processor 22.9 KB, page and scripts 24.4 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,710 KB. Together 10.6 MB.">
+  <img src="docs/media/size.webp" width="100%" alt="10,629 squares, one for each kilobyte: processor 22.9 KB, page and scripts 24.7 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,717 KB. Together 10.6 MB.">
 </picture>
 
 ## Put it in your page

@@ -24,6 +24,7 @@ async function open(width: number, height: number, turned: boolean): Promise<Sho
     document.querySelectorAll('.proof dt')[1]!.textContent = 'to a desktop';
     // The browser sends a picture only when something moves, and it can lose the last one of a movement. This dot has the colour of the ground and always moves, so every state arrives.
     const d = document.createElement('i'); d.style.cssText = 'position:fixed;z-index:99;right:3px;bottom:3px;width:2px;height:2px;background:#080B0D'; document.body.append(d); setInterval(() => { d.style.translate = d.style.translate === '1px' ? '0px' : '1px'; }, 100);
+    dispatchEvent(new Event('resize'));  // the page fits its first screen to what is left on it
   });
   return { page, phone, box: { width, height }, close: () => b.close() };
 }
@@ -59,7 +60,7 @@ const scenes: Record<string, { wide: [number, number]; phone: [number, number]; 
   // rm -rf /*, then back.
   undo: { wide: [1200, 730], phone: [390, 680], shoot: async (s) => {
     const p = s.page; await p.addStyleTag({ content: `#undo { min-height: 100vh !important; padding-block: ${s.phone ? 28 : 56}px !important; } #undo .lead { display: none !important; } #undo .slot { max-width: none !important; max-height: none !important; }` }); await to(p, '#undo'); await p.waitForTimeout(1500); await to(p, '#undo'); await p.waitForTimeout(300);
-    await film('undo', s, { fps: 15, q: 78, still: 0.66, crop: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }, async () => { await p.waitForTimeout(1200); await p.locator('#wreck').click(); await p.waitForFunction(() => document.querySelector('#result')!.textContent!.includes('It is gone'), null, { timeout: 40_000 }); const gone = Date.now() / 1000; await p.waitForTimeout(2600); await p.locator('#back').click(); await p.waitForTimeout(3600); return gone + 1.5; });
+    await film('undo', s, { fps: 15, q: 78, still: 0.66, crop: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }, async () => { await p.waitForTimeout(1200); await p.locator('#wreck').click(); await p.waitForFunction(() => document.querySelector('#result')!.textContent!.includes('It is gone'), null, { timeout: 40_000 }); const gone = Date.now() / 1000; await p.waitForTimeout(2600); await p.locator('#back').click(); await p.waitForTimeout(3600); return gone + 2.3; });
     console.log('undo says:', (await p.locator('#result').innerText()).replace(/\s+/g, ' '));
   } },
   // The recorded session of an agent, one call after the other.
