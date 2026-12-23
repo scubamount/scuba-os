@@ -30,7 +30,7 @@ export function climbing(section: HTMLElement, still: boolean): void {
     });
     for (; win < labels.length; win++) labels[win]!.removeAttribute('data-on'); items.forEach((li, i) => li.toggleAttribute('data-now', i === now));
     const out = smooth(part(p, 1 - TAIL, 1)); if (out) { tip = mix(X(N), w, out); bar(X(N), tip); }
-    x.clearRect(0, 0, w, h); const ink = pen();
+    x.clearRect(0, 0, w, h); const ink = tip ? pen() : null;  // no graphics start before there is a line
     if (ink) { ink.draw(layer, picture, { width: w, height: h, live: true, only: 2, drop: h * 0.92, rest: 0.1, reach: 0.25 + 0.75 * p, bleed: 0.6, cover: 0.4, run: p * 300, stop: 1 }); x.drawImage(layer, 0, 0);
       for (let c = 0; c < w; c += 2) { const edge = low[c]!; if (edge >= 0) x.clearRect(c, edge + (edge > h * 0.9 ? 0 : Math.max(0, tip - c) * 1.5), 2, h); } }  // a line is as long as the climb has left it behind, and none hang from the ground
     x.drawImage(picture, 0, 0); for (const f of later) f(); number.textContent = `${Math.round(v).toLocaleString('en-US')}x`;
@@ -48,7 +48,7 @@ export function climbing(section: HTMLElement, still: boolean): void {
   };
   const step = (): void => {
     frame = 0; const b = way.getBoundingClientRect(), tied = MOVES.matches && !still, p = tied ? part(-b.top, 0, Math.max(1, b.height - innerHeight)) : 1, enter = tied ? part(innerHeight - b.top, innerHeight * 0.35, innerHeight) : 1, key = `${p} ${enter} ${w} ${h}`; if (key === was || !w) return; was = key; paint(p, enter);
-  }, wake = () => { if (near) frame ||= requestAnimationFrame(step); };
-  addEventListener('scroll', wake, { passive: true }); MOVES.addEventListener('change', wake); new IntersectionObserver((l) => { near = l.at(-1)!.isIntersecting; wake(); }, { rootMargin: '30% 0px' }).observe(section);
-  new ResizeObserver(() => { const s = cells(to, stairs.clientWidth, stairs.clientHeight); w = s.width; h = s.height; for (const c of [to, picture]) { c.width = w; c.height = h; } was = ''; wake(); }).observe(stairs);
+  }, draw = () => { frame ||= requestAnimationFrame(step); };  // also while it is far away, so a jump never shows an old state
+  addEventListener('scroll', () => { if (near) draw(); }, { passive: true }); MOVES.addEventListener('change', draw); new IntersectionObserver((l) => { near = l.at(-1)!.isIntersecting; draw(); }, { rootMargin: '30% 0px' }).observe(section);
+  new ResizeObserver(() => { const s = cells(to, stairs.clientWidth, stairs.clientHeight); w = s.width; h = s.height; for (const c of [to, picture]) { c.width = w; c.height = h; } was = ''; draw(); }).observe(stairs);
 }
