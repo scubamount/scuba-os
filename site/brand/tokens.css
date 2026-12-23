@@ -1,0 +1,18 @@
+/* Scuba Labs / Flame Carbon 1.0.1. The same values as tokens.json; scripts/check-site.mjs compares them.
+   Only fonts and variables: it changes nothing on a page by itself. base.css has the shared element styles.
+   Host Grotesk and Martian Mono are under the SIL Open Font License 1.1. On the site, the texts are in /licenses/. */
+@font-face{font-family:"Host Grotesk";src:url("fonts/host-grotesk.woff2") format("woff2");font-weight:300 800;font-style:normal;font-display:swap}
+@font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap}
+:root{
+  --sc-canvas:#080B0D;--sc-surface:#22282D;--sc-tile:#282D32;--sc-text:#FFFFFF;--sc-muted:#CAD0D3;
+  --sc-accent:#FF7839;--sc-on-accent:#080B0D;--sc-divider:#8E9194;--sc-rule:#525456;--sc-focus:#FF7839;
+  --sc-font-sans:"Host Grotesk",system-ui,sans-serif;--sc-font-mono:"Martian Mono",ui-monospace,monospace;
+  --sc-display-size:clamp(76px,12.6vw,190px);--sc-display-weight:750;--sc-display-line:.81;--sc-display-track:-.045em;
+  --sc-section-size:clamp(44px,7vw,92px);--sc-section-line:.92;--sc-section-track:-.045em;
+  --sc-body-size:17px;--sc-body-line:1.55;--sc-label-size:13px;
+  --sc-space-1:4px;--sc-space-2:8px;--sc-space-3:12px;--sc-space-4:16px;--sc-space-5:24px;
+  --sc-space-6:32px;--sc-space-7:48px;--sc-space-8:64px;--sc-space-9:80px;--sc-space-10:112px;
+  --sc-radius:0;--sc-border:1px;--sc-hit:44px;--sc-content-max:1440px;--sc-gutter:clamp(22px,5.5vw,86px);
+  --sc-motion-fast:140ms;--sc-motion-panel:280ms;--sc-motion-reveal:620ms;--sc-ease:cubic-bezier(.2,.75,.3,1);
+}
+@media(max-width:746px){:root{--sc-display-size:clamp(61px,16vw,94px);}}

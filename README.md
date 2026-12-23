@@ -1,3 +1,5 @@
+<a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="scuba os. A real Linux computer."></a>
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/hero-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
