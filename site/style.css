@@ -266,6 +266,8 @@ html:not(.js) { scrollbar-width: auto; }
 /* Tablets and phones */
 @media (max-width: 760px), (max-aspect-ratio: 1/1), (pointer: coarse) { .gauge, .gauge .line { width: 16px; } }
 @media (max-width: 1040px) { .nav, .bar .get { display: none; } .menu { display: block; } .live { margin-left: auto; text-align: right; } }
+/* Both undo buttons fit in one row. */
+@media (min-width: 1210px) and (max-width: 1365px) { .undo .acts { column-gap: 12px; } .undo .acts button { padding: 0 16px; } }
 @media (max-width: 1180px) { .parts { width: 24vw; min-width: 0; } .parts p { font-size: 1rem; } }
 @media (min-width: 1041px) and (max-width: 1180px) { .live span { display: none; } }
 /* Small and wide: the text ends before the plates begin. */
