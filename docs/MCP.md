@@ -53,7 +53,7 @@ With one machine, leave out `vm`. With more, name it, for example `vm-1`.
 
 ## What to use it for
 
-Each request below is real. [agent-sessions.md](agent-sessions.md) has every call of the five sessions, with the answers and the times.
+Each request below is real. [agent-sessions.md](agent-sessions.md) has every call of the six sessions, with the answers and the times.
 
 ### Test a script
 
@@ -73,9 +73,25 @@ The agent listed all files before and after, and compared the lists. It found a 
 
 The agent took a snapshot, deleted `/usr`, tested what still worked, and restored the machine. The restore call took 5.5 ms.
 
+### Keep a bug as it happened
+
+> Since a power cut, this backup script saves nothing. Use scuba: rebuild the broken machine, take a snapshot of it, and fix the script in a copy. The fixed script must still stop a second backup while one is running. At the end, show that the first machine still fails.
+
+The snapshot holds the broken moment: the files, the memory and the running programs. The agent fixed the script in a copy and tested it there. The first machine stayed as it was, so the failure can be shown again at any time. A snapshot ends with the server, so also keep the commands that build the state.
+
 ### Compare two fixes
 
-Ask for two copies of one snapshot, with a different idea in each. In the recorded session, one fix for a slow script took 0.06 seconds and the other took 0.40. The copies were running 29 and 41 ms after the calls.
+Ask for two copies of one snapshot, with a different idea in each. In the recorded session, one fix for a slow script took 0.06 seconds and the other took 0.40. The copies were running 29 and 41 ms after the calls. Both gave the same answer as the slow script on that file. On a line with spaces at its ends the quick one differs, and the agent said so. The next use has a test for that.
+
+### Let it climb
+
+Two copies are one round. More rounds make a climb: keep the best copy, copy it again, try new ideas, and stop when nothing gets faster.
+
+```bash
+node tools/scripts/climb.ts
+```
+
+This script runs outside the machines and uses only the tools above. Its test also stays outside, so no script can see the right answers or change them. It always ends: it has a limit for rounds, copies, minutes and dollars. [experiments.md](experiments.md#hill-climb) has every round of one run, with each script and its verdict.
 
 ### Test a program with windows
 
@@ -86,6 +102,8 @@ Ask for two copies of one snapshot, with a different idea in each. In the record
 ### Repeat a test from the same start
 
 Take one snapshot. Then do `exec`, look at the result, `restore`, and do it again. 100 trials took 1.2 seconds on an Apple M4 Pro, and each one began from the same state, although each one had changed the files. This is useful to score an agent many times on one task, or to chase a test that fails only sometimes.
+
+With `vm_fork`, each try can also have a copy of its own. `tools/scripts/score.ts` gives different agents the same job from one snapshot, and judges what each of them leaves behind. [experiments.md](experiments.md#same-job-same-start) has the job, the rules and every try.
 
 ### Skip the waiting
 
@@ -126,7 +144,7 @@ A small Go program ran in 0.12 seconds, and that includes the start of the machi
 
 ### Put Linux in a web page
 
-The same machine runs in a browser tab, for a demo, a lesson or a manual. The [README](../README.md#put-it-in-your-page) has the code.
+The same machine runs in a browser tab, for a demo, a lesson or a manual. The [README](../README.md#put-it-in-your-page) has the code, and the website has [a short lesson](https://scubaos.pages.dev/#lesson) that checks the work of its reader and can start again.
 
 `node tools/scripts/use-cases.ts` measures the times above that are not in a recorded session.
 
@@ -154,4 +172,4 @@ Then the agent asks for a host when it makes a machine: `vm_create` with `"netwo
 
 ## Record a session yourself
 
-`node tools/scripts/agent-record.ts` gives Claude Code the same five requests, and writes down each call. An agent does not do a job the same way twice, so your sessions will differ.
+`node tools/scripts/agent-record.ts` gives Claude Code the same six requests, and writes down each call. An agent does not do a job the same way twice, so your sessions will differ.

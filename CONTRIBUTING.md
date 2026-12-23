@@ -35,6 +35,7 @@ You need Docker, Node 26, Rust 1.89 or later, a C++23 compiler (Clang), curl and
 | `npm run test:e2e` | Drives the page in Chromium, Firefox and WebKit. Install them once: `PLAYWRIGHT_BROWSERS_PATH=build/browsers npx playwright install` |
 | `docker run --rm -v "$PWD":/w scuba-os-toolchain:dev bash -c '/w/emulator/build.sh asan && /w/build/core/asan-hostile'` | Attacks the core from a hostile guest |
 | `npm run bench` | Measures. Results are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
+| `node tools/scripts/climb.ts`, `node tools/scripts/score.ts` | A hill climb and a comparison of agents. They need `claude`, signed in, and it costs a little. Results are in [docs/experiments.md](docs/experiments.md) |
 
 ## Folders
 

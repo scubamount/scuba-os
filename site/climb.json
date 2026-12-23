@@ -1,0 +1,392 @@
+{
+ "about": "One run of tools/scripts/climb.ts. Each script, time and verdict is from that run. Times are milliseconds for one run of a script, from fast to slow.",
+ "made": {
+  "scuba": "scuba 0.1.1",
+  "commit": "9ddc05630ce4b3c5a59b3ffac0f25eccc8593056",
+  "ideas": "claude-haiku-5-5",
+  "computer": "Apple M4 Pro",
+  "power": ""
+ },
+ "rules": {
+  "workload": {
+   "lines": 3000,
+   "different": 400,
+   "sha256": "c788bcff442bacdd64276818996bcb459e6fbec653797bdb92a87b6d1db07e8f"
+  },
+  "during": {
+   "files": [
+    "a line that starts with a space",
+    "a line that ends with a tab",
+    "spaces inside a line",
+    "an empty line",
+    "a line that is part of another line"
+   ],
+   "sha256": "57eaa796333c8f237694eeaf3eb8118fab3ecef7d5ff07f68bdb60421f189d71"
+  },
+  "last": {
+   "files": [
+    "spaces and tabs at both ends",
+    "a line with only spaces",
+    "signs that mean something to grep",
+    "numbers that look alike",
+    "a backslash"
+   ],
+   "sha256": "f7eb9647db90da23931412625018b3ef93e0c1c4982ac235e1bf3890ad179cf8"
+  },
+  "faster": "Its slowest measurement must beat the fastest measurement of the best script.",
+  "clean": "A script leaves no file and no running program behind, so it cannot keep an answer for the next run."
+ },
+ "limits": {
+  "generations": 6,
+  "copies": 3,
+  "dry": 2,
+  "minutes": 15,
+  "usd": 1,
+  "runSeconds": 30,
+  "memoryMb": 128,
+  "network": "none"
+ },
+ "start": {
+  "script": "#!/bin/sh\n: > out.txt\nwhile read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n",
+  "sha256": "7beea1f82e28164477dd872cd813e97edc965c59adc731a3d656f19ea5bacace",
+  "ms": [
+   7083,
+   7131.8,
+   7176.2
+  ],
+  "again": [
+   6597.5,
+   6656.8,
+   6734.4
+  ]
+ },
+ "generations": [
+  {
+   "from": "The slow script",
+   "best": [
+    7083,
+    7131.8,
+    7176.2
+   ],
+   "tries": [
+    {
+     "title": "One awk pass with seen-array",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# One awk pass. Trim blanks the way read does, then print each line the first time it appears.\nawk '{ sub(/^[[:blank:]]+/, \"\"); sub(/[[:blank:]]+$/, \"\") } !($0 in seen) { seen[$0]; print }' in.txt > out.txt\n",
+     "sha256": "beb286be7806ec76b60111487f4f9c99d95c95bb790e5b101dcf1de8ff0e3af0",
+     "vm": "vm-2",
+     "copyMs": 37,
+     "verdict": "kept",
+     "why": "Right, and the fastest.",
+     "ms": [
+      199.4,
+      199.5,
+      199.6,
+      199.7,
+      204.9
+     ]
+    },
+    {
+     "title": "Number, sort, dedupe, restore original order",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# Trim blanks, number each line, sort by text then number, keep the first of each text,\n# sort back by number, and strip the numbers. No temporary files.\nsed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' in.txt \\\n  | nl -ba -w1 -s' ' \\\n  | LC_ALL=C sort -t' ' -k2 -k1,1n \\\n  | uniq -f1 \\\n  | LC_ALL=C sort -t' ' -k1,1n \\\n  | cut -d' ' -f2- > out.txt\n",
+     "sha256": "b47c1664acd6f214c03a8830e81dc7942445b48c3106929aa9211acc9401366c",
+     "vm": "vm-4",
+     "copyMs": 45,
+     "verdict": "faster",
+     "why": "Right, but another copy is faster.",
+     "ms": [
+      372.2,
+      374.9,
+      375.1,
+      382.4,
+      383.8
+     ]
+    },
+    {
+     "title": "Shell case lookup, no grep forks",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# Keep the seen lines in a shell variable, delimited by newlines, and test with a builtin case.\n# No process starts per input line. Output goes to out.txt in one redirect.\nNL='\n'\nseen=\"$NL\"\nwhile read -r l; do\n  case \"$seen\" in\n    *\"$NL$l$NL\"*) ;;\n    *) seen=\"$seen$l$NL\"; printf '%s\\n' \"$l\" ;;\n  esac\ndone < in.txt > out.txt\n",
+     "sha256": "718bda947a13222a125f8e111aeec9544385184f432f3ed8df881886e3a7aac0",
+     "vm": "vm-3",
+     "copyMs": 41,
+     "verdict": "faster",
+     "why": "Right, but another copy is faster.",
+     "ms": [
+      1711.9,
+      1717.5,
+      1720.8,
+      1721.8,
+      1743.3
+     ]
+    }
+   ],
+   "usd": 0.0067,
+   "seconds": 67.7
+  },
+  {
+   "from": "One awk pass with seen-array",
+   "best": [
+    195.7,
+    197.5,
+    198.9,
+    201,
+    201.2
+   ],
+   "tries": [
+    {
+     "title": "Skip trimming on clean input",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# Clean input has no blank at either end of any line. Then the trim step can be skipped.\nif grep -Eq '^[[:blank:]]|[[:blank:]]$' in.txt; then\n  awk '{ sub(/^[[:blank:]]+/, \"\"); sub(/[[:blank:]]+$/, \"\") } !($0 in seen) { seen[$0]; print }' in.txt > out.txt\nelse\n  awk '!seen[$0]++' in.txt > out.txt\nfi\n",
+     "sha256": "43f3504e1b274ce8048d5978f8654a9f3e610358e8220e6481bd2337be4d3d53",
+     "vm": "vm-5",
+     "copyMs": 38,
+     "verdict": "kept",
+     "why": "Right, and the fastest.",
+     "ms": [
+      95.5,
+      95.8,
+      95.9,
+      97.2,
+      97.8
+     ]
+    },
+    {
+     "title": "Trim with sed, dedupe with awk",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# sed trims both ends of each line in one streaming pass, which is cheaper than awk's sub calls.\n# awk then keeps the first copy of each line, with no regex work per line.\nsed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' in.txt | awk '!seen[$0]++' > out.txt\n",
+     "sha256": "35ffb5f0fc769d160c0af90b66ff80f47f56f6354b2497e6ef00a6c51b8f6c40",
+     "vm": "vm-6",
+     "copyMs": 45,
+     "verdict": "faster",
+     "why": "Right, but another copy is faster.",
+     "ms": [
+      149.6,
+      149.9,
+      150.8,
+      151.5,
+      151.7
+     ]
+    },
+    {
+     "title": "Collect unique lines, print at END",
+     "script": "#!/bin/sh\n# Fall back to the original loop when a backslash or a leading dash could change its result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# Store each new trimmed line in an array as it arrives.\n# Print the whole array once, in END, so output happens in one loop.\nawk '\n{ sub(/^[[:blank:]]+/, \"\"); sub(/[[:blank:]]+$/, \"\") }\n!($0 in seen) { seen[$0] = 1; line[++n] = $0 }\nEND { for (i = 1; i <= n; i++) print line[i] }\n' in.txt > out.txt\n",
+     "sha256": "932f07db0f4684fbc0af681ca34e50e6d3914daa7ac0833d38f709707a8326b9",
+     "vm": "vm-7",
+     "copyMs": 49,
+     "verdict": "faster",
+     "why": "Right, but another copy is faster.",
+     "ms": [
+      173.5,
+      176,
+      176.2,
+      176.5,
+      178.6
+     ]
+    }
+   ],
+   "usd": 0.0048,
+   "seconds": 42.5
+  },
+  {
+   "from": "Skip trimming on clean input",
+   "best": [
+    97.6,
+    100.1,
+    100.4,
+    101.2,
+    102.9
+   ],
+   "tries": [
+    {
+     "title": "One awk does checks and dedupe",
+     "script": "#!/bin/sh\n# One awk pass does the backslash and leading-dash checks, the trim and the dedupe.\n# Exit status 3 means the fallback is needed. No grep processes are started.\nawk '\nindex($0, \"\\\\\") { exit 3 }\n$0 ~ /^[[:blank:]]*-/ { exit 3 }\n$0 ~ /^[[:blank:]]|[[:blank:]]$/ {\n  sub(/^[[:blank:]]+/, \"\"); sub(/[[:blank:]]+$/, \"\")\n}\n!($0 in seen) { seen[$0]; print }\n' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "2f481aef902b718701be0c24f9fc83d27ea4214612674aefafebeca5d97dfbb5",
+     "vm": "vm-8",
+     "copyMs": 39,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      135.8,
+      138.4,
+      138.8,
+      139,
+      140.8
+     ]
+    },
+    {
+     "title": "Trim and check only first raw copies",
+     "script": "#!/bin/sh\n# Each raw line is seen once. Repeated copies skip the checks and the trim,\n# because an exact copy has the same checks and the same trimmed text.\nawk '\n($0 in raw) { next }\n{\n  raw[$0] = 1\n  if (index($0, \"\\\\\") || $0 ~ /^[[:blank:]]*-/) exit 3\n  t = $0\n  sub(/^[[:blank:]]+/, \"\", t)\n  sub(/[[:blank:]]+$/, \"\", t)\n  if (!(t in seen)) { seen[t]; print t }\n}\n' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "f812a87cfc9b689bdbda6e7f33f12d030488d637c4bf71c9c0489d2a4f1a45a5",
+     "vm": "vm-9",
+     "copyMs": 44,
+     "verdict": "kept",
+     "why": "Right, and the fastest.",
+     "ms": [
+      69.1,
+      69.3,
+      70,
+      70.1,
+      72
+     ]
+    },
+    {
+     "title": "Dedupe raw lines, then trim survivors",
+     "script": "#!/bin/sh\n# Stage 1 drops exact repeats with no regex, so sed sees only the distinct raw lines.\n# Stage 2 trims them. Stage 3 drops lines that became equal after trimming.\n# Trimming only removes blanks, so the backslash check and the leading-dash check\n# (after the trim) give the same answer as on the raw input.\n# The status of the last command in the pipe tells the shell whether to fall back.\nawk '!seen[$0]++' in.txt \\\n  | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' \\\n  | awk '{ if (index($0, \"\\\\\") || substr($0, 1, 1) == \"-\") exit 3 } !seen[$0]++' > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "1b2bd51e64f334d4e5fc5c004d6ec1cef336faf58be46128e9400b265fbbc52c",
+     "vm": "vm-10",
+     "copyMs": 48,
+     "verdict": "faster",
+     "why": "Right, but another copy is faster.",
+     "ms": [
+      71.7,
+      72.3,
+      74.7,
+      74.7,
+      75.9
+     ]
+    }
+   ],
+   "usd": 0.011,
+   "seconds": 100.3
+  },
+  {
+   "from": "Trim and check only first raw copies",
+   "best": [
+    63.1,
+    63.4,
+    63.8,
+    64,
+    65.1
+   ],
+   "tries": [
+    {
+     "title": "Whole file as one record",
+     "script": "#!/bin/sh\n# Fall back when a backslash, a leading dash, or the separator byte could change the result.\nSEP=$(printf '\\001')\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt || grep -q \"$SEP\" in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# tr turns the whole file into one awk record, so awk reads one record instead of 3,000.\n# split() cuts the record back into lines. The file ends with a newline, so the last\n# piece is empty and is skipped.\ntr '\\n' '\\001' < in.txt | awk -v SEP=\"$SEP\" '\n{\n  n = split($0, a, SEP)\n  for (i = 1; i < n; i++) {\n    t = a[i]\n    sub(/^[[:blank:]]+/, \"\", t)\n    sub(/[[:blank:]]+$/, \"\", t)\n    if (!(t in seen)) { seen[t]; print t }\n  }\n}\n' > out.txt\n",
+     "sha256": "3c2b4423795b242a60eeef75fe3f7ac301c9fa7568d5a937b21df99a8fa03d75",
+     "vm": "vm-13",
+     "copyMs": 55,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      217.4,
+      220.2,
+      222.5,
+      223.8,
+      228.4
+     ]
+    },
+    {
+     "title": "Stop once all distinct lines appear",
+     "script": "#!/bin/sh\n# Fall back when a backslash, a leading dash, or a blank at either end could change the result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt || grep -Eq '^[[:blank:]]|[[:blank:]]$' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# Clean input: the trimmed text is the raw line, so no trim is needed.\n# sort -u counts the distinct lines first. awk stops reading when the last one is printed.\nD=$(LC_ALL=C sort -u in.txt | wc -l)\nawk -v D=\"$D\" '\n!($0 in seen) { seen[$0]; print; if (++k == D) exit }\n' in.txt > out.txt\n",
+     "sha256": "f03c0e2c955e8083f4b0daffeba9b92058ce0a9d22ac59409df2b4a295db1c6d",
+     "vm": "vm-11",
+     "copyMs": 47,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      132,
+      133.4,
+      134.6,
+      135.6,
+      137.8
+     ]
+    },
+    {
+     "title": "Sort only the distinct first lines",
+     "script": "#!/bin/sh\n# Fall back when a backslash or a leading dash in the trimmed text could change the result.\nif grep -q '\\\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n# awk trims each line and records the first line number of each trimmed text.\n# Nothing is printed per line. Only the distinct texts go to sort, so sort sees about\n# 400 lines instead of 3,000. cut removes the number, and the text keeps its spaces.\nawk '\n{\n  t = $0\n  sub(/^[[:blank:]]+/, \"\", t)\n  sub(/[[:blank:]]+$/, \"\", t)\n  if (!(t in first)) first[t] = NR\n}\nEND { for (t in first) print first[t], t }\n' in.txt | LC_ALL=C sort -n | cut -d' ' -f2- > out.txt\n",
+     "sha256": "2190a227e2b8e9ba18b5bd1f186bdc67829e3532f968be7d654cf254b8c8e3ee",
+     "vm": "vm-12",
+     "copyMs": 51,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      197.6,
+      198.5,
+      199.1,
+      199.8,
+      205.1
+     ]
+    }
+   ],
+   "usd": 0.0101,
+   "seconds": 91.9
+  },
+  {
+   "from": "Trim and check only first raw copies",
+   "best": [
+    63.8,
+    64.4,
+    64.5,
+    65.6,
+    66.4
+   ],
+   "tries": [
+    {
+     "title": "Test end bytes before regex trims",
+     "script": "#!/bin/sh\n# Each raw line is seen once, as in the best script.\n# Trims use regex only when the first or last byte is a blank.\n# The leading-dash check runs on the trimmed text, which gives the same answer as the raw check.\nawk '\n($0 in raw) { next }\n{\n  raw[$0] = 1\n  if (index($0, \"\\\\\")) exit 3\n  t = $0\n  n = length(t)\n  if (n) {\n    c = substr(t, 1, 1)\n    e = substr(t, n, 1)\n    if (c == \" \" || c == \"\\t\" || e == \" \" || e == \"\\t\") {\n      sub(/^[[:blank:]]+/, \"\", t)\n      sub(/[[:blank:]]+$/, \"\", t)\n    }\n  }\n  if (substr(t, 1, 1) == \"-\") exit 3\n  if (!(t in seen)) { seen[t]; print t }\n}\n' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "599092e0202eb1e0d88788fc9a6f7d7576bbbfcf3158c93570b6eec407b7a149",
+     "vm": "vm-14",
+     "copyMs": 44,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      72.1,
+      72.8,
+      73.1,
+      75.2,
+      81.1
+     ]
+    },
+    {
+     "title": "Read input with getline into variable",
+     "script": "#!/bin/sh\n# awk reads in.txt itself in BEGIN with getline into a variable.\n# The main record loop never sets $0 or NF, and the raw-copy cache does the rest.\n# Exit status 3 means the fallback is needed.\nawk '\nBEGIN {\n  while ((getline l < \"in.txt\") > 0) {\n    if (l in raw) continue\n    raw[l] = 1\n    if (index(l, \"\\\\\")) exit 3\n    t = l\n    sub(/^[[:blank:]]+/, \"\", t)\n    sub(/[[:blank:]]+$/, \"\", t)\n    if (substr(t, 1, 1) == \"-\") exit 3\n    if (!(t in seen)) { seen[t]; print t }\n  }\n}\n' > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "5ffa3f2f1bce55676b3eda3a194d480aab72ddb3705e65bb3d157208cf29fda5",
+     "vm": "vm-15",
+     "copyMs": 48,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      90.2,
+      90.8,
+      91,
+      91.1,
+      91.2
+     ]
+    },
+    {
+     "title": "Trim with substr loops, no regex",
+     "script": "#!/bin/sh\n# Same raw-copy cache as the best script. The trim walks inward with substr,\n# so no regex engine runs per line. A line with no blank at either end costs two byte tests.\nawk '\n($0 in raw) { next }\n{\n  raw[$0] = 1\n  if (index($0, \"\\\\\")) exit 3\n  n = length($0)\n  a = 1\n  while (a <= n && ((c = substr($0, a, 1)) == \" \" || c == \"\\t\")) a++\n  b = n\n  while (b >= a && ((c = substr($0, b, 1)) == \" \" || c == \"\\t\")) b--\n  t = substr($0, a, b - a + 1)\n  if (substr(t, 1, 1) == \"-\") exit 3\n  if (!(t in seen)) { seen[t]; print t }\n}\n' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "3e44faf915e4144819f67431081de643fd4508382a1f9eae74ba541e77785fc0",
+     "vm": "vm-16",
+     "copyMs": 52,
+     "verdict": "not faster",
+     "why": "Right, but not faster.",
+     "ms": [
+      88,
+      88.3,
+      88.7,
+      89.8,
+      89.9
+     ]
+    }
+   ],
+   "usd": 0.0139,
+   "seconds": 124.7
+  }
+ ],
+ "end": {
+  "why": "Two generations in a row brought nothing faster.",
+  "title": "Trim and check only first raw copies",
+  "script": "#!/bin/sh\n# Each raw line is seen once. Repeated copies skip the checks and the trim,\n# because an exact copy has the same checks and the same trimmed text.\nawk '\n($0 in raw) { next }\n{\n  raw[$0] = 1\n  if (index($0, \"\\\\\") || $0 ~ /^[[:blank:]]*-/) exit 3\n  t = $0\n  sub(/^[[:blank:]]+/, \"\", t)\n  sub(/[[:blank:]]+$/, \"\", t)\n  if (!(t in seen)) { seen[t]; print t }\n}\n' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+  "sha256": "f812a87cfc9b689bdbda6e7f33f12d030488d637c4bf71c9c0489d2a4f1a45a5",
+  "lastTest": "passed",
+  "ms": [
+   64,
+   64.3,
+   64.4,
+   64.5,
+   64.6
+  ],
+  "times": 103,
+  "seconds": 478,
+  "usd": 0.0466,
+  "machines": 17,
+  "left": 2
+ }
+}

@@ -20,5 +20,9 @@ test('the times of the uses are the measured ones', () => {
   const u = JSON.parse(text('site/uses.json')) as Record<string, number>, s = (n: number, d: number) => (n / 1000).toFixed(d);
   for (const doc of [readme, text('docs/MCP.md')]) { assert.match(doc, new RegExp(`${u.trialCount} trials (?:in|took) ${s(u.trials!, 1)} s`)); assert.ok(doc.includes(s(u.ten!, 2)), 'ten machines'); assert.ok(doc.includes(`in ${u.hour} ms`), 'the hour'); } assert.ok(text('docs/MCP.md').includes(`ran in ${s(u.riscv!, 2)} seconds`));
 });
+test('docs/experiments.md is made from the recordings, and says what happened', async () => {
+  const doc = text('docs/experiments.md'); assert.equal(doc, (await import('../../tools/scripts/experiment-story.ts')).page()); const { rules, generations, start, end } = JSON.parse(text('site/climb.json')) as { rules: object; start: { ms: number[] }; end: { lastTest: string }; generations: Array<{ best: number[]; tries: Array<{ verdict: string; ms: number[] }> }> }; assert.ok(rules && start); assert.equal(end.lastTest, 'passed');
+  for (const g of generations) for (const t of g.tries) assert.equal(['kept', 'faster'].includes(t.verdict), t.verdict !== 'wrong' && t.ms.at(-1)! < g.best[0]!, 'a script is faster when its slowest time beats the fastest time of the best one');
+});
 test('docs/agent-sessions.md is made from the recordings', async () => { assert.equal(text('docs/agent-sessions.md'), (await import('../../tools/scripts/agent-story.ts')).sessions()); });
 test('the links inside the agent guide lead somewhere', () => { const anchors = [...text('docs/MCP.md').matchAll(/^#+ (.+)$/gm)].map((m) => m[1]!.toLowerCase().replace(/[^\w -]/g, '').replaceAll(' ', '-')); for (const doc of [readme, text('docs/MCP.md'), text('site/index.html')]) for (const m of doc.matchAll(/(?:MCP\.md|\]\()#([\w-]+)/g)) if (m[0].startsWith('MCP') || doc.startsWith('# Give')) assert.ok(anchors.includes(m[1]!), m[1]); });
