@@ -3,18 +3,18 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }
-body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+body { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
 header { display: flex; align-items: stretch; min-height: 52px; border-bottom: 1px solid var(--rule); }
 h1, #state, #timeline { display: flex; align-items: center; white-space: nowrap; }
 h1 { gap: 10px; padding: 0 14px; font-size: 18px; font-weight: 700; letter-spacing: -.03em; } h1 svg { width: 42px; }
 h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
-#state { color: var(--soft); width: 32ch; }
+#state { flex: none; color: var(--soft); width: 26ch; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0 12px; min-height: 44px; white-space: nowrap; cursor: pointer; transition: background-color 140ms, color 140ms, border-color 140ms; }
 button:hover:enabled { background: var(--surface); }
 button:disabled { color: var(--soft); opacity: .6; cursor: default; }
 :focus-visible { outline: 3px solid var(--mark); outline-offset: 3px; } header :focus-visible { outline-offset: -3px; }
 #snap:enabled, [value=no], #cover button { background: var(--mark); color: var(--canvas); font-weight: 600; }
-#snap:hover:enabled, [value=no]:hover:enabled, #cover button:hover:enabled { background: var(--text); color: var(--canvas); } #snap:focus-visible { outline-color: var(--canvas); }
+#snap:hover:enabled, [value=no]:hover:enabled, #cover button:hover:enabled { background: var(--text); color: var(--canvas); } #snap:focus-visible { outline-color: var(--canvas); outline-offset: -7px; }
 .actions { display: flex; margin-left: auto; } .actions button { border-left: 1px solid var(--rule); }
 
 /* The timeline: a line with one stop for each snapshot. */

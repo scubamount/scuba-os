@@ -40,6 +40,10 @@ test('snapshots: take, go back, undo', async ({ page }) => {
   await sh(page, 'echo two > /root/f; echo x > /root/later'); await stop.click(); await expect(page.locator('#note')).toContainText('Back at'); expect(await sh(page, 'cat /root/f; ls /root/later 2>&1 | grep -c "No such"')).toBe('one\n1');
   await page.getByRole('button', { name: 'Undo' }).click(); await expect(page.locator('#note')).toContainText('Returned'); expect(await sh(page, 'cat /root/f /root/later')).toBe('two\nx');
 });
+test('many snapshots push neither a button nor the screen out of the window', async ({ page }) => {
+  await open(page); for (let i = 1; i <= 6; i++) { await page.getByRole('button', { name: 'Take snapshot' }).click(); await expect(page.locator('#timeline li')).toHaveCount(i); }
+  for (const width of [1280, 1024, 390]) { await page.setViewportSize({ width, height: 844 }); await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#snap, .actions button, #screen')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < 0 || b.right > innerWidth + 1); }).map((e) => e.id)), `at ${width}`).toEqual([]); }
+});
 test('restart asks first and then clears everything', async ({ page }) => {
   await open(page); await sh(page, 'echo one > /root/f'); await page.getByRole('button', { name: 'Restart' }).click(); await page.getByRole('button', { name: 'Keep running' }).click(); expect(await sh(page, 'cat /root/f')).toBe('one');
   await page.getByRole('button', { name: 'Restart' }).click(); await page.locator('#confirm').getByRole('button', { name: 'Restart' }).click(); await expect(page.locator('#state')).toHaveText('Starting'); await expect(page.locator('#state')).toHaveText(/Running|frees/, { timeout: 30_000 }); expect(await sh(page, 'ls /root/f 2>&1 | grep -c "No such"')).toBe('1');
