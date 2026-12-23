@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:f
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium, type Page } from '@playwright/test';
+import { smooth } from './smooth.ts';
 const run = promisify(execFile), root = fileURLToPath(new URL('../../', import.meta.url)), out = `${root}docs/media/`, only = process.argv.slice(2);
 const server = spawn(`${root}native/target/release/scuba`, ['serve', '--dist', `${root}dist-site`, '--listen', '127.0.0.1:0'], { stdio: ['ignore', 'pipe', 'inherit'] }), base = await new Promise<string>((r) => server.stdout.once('data', (d) => r(String(d).split('\n')[0]!)));
 mkdirSync(out, { recursive: true });
@@ -17,8 +18,8 @@ const CSS = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pau
 const PHONE = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .jobs, .chart .yours { display: none !important; } .proof { display: grid !important; grid-template-columns: 1fr 1fr 1fr; gap: 12px !important; } .calls .args { display: none !important; } .intro { padding-top: 54px !important; }`;
 interface Shot { page: Page; phone: boolean; box: { width: number; height: number }; close: () => Promise<void> }
 /** A page with two real pixels for each CSS pixel. The scale is a setting of the browser itself: a screencast ignores the emulated one. */
-async function open(width: number, height: number): Promise<Shot> {
-  const b = await chromium.launch({ args: ['--force-device-scale-factor=2', `--window-size=${width},${height}`, '--hide-scrollbars'] }), phone = width < 600, page = await (await b.newContext({ viewport: null, bypassCSP: true })).newPage();
+async function open(width: number, height: number, turned: boolean): Promise<Shot> {
+  const b = await chromium.launch({ args: [...(turned ? smooth : []), '--force-device-scale-factor=2', `--window-size=${width},${height}`, '--hide-scrollbars'] }), phone = width < 600, page = await (await b.newContext({ viewport: null, bypassCSP: true })).newPage();
   await page.goto(base); await page.addStyleTag({ content: phone ? PHONE : CSS }); await page.waitForSelector('#machine[data-live]', { state: 'attached', timeout: 40_000 }); await page.evaluate(() => {
     document.querySelectorAll('.proof dt')[1]!.textContent = 'to a desktop';
     // The browser sends a picture only when something moves, and it can lose the last one of a movement. This dot has the colour of the ground and always moves, so every state arrives.
@@ -30,6 +31,8 @@ const to = (p: Page, id: string, share = 0) => p.evaluate(([q, s]) => { const e 
 const area = async (p: Page, q: string) => { const b = (await p.locator(q).boundingBox())!; return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) }; };
 const RAIL = 20;  // the page keeps this much room at the right for its own scrollbar
 const kb = (f: string) => `${(statSync(f).size / 1e3).toFixed(0)} KB`;
+/** What is almost the ground becomes the ground. The encoder skips a pixel that changes by only a few steps, so without this a headline that fades out leaves a trace. */
+const CLEAN = 'split[a][b];[a]drawbox=c=0x080B0D:t=fill[g];[b]colorkey=0x080B0D:0.032:0[k];[g][k]overlay=format=gbrp';
 const FLAT = (png: string, id: string) => ['-quiet', '-lossless', '-z', '9', png, '-o', `${out}${id}.webp`];  // a picture of type and flat colours is exact this way, and smaller
 
 /** Films what `act` does. `still` is the share of the film whose frame stands for all of it, unless `act` gives a time for it. */
@@ -39,7 +42,7 @@ async function film(name: string, s: Shot, o: { fps: number; q: number; still: n
   cdp.on('Page.screencastFrame', (e) => { const t = e.metadata.timestamp!, last = frames.at(-1); if (last && t - last.t < 0.9 / o.fps) frames.pop(), rmSync(last.f), frames.push({ f: last.f, t: last.t }); else frames.push({ f: `${dir}${String(frames.length).padStart(5, '0')}.jpg`, t }); writeFileSync(frames.at(-1)!.f, Buffer.from(e.data, 'base64')); cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 96 }); const moment = await act(), end = Date.now() / 1000; await cdp.send('Page.stopScreencast');
   const c = o.crop ?? { x: 0, y: 0, ...s.box }, w = s.phone ? 780 : 1600;
-  await run('ffmpeg', ['-v', 'error', '-y', '-i', `${dir}%05d.jpg`, '-vf', `crop=${c.width * 2}:${c.height * 2}:${c.x * 2}:${c.y * 2},scale=${w}:-2:flags=lanczos`, '-start_number', '0', `${dir}s%05d.png`]);
+  await run('ffmpeg', ['-v', 'error', '-y', '-i', `${dir}%05d.jpg`, '-vf', `crop=${c.width * 2}:${c.height * 2}:${c.x * 2}:${c.y * 2},scale=${w}:-2:flags=lanczos,${CLEAN}`, '-start_number', '0', `${dir}s%05d.png`]);
   const all = frames.map(({ t }, i) => ({ t, png: `${dir}s${String(i).padStart(5, '0')}.png` })), kept = all.filter(({ png }, i) => !i || !readFileSync(png).equals(readFileSync(all[i - 1]!.png)));  // a picture that is the same as the last one only makes that one longer
   const at = moment ?? kept[0]!.t + o.still * (end - kept[0]!.t), still = kept.findLast((x) => x.t <= at) ?? kept[0]!;
   await Promise.all([run('img2webp', ['-loop', '0', '-kmax', '60', '-lossy', '-q', String(o.q), '-m', '4', ...kept.flatMap(({ t, png }, i) => ['-d', String(Math.max(10, Math.round(((kept[i + 1]?.t ?? end) - t) * 1000))), png]), '-o', `${out}${id}.webp`], { maxBuffer: 1 << 26 }), run('cwebp', ['-quiet', '-q', '84', still.png, '-o', `${out}${id}-still.webp`])]);
@@ -83,4 +86,4 @@ const scenes: Record<string, { wide: [number, number]; phone: [number, number]; 
     const id = `size${s.phone ? '-phone' : ''}`, png = `${root}build/${id}.png`; await p.screenshot({ path: png, clip: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }); await run('cwebp', FLAT(png, id)); console.log(id, kb(`${out}${id}.webp`));
   } },
 };
-try { for (const [name, { wide, phone, shoot }] of Object.entries(scenes)) if (!only.length || only.includes(name)) for (const [w, h] of [wide, phone]) { const s = await open(w, h); try { await shoot(s); } finally { await s.close(); } } } finally { server.kill(); }  // one at a time: two browsers would share the processor, and each film would have fewer frames
+try { for (const [name, { wide, phone, shoot }] of Object.entries(scenes)) if (!only.length || only.includes(name)) for (const [w, h] of [wide, phone]) { const s = await open(w, h, name === 'hero'); try { await shoot(s); } finally { await s.close(); } } } finally { server.kill(); }  // one at a time: two browsers would share the processor, and each film would have fewer frames

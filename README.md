@@ -1,17 +1,17 @@
 <a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="scuba os. A real Linux computer."></a>
 
+# scuba-os
+
+A real Linux computer for your AI agent, to work in, break, and put back in milliseconds. It has 12 MCP tools, and a desktop with a terminal, a text editor and a file manager.
+
+**[Try it now](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
+
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/hero-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/hero-phone.webp">
   <img src="docs/media/hero.webp" width="100%" alt="A real Linux computer, for your agent. The computer comes apart into its screen, Linux, processor, memory and disk, and goes together again. The whole computer is 10.6 MB, starts a desktop in 422 ms, and undoes a mistake in 2.0 ms.">
 </picture>
-
-# scuba-os
-
-A real Linux computer for your AI agent, to work in, break, and put back in milliseconds. It has 12 MCP tools, and a desktop with a terminal, a text editor and a file manager.
-
-**[Try it now](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
 
 It runs in a browser tab with no server, or as one file on your computer:
 
@@ -83,7 +83,7 @@ A snapshot holds the memory and the disk. This is `rm -rf /*` on the live comput
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/undo-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/undo-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/undo-phone.webp">
-  <img src="docs/media/undo.webp" width="100%" alt="Break it. Put it back. A click deletes the whole system, and the terminal cannot find ls. Another click brings back the memory and the disk in about 3 ms.">
+  <img src="docs/media/undo.webp" width="100%" alt="Break it. Put it back. A click deletes the whole system, and the terminal cannot find ls. Another click brings back the memory and the disk in about 2 ms.">
 </picture>
 
 ## From nothing to a desktop
