@@ -5,7 +5,7 @@
 @font-face{font-family:"Martian Mono";src:url("fonts/martian-mono.woff2") format("woff2");font-weight:100 800;font-style:normal;font-display:swap}
 :root{
   --sc-canvas:#080B0D;--sc-surface:#22282D;--sc-tile:#282D32;--sc-text:#FFFFFF;--sc-muted:#CAD0D3;
-  --sc-accent:#FF7839;--sc-on-accent:#080B0D;--sc-divider:#8E9194;--sc-rule:#525456;--sc-focus:#FF7839;
+  --sc-accent:#FF7839;--sc-on-accent:#080B0D;--sc-divider:#8E9194;--sc-rule:#525456;--sc-carbon:#3A4147;--sc-focus:#FF7839;
   --sc-font-sans:"Host Grotesk",system-ui,sans-serif;--sc-font-mono:"Martian Mono",ui-monospace,monospace;
   --sc-display-size:clamp(76px,12.6vw,190px);--sc-display-weight:750;--sc-display-line:.81;--sc-display-track:-.045em;
   --sc-section-size:clamp(44px,7vw,92px);--sc-section-line:.92;--sc-section-track:-.045em;

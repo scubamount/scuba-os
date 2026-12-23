@@ -1,20 +1,34 @@
 {
   "design": "Scuba Labs / Flame Carbon 1.1.0",
   "source": "https://github.com/scubamount/scuba-labs",
-  "commit": "49f13cffb2f3896c5a2bfd40ea4824dfa9477ae0",
+  "commit": "bc7e030f215661b07ba9200abdae567dae3f1c70",
   "project": "scuba-os",
   "files": {
     "site/brand/tokens.css": "tokens.css",
     "site/brand/badge-dark.svg": "icons/scuba-os/badge-dark.svg",
     "site/brand/tile.svg": "icons/scuba-os/tile.svg",
     "site/assets/icon.svg": "icons/scuba-os/favicon.svg",
-    "docs/media/header.png": "templates/scuba-os/github-header.png"
+    "docs/media/header.png": "templates/scuba-os/github-header.png",
+    "site/brand/flags.json": "flags.json",
+    "site/brand/manifest.json": "manifest.json",
+    "site/brand/drip.js": "drip.js",
+    "site/brand/diver.js": "diver.js",
+    "site/brand/crew.js": "crew.js",
+    "site/brand/crew.css": "crew.css",
+    "site/assets/crew.png": "crew.png"
   },
   "sha256": {
-    "site/brand/tokens.css": "0426424b9f752480c7eca3d5dec036b7dde65e6b6115bb6654375934fd65bc6e",
+    "site/brand/tokens.css": "d0d6723a16479225ef18d196921505a6bc130d6a7ea10c35938626eda3f526e7",
     "site/brand/badge-dark.svg": "ddcf0253bf1849f07ccc26ab47981c5096c0239408872b29d78873fb9636bc06",
     "site/brand/tile.svg": "b630d730cbbe7b72148be373c7408599b0e45ee2e047896b7cbaa9028d3b92ff",
     "site/assets/icon.svg": "ae7dc1e65858e0741a0b5c20869e6fa8fc80c21919308cd5d5fe1239cf27ce56",
-    "docs/media/header.png": "69dede19028cc4d26fd7af5570ead469e7fe273592292f84ef4066e49cdf844a"
+    "docs/media/header.png": "224242967513abcdbdf344968591e2be6732bfaed8d6b7a4396047a3e6a0a165",
+    "site/brand/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def",
+    "site/brand/manifest.json": "058029d9ac1b80d1a814918f749b7df2af75f95733930e92a93224eb178fdbff",
+    "site/brand/drip.js": "f388c9fb0102ba977b72bd756582fa3f1f054cd11c14347d0262bae883a94a4a",
+    "site/brand/diver.js": "af9464f3344886630138773582fa1fc9b2c9d09bd0e4fe71358385567b6f8d67",
+    "site/brand/crew.js": "6f86a06914d58094cf71c4f0780cf2873f78897b6659feef2989a68cd5fcc61c",
+    "site/brand/crew.css": "81492d876c07863a26a26367c715ceb2241cc48906acc72785554e95e939ba7a",
+    "site/assets/crew.png": "733efa0e895d30217fea5b80a3f0608a6baf418d540e3192b32b7624a20a9b5d"
   }
 }
