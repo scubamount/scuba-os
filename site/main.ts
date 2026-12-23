@@ -207,7 +207,7 @@ const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > s
 for (const s of sections) if (s.id !== 'top') { const i = document.createElement('i'); i.dataset.for = s.id; rail.prepend(i); }
 function where(): void {
   pending = 0; const max = root.scrollHeight - innerHeight, room = rail.clientHeight - 44; gauge.style.setProperty('--at', `${(scrollY / Math.max(1, max)) * room}px`);
-  const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', FLAME.has(middle.id) ? 'var(--sc-on-accent)' : 'var(--sc-text)');
+  const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', FLAME.has(middle.id) ? 'var(--sc-on-accent)' : 'var(--sc-text)'); gauge.toggleAttribute('data-end', middle.id === 'floor');  // at the end the weight lies on the crew, so it is white
   for (const a of links) if (a.getAttribute('href') === `#${middle.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
 }
 function marks(): void { const max = Math.max(1, root.scrollHeight - innerHeight), room = rail.clientHeight - 44; for (const i of $$('.gauge .line i[data-for]')) i.style.top = `${22 + Math.min(1, (document.getElementById(i.dataset.for!)!.getBoundingClientRect().top + scrollY) / max) * room}px`; where(); }

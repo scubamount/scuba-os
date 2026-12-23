@@ -71,7 +71,7 @@ a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px
 .gauge .line { position: absolute; inset: 12px 0 12px auto; width: 20px; cursor: grab; touch-action: none; }
 .gauge .line::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: currentColor; opacity: .3; }
 .gauge .line i { position: absolute; left: 5px; width: 10px; height: 2px; background: currentColor; }
-.gauge .line .weight { top: 0; height: 44px; translate: 0 var(--at, 0px); }
+.gauge .line .weight { top: 0; height: 44px; translate: 0 var(--at, 0px); } .gauge[data-end] .weight { background: var(--sc-text); outline: 2px solid var(--sc-canvas); }
 .gauge .line:active { cursor: grabbing; }
 #contents { position: fixed; inset: calc(var(--bar) + 8px) 28px auto auto; width: min(360px, 100vw - 40px); max-height: calc(100svh - var(--bar) - 16px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 18px 24px 24px; border: 1px solid var(--line); background: var(--sc-surface); color: var(--sc-text); opacity: 0; translate: 0 -16px; transition: opacity 280ms var(--arrive), translate 280ms var(--arrive), display 280ms allow-discrete, overlay 280ms allow-discrete; }
 #contents:popover-open { opacity: 1; translate: 0 0; }
@@ -256,13 +256,13 @@ pre.back { aspect-ratio: 3 / 2; width: 100%; padding: 18px 20px; background: var
 .limits dl > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 8px 40px; padding: 22px 0; border-top: 1px solid var(--sc-rule); } .limits dt { font-weight: 750; font-size: clamp(1.375rem, 2.1vw, 2rem); text-transform: uppercase; letter-spacing: -.02em; line-height: 1.05; } .limits dd { color: var(--soft); max-width: 62ch; }
 
 /* 8. The end: what the computer did, its name from margin to margin, and the crew that stands under it. The name runs down to them (brand/crew.css and crew.js). */
-.floor { padding: clamp(40px, 3.6vw, 60px) 0 env(safe-area-inset-bottom); }
-.floor .wrap { position: relative; max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 60px; } .ran { font-size: clamp(1.7rem, 2.75vw, 2.8rem); line-height: 1.1; letter-spacing: -.025em; max-width: 25ch; min-height: 3.3em; font-weight: 700; font-variant-numeric: tabular-nums; } .ran b { font-weight: inherit; }
+.floor { display: grid; grid-template: 1fr auto / minmax(0, 1fr); min-height: calc(100vh - var(--bar)); min-height: calc(100svh - var(--bar)); padding: clamp(40px, 3.6vw, 60px) 0 env(safe-area-inset-bottom); }
+.floor .wrap { position: relative; max-width: none; display: grid; grid-template: auto 1fr / minmax(0, 1fr) auto; gap: 0 60px; } .ran { font-size: clamp(1.7rem, 2.75vw, 2.8rem); line-height: 1.1; letter-spacing: -.025em; max-width: 25ch; min-height: 3.3em; font-weight: 700; font-variant-numeric: tabular-nums; } .ran b { font-weight: inherit; }
 .floor ul { display: grid; grid-template-columns: repeat(3, auto); gap: 0 clamp(24px, 3vw, 48px); align-content: start; margin-top: -8px; } .floor li a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; } .floor li:last-child a { font-weight: 400; }
 /* At this weight and spacing, without kerning, the ink of the name is 4.642 em wide and starts .025 em inside its box. The box of the type is higher than the ink and lies over the last links, so it lets the pointer through. */
-.sign { grid-column: 1 / -1; container-type: inline-size; pointer-events: none; } .sc-name { padding: 0; --size: calc(100cqi / 4.642); font-kerning: none; line-height: .705; letter-spacing: -.03em; margin: clamp(18px, 2vw, 32px) 0 clamp(10px, 1.4vw, 24px) -.025em; } .sc-name span { letter-spacing: -.005em; }
-/* The scrollbar of the page keeps its own strip of Flame beside the crew. */
-.sc-crew { margin-right: 20px; --mark: var(--sc-accent); }
+.sign { grid-column: 1 / -1; align-self: end; container-type: inline-size; pointer-events: none; } .sc-name { padding: 0; --size: calc(100cqi / 4.642); font-kerning: none; line-height: .705; letter-spacing: -.03em; margin: clamp(18px, 2vw, 32px) 0 clamp(10px, 1.4vw, 24px) -.025em; } .sc-name span { letter-spacing: -.005em; }
+/* The crew goes from edge to edge, under the scrollbar of the page. It is as high as the window allows, so that the sentence and the links stay in the window too: what is taken off is the height of all that stands above it. The still print has one shape, so it keeps its height. */
+.sc-crew { --mark: var(--sc-accent); } @media (min-width: 700px) { .sc-crew.live a { height: calc(clamp(150px, min(162vw / var(--n), 100svh - 122px - min(29.9vw, 17vw + 213px)), 560px) + var(--strip)); } }
 
 /* A tap leaves nothing lit: these colours are for a pointer that can hover. */
 @media (hover: hover) {
@@ -318,7 +318,7 @@ html:not(.js) { scrollbar-width: auto; }
   .tools .line { flex-direction: column; }
   .calls button { grid-template-columns: 1fr auto; gap: 2px 14px; } .calls .args { grid-area: 2 / 1 / auto / -1; } .calls .took { grid-row: 1; grid-column: 2; }
   .ways .quiet { justify-content: center; } .ways .line { flex-direction: column; } .ways .line code { flex: none; padding: 15px 14px; } .ways .copy:not(.go-run) { border-left: 0; border-top: 1px solid var(--sc-rule); }
-  .limits dl > div { grid-template-columns: minmax(0, 1fr); } .floor .wrap { grid-template-columns: minmax(0, 1fr); gap: 20px; } .ran { min-height: 4.4em; } .floor ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin: 0; } .floor li a { font-size: .9375rem; } .sc-name { margin-top: 4px; } .sc-crew { margin-right: 16px; }
+  .limits dl > div { grid-template-columns: minmax(0, 1fr); } .floor .wrap { grid-template: auto auto 1fr / minmax(0, 1fr); gap: 20px; } .ran { min-height: 4.4em; } .floor ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin: 0; } .floor li a { font-size: .9375rem; } .sc-name { margin-top: 4px; }
 }
 /* The button and the link beside it fit in one row. */
 @media (min-width: 371px) and (max-width: 480px) { .side .acts { column-gap: 12px; } .side .acts .act { padding: 0 14px; } .side .acts a { font-size: .875rem; } }
