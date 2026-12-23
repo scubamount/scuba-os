@@ -52,10 +52,14 @@ test('the deleted screen runs down and leaves the true one, and its lines gather
   }
   expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.melt')!); return [s.pointerEvents, document.querySelector('.melt')!.getAttribute('aria-hidden')]; })).toEqual(['none', 'true']);
 });
-test('lines hide the screen before the machine changes it', async ({ page }) => {
-  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect.poll(async () => { const m = await melt(page); return m.there && m.hangs && m.covers < 0.03; }, { timeout: 45_000 }).toBe(true);
-  await page.evaluate(() => { const vm = window.scuba!, restore = vm.restore.bind(vm), w = window as unknown as { goOn?: () => void }; vm.restore = async (id) => { await new Promise<void>((r) => { w.goOn = r; }); return restore(id); }; }); await page.locator('#back').click(); await page.waitForFunction(() => 'goOn' in window); expect((await melt(page)).covers).toBeGreaterThan(0.9); await expect(page.locator('#result')).toContainText('It is gone');
-  await page.evaluate(() => (window as unknown as { goOn: () => void }).goOn()); await expect(page.locator('#result')).toContainText('Back in'); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false);
+test('lines hide the screen before the machine changes it, also while they still fall', async ({ page }) => {
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); type Wait = { goOn?: (() => void) | undefined };
+  await page.evaluate(() => { const vm = window.scuba!, restore = vm.restore.bind(vm), w = window as Wait; vm.restore = async (id) => { await new Promise<void>((r) => { w.goOn = r; }); w.goOn = undefined; return restore(id); }; });
+  for (const wait of [300, 1300, 2600]) {  // the print is whole, its lines fall, only the short ones are left
+    await page.evaluate((ms) => { new MutationObserver((_, o) => { if (document.querySelector('#now')!.hasAttribute('data-gone')) { o.disconnect(); setTimeout(() => document.querySelector<HTMLButtonElement>('#back')!.click(), ms); } }).observe(document.querySelector('#now')!, { attributes: true }); }, wait);
+    await page.locator('#wreck').click(); await page.waitForFunction(() => !!(window as Wait).goOn, null, { timeout: 45_000 }); expect((await melt(page)).covers, `after ${wait} ms`).toBeGreaterThan(0.9); await expect(page.locator('#result')).toContainText('It is gone');
+    await page.evaluate(() => (window as Wait).goOn!()); await expect(page.locator('#result')).toContainText('Back in'); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false);
+  }
 });
 test('a fast click puts the screen back while it still runs, and a failed restore leaves no lines and can be tried again', async ({ page }) => {
   await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#back')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 40_000 }); await page.waitForTimeout(500); expect((await melt(page)).there).toBe(true);

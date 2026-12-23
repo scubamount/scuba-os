@@ -52,11 +52,14 @@ export function melting(slot: HTMLElement, below: HTMLElement, calm: () => boole
     paint(); if (going) frame = requestAnimationFrame(tick);
   };
   /** With less motion, and where nobody can see it, there is only the end of the movement. */
-  const plain = () => { const s = slot.getBoundingClientRect(); return calm() || document.hidden || s.bottom < 0 || s.top > innerHeight || !pen(); }, go = (what: keyof typeof LASTS) => { going = what; from = { ...now }; began = 0; if (plain()) rest(); else frame ||= requestAnimationFrame(tick); paint(); }, whole = { open: 1, melt: 1, reach: 0.5, run: 250 };
+  const plain = () => { const s = slot.getBoundingClientRect(); return calm() || document.hidden || s.bottom < 0 || s.top > innerHeight || !pen(); }, go = (what: keyof typeof LASTS) => { going = what; from = { ...now }; began = 0; if (plain()) rest(); else frame ||= requestAnimationFrame(tick); paint(); }, whole = { open: 1, slip: 0, melt: 1, reach: 0.5, fall: 0, run: 250 };
   new ResizeObserver(() => { if (hang && !going) { measure(); paint(); } }).observe(slot);
   return {
     hold: take, run() { if (kept) { measure(); go('run'); } },
-    async cover() { if (!kept || !hang || going || plain()) return; Object.assign(now, whole); paint(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 120))]); },
+    async cover() {
+      if (!kept || (!hang && !going) || plain() || (going && now.open === 1 && !now.fall)) return;  // while the print is whole, it hides the screen already
+      cancelAnimationFrame(frame); frame = 0; going = ''; Object.assign(now, whole); paint(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 120))]);
+    },
     gather(vm) { if (!hang && !going) return; if (!going) Object.assign(now, whole); hang = 0; take(vm); go('gather'); },
     clear() { if (hang || now.open || going === 'run') go('clear'); },
   };
