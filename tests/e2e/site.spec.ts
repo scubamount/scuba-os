@@ -31,6 +31,22 @@ test('undo brings back a machine without a system', async ({ page }) => {
   await page.locator('#back').click(); await expect(page.locator('#result')).toContainText(/Back in [\d.]+ ms/); await expect(page.locator('#now')).not.toHaveAttribute('data-gone', ''); expect(Number(/Back in ([\d.]+)/.exec((await page.locator('#result').textContent())!)![1])).toBeLessThan(200); expect(Math.abs(Number(await files()) - before)).toBeLessThan(5);
   await to(page, '#top'); await expect(page.locator('#slot-top #machine')).toBeAttached();
 });
+/** The picture over the screen of the undo section: is it there, how much of the screen does it cover, and does something hang below the screen? */
+const melt = (page: Page) => page.evaluate(() => { const c = document.querySelector<HTMLCanvasElement>('.melt')!; if (c.hidden) return { there: false, covers: 0, hangs: false }; const rows = Math.round((document.querySelector('#slot-undo')!.clientHeight / c.clientHeight) * c.height), px = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data; let over = 0, under = 0; for (let i = 3; i < px.length; i += 4) if (px[i]) { if (i < rows * c.width * 4) over++; else under++; } return { there: true, covers: over / (rows * c.width), hangs: under > 50 }; });
+test('the deleted screen runs down and leaves the true one, and its lines gather when it is put back, three times', async ({ page }) => {
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); expect((await melt(page)).there).toBe(false);
+  for (let i = 0; i < 3; i++) {
+    await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect.poll(async () => (await melt(page)).covers, { intervals: [50] }).toBeGreaterThan(0.9);  // the print of the last good picture
+    await expect.poll(async () => { const m = await melt(page); return m.covers < 0.03 && m.hangs; }, { timeout: 8000 }).toBe(true); expect(await page.evaluate(() => window.scuba!.exec('ls /etc').then((r) => r.exitCode, () => 'no shell'))).not.toBe(0);
+    await page.locator('#back').click(); await expect(page.locator('#result')).toContainText(/Back in [\d.]+ ms/); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false); expect(await page.evaluate(async () => (await window.scuba!.exec('ls /etc')).exitCode)).toBe(0);
+  }
+  expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.melt')!); return [s.pointerEvents, document.querySelector('.melt')!.getAttribute('aria-hidden')]; })).toEqual(['none', 'true']);
+});
+test('a fast click puts the screen back while it still runs, and a failed restore leaves no lines', async ({ page }) => {
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#back')).not.toHaveAttribute('aria-disabled', 'true', { timeout: 40_000 }); await page.waitForTimeout(500); expect((await melt(page)).there).toBe(true);
+  await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in'); await page.locator('#wreck').click(); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect.poll(async () => (await melt(page)).hangs, { timeout: 8000 }).toBe(true);
+  await page.evaluate(() => { window.scuba!.restore = () => Promise.reject(new Error('That did not work.')); }); await page.locator('#back').click(); await expect(page.locator('#result')).toHaveText('That did not work.'); await expect.poll(async () => (await melt(page)).there, { timeout: 5000 }).toBe(false);
+});
 test('the page says "gone" only when it is, and does not type into a program of the visitor', async ({ page }) => {
   await page.goto('/'); await live(page); await page.locator('#use').click(); await expect(page.locator('#done')).toBeVisible({ timeout: 15_000 }); await page.waitForTimeout(400); await page.keyboard.type('vi notes.txt'); await page.keyboard.press('Enter'); await page.waitForTimeout(600); await page.keyboard.press('Control+Alt+KeyQ');
   await to(page, '#undo'); await page.locator('#wreck').focus(); await page.keyboard.press('Enter'); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); await expect(page.locator('#wreck')).toBeFocused(); expect(await page.evaluate(() => window.scuba!.exec('ls /etc').then((r) => r.exitCode, () => 'no shell'))).not.toBe(0);
@@ -81,6 +97,10 @@ test('scrolling takes the computer apart and puts it together again, both ways',
   await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); const now = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#parts li')].filter((l) => Number(getComputedStyle(l).opacity) > 0.9).map((l) => l.dataset.part));
   for (const [share, part] of [[0, undefined], [0.3, 'screen'], [0.43, 'linux'], [0.56, 'processor'], [0.69, 'memory'], [0.81, 'disk'], [1, 'all'], [0.43, 'linux'], [0, undefined]] as const) { await to(page, '#top', share); await expect.poll(now, `at ${share}`).toEqual(part ? [part] : []); }
 });
+test('the part that the text is about is the real one, and the others are prints', async ({ page }) => {
+  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); const now = () => page.evaluate(() => ({ real: [...document.querySelectorAll<HTMLElement>('.plate')].filter((p) => getComputedStyle(p).visibility === 'visible').map((p) => p.dataset.part), prints: [...document.querySelectorAll<HTMLCanvasElement>('.print')].filter((c) => !c.hidden && c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.some((v) => v)).length }));
+  for (const [share, part, prints] of [[0.3, 'screen', 1], [0.43, 'linux', 2], [0.81, 'disk', 1]] as const) { await to(page, '#top', share); await expect.poll(now, `at ${share}`).toEqual({ real: [part], prints }); } await to(page, '#top', 0); await expect.poll(async () => (await now()).prints).toBe(0); await expect(page.locator('.hang')).toBeVisible();
+});
 test('the agent session, the contents and the copy buttons work', async ({ page }) => {
   await page.goto('/'); await to(page, '#agents'); await page.locator('.job[data-on] .calls button').nth(3).click(); await expect(page.locator('.job[data-on] .back:visible img')).toHaveAttribute('src', 'assets/agents/gui-3.webp'); await expect(page.locator('.back:visible')).toHaveCount(1); await expect(page.locator('.job[data-on] .calls [aria-current]')).toHaveCount(1);
   await page.locator('.nav a[href="#size"]').click(); await expect(page.locator('.nav a[aria-current]')).toHaveText('Size');
@@ -128,6 +148,10 @@ test.describe('without motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test('nothing is pinned or hidden', async ({ page }) => {
     await page.goto('/'); await page.waitForTimeout(500); expect(await page.evaluate(() => getComputedStyle(document.querySelector('.stage .pin')!).position)).toBe('relative'); await expect(page.locator('#parts li:visible')).toHaveCount(5); expect(await page.evaluate(() => [...document.querySelectorAll('[data-in]')].filter((e) => getComputedStyle(e).opacity !== '1').length)).toBe(0);
+  });
+  test('the deleted screen is a cut to the true one, with short lines that stand still', async ({ page }) => {
+    await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const picture = () => page.evaluate(() => document.querySelector<HTMLCanvasElement>('.melt')!.toDataURL()), a = await melt(page), first = await picture(); expect(a.there && a.hangs && a.covers < 0.03).toBe(true); await page.waitForTimeout(700); expect(await picture()).toBe(first);
+    await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in'); expect((await melt(page)).there).toBe(false);
   });
 });
 test.describe('without scripts', () => {

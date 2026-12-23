@@ -1,0 +1,62 @@
+/** Lines that run down from the computer: from its lower edge on the first screen, and from its whole screen when the system is deleted. They are pictures: nothing is announced, and the pointer goes through them. Without WebGL there are none, and the page is complete. */
+import type { Sandbox } from '../web/src/sandbox.ts';
+import { cells } from './brand/diver.js';
+import { type Drip, drip } from './brand/drip.js';
+import { sheet, shown } from './print.ts';
+let made: Drip | null | undefined;
+/** One hidden WebGL canvas draws all the lines of this file. */
+const pen = (): Drip | null => (made === undefined ? (made = drip()) : made);
+const smooth = (v: number) => v * v * (3 - 2 * v), part = (t: number, a: number, b: number) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+
+export interface Point { x: number; y: number }
+/** Lines stand in bands of ten cells, and drip.js gives each band its own width and length. Band 32 has a thick and long one, and that belongs under the Flame side of the computer. */
+const BAND = 32.5;
+/** The lower edge of the computer on the first screen. `edge` has points along it from the left, `out` says how far the lines hang (0 to 1), and `drop` how long the longest one is. `side` is the place of the Flame side when the computer rests, and `top` the first row that a line can need. */
+export function hanging(scene: HTMLElement): (edge: Point[], out: number, drop: number, side: number, top: number) => void {
+  const to = sheet('hang'), picture = document.createElement('canvas'), x = picture.getContext('2d')!; scene.append(to);
+  return (edge, out, drop, side, top) => {
+    const ink = out > 0.01 && pen(); to.hidden = !ink; if (!ink) return;
+    const px = devicePixelRatio || 1, snap = (v: number) => Math.round(v * px) / px, left = snap(side - BAND * 10 * cells(picture, 1, 1).cell), { cell: c, width, height } = cells(to, scene.clientWidth - left - 3, scene.clientHeight - top - 3); to.style.left = `${left}px`; to.style.top = `${snap(top)}px`;  // the lines keep their places while the computer turns
+    const at = edge.map((p, i) => ({ x: (p.x - left) / c + (i ? (i === edge.length - 1 ? -1.5 : 0) : 1.5), y: (p.y - top) / c + 0.9 })), high = Math.floor(Math.min(...at.map((p) => p.y))) - 3, low = Math.ceil(Math.max(...at.map((p) => p.y))) + 1;
+    if (picture.width !== width || picture.height !== low - high) { picture.width = width; picture.height = low - high; } x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, width, low - high); x.translate(0, -high); x.fillStyle = '#FF7839'; x.beginPath(); at.forEach((p) => x.lineTo(p.x, p.y)); at.toReversed().forEach((p) => x.lineTo(p.x, p.y - 2)); x.fill();
+    ink.draw(to, picture, { width, height, at: [0, high], live: true, only: 2, drop: drop / c, rest: out, bleed: 0.8 });
+  };
+}
+
+export interface Melt {
+  /** Keeps the picture of now, for the moment when it is gone. */ hold(vm: Sandbox): void;
+  /** The kept picture becomes a print and runs down. A few short lines stay. */ run(): void;
+  /** The lines go back into the picture of now. */ gather(vm: Sandbox): void;
+  /** The lines let go, because the picture does not come back. */ clear(): void;
+}
+/** The screen of the section where the visitor deletes the system. `below` is the first text under it, and the lines that stay end above that. */
+export function melting(slot: HTMLElement, below: HTMLElement, still: boolean): Melt {
+  const LASTS = { run: 1750, gather: 440, clear: 450 }, to = sheet('melt'), layer = document.createElement('canvas'), now = { open: 0, slip: 0, melt: 0, reach: 0, fall: 0, run: 0 }; slot.append(to);
+  let kept: HTMLCanvasElement | undefined, going: keyof typeof LASTS | '' = '', hang = 0, loose = 0, began = 0, from = { ...now }, frame = 0, size = { w: 0, h: 0, width: 0, height: 0, drop: 0, short: 0 };  // hang and loose: how long the short lines are, and how far they have let go
+  const measure = () => { const s = slot.getBoundingClientRect(), gap = below.getBoundingClientRect().top - s.bottom, tail = Math.min(900, gap + (innerWidth < 700 ? 330 : 420)), one = cells(layer, 1, 1).cell, w = 2 * Math.ceil(s.width / one / 2), { cell: c, width, height } = cells(to, w * one, s.height + tail), h = Math.ceil(s.height / c); size = { w, h, width, height, drop: tail / c, short: Math.min(230, gap - 28) / c }; };  // a line is two cells wide, so the width is even
+  const take = (vm: Sandbox) => { measure(); kept = shown(vm, size.w, size.h) ?? kept; };
+  const paint = () => {
+    const ink = kept && (going || hang) ? pen() : null, { w, h, width, height } = size, all = { width, height, size: [w, h] as [number, number], tone: 1 as const }; to.hidden = !ink; if (!ink || !kept) return;
+    if (to.width !== width || to.height !== height) { to.width = width; to.height = height; } const x = to.getContext('2d')!; x.clearRect(0, 0, width, height);
+    if (hang) { ink.draw(layer, kept, { ...all, only: 2, drop: size.short, rest: hang, fall: loose, bleed: 0.75, heat: 0.3 }); x.drawImage(layer, 0, 0); }
+    if (now.open || now.reach) { ink.draw(layer, kept, { ...all, ...now, drop: size.drop, rest: 0, bleed: 0.6, cover: 0.9, heat: 0.22, seed: 3 }); x.drawImage(layer, 0, 0); }
+  };
+  /** The end of a movement: only the short lines are left, or nothing. */
+  const rest = () => { hang = going === 'run' ? 1 : 0; loose = 0; going = ''; Object.assign(now, { open: 0, slip: 0, melt: 0, reach: 0, fall: 0 }); };
+  const tick = (t: number) => {
+    frame = 0; began ||= t; const ms = t - began;
+    if (going && ms >= LASTS[going]) rest();
+    else if (going === 'run') { hang = smooth(part(ms, 200, 900)); now.open = part(ms, 0, 170); now.slip = 1 - part(ms, 0, 280); now.melt = smooth(part(ms, 150, 1050)); now.reach = smooth(part(ms, 150, 1350)); now.fall = part(ms, 900, 1750) ** 1.7; now.run = ms / 7; }
+    else if (going === 'gather') { now.fall = from.fall * (1 - part(ms, 0, 90)); now.melt = from.melt * (1 - smooth(part(ms, 0, 350))); now.reach = from.reach * (1 - smooth(part(ms, 0, 320))); now.open = 1 - part(ms, 340, 440); now.run = from.run - ms / 4; }
+    else { loose = part(ms, 0, 450) ** 1.5; now.fall = Math.max(from.fall, loose); now.open = from.open * (1 - part(ms, 0, 120)); }
+    paint(); if (going) frame = requestAnimationFrame(tick);
+  };
+  /** With less motion, and where nobody can see it, there is only the end of the movement. */
+  const go = (what: keyof typeof LASTS) => { const s = slot.getBoundingClientRect(); going = what; from = { ...now }; began = 0; if (still || document.hidden || s.bottom < 0 || s.top > innerHeight || !pen()) rest(); else frame ||= requestAnimationFrame(tick); paint(); };
+  new ResizeObserver(() => { if (hang && !going) { measure(); paint(); } }).observe(slot);
+  return {
+    hold: take, run() { if (kept) { measure(); go('run'); } },
+    gather(vm) { if (!hang && !going) return; if (!going) Object.assign(now, { open: 1, melt: 1, reach: 0.5, run: 250 }); hang = 0; take(vm); go('gather'); },  // from the first picture on, lines hide the screen until its print is whole
+    clear() { if (hang || going === 'run') go('clear'); },
+  };
+}
