@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url)), json = <T>(f: string) => JSON.parse(readFileSync(`${root}site/${f}`, 'utf8')) as T;
 interface Try { title: string; script: string; verdict: 'kept' | 'faster' | 'not faster' | 'wrong'; why: string; ms: number[]; copyMs: number }
 interface Climb { made: { scuba: string; ideas: string; computer: string; power?: string }; rules: Rules; limits: Record<string, number | string>; start: { script: string; ms: number[]; again: number[] }; generations: Array<{ from: string; best: number[]; tries: Try[]; usd: number; seconds: number }>; end: { why: string; title: string; script: string; lastTest: string; ms: number[]; times: number; seconds: number; usd: number; machines: number } }
-interface Rules { workload: { lines: number; different: number }; during: { files: string[] }; last: { files: string[] }; faster: string; clean: string }
+interface Rules { workload: { lines: number; different: number }; during: { files: string[] }; last: { files: string[] }; faster: string; start: string }
 interface Attempt { passed: boolean; why: string; seconds: number; calls: number; usd: number; ms: number; script: string }
 interface Score { made: { scuba: string; agent: string; computer: string; power?: string }; job: string; rules: Rules; limits: Record<string, number | string>; slowMs: number; times: number; agents: Array<{ id: string; tries: Attempt[] }> }
 const climb = json<Climb>('climb.json'), score = json<Score>('score.json');
@@ -24,26 +24,34 @@ const slow = mid(climb.start.again), up = (ms: number) => slow / ms, times = (ms
 /** Each round times the best script again, and so does the end. A script that was kept has the speed of its last measurement, so its step and the result agree. */
 const latest = (t: Try) => (t.verdict !== 'kept' ? t.ms : t.title === climb.end.title ? climb.end.ms : climb.generations.findLast((g) => g.from === t.title)?.best ?? t.ms);
 const SAYS: Record<Try['verdict'], (t: Try) => string> = { kept: (t) => `${times(mid(latest(t)))} times faster. Kept.`, faster: (t) => `${times(mid(t.ms))} times faster, and not the best.`, 'not faster': (t) => `${times(mid(t.ms))} times faster. No gain.`, wrong: (t) => t.why };
-/** The best speed after each round. It goes up in steps, on a scale where each line is ten times more. The numbers stand on the steps, and the build gives them their places. */
+/** The best speed after each round. It goes up in steps, on a scale where ten times more is always the same height. The numbers stand on the steps, and the build gives them their places. */
 const HIGH = Math.max(2, Math.log10(climb.end.times) + 0.32), level = (v: number) => 4 + (Math.log10(Math.max(1, v)) / HIGH) * 92, COLUMNS = climb.generations.length + 1, middleOf = (i: number) => ((i + 0.5) / COLUMNS) * 100;
 const wins = climb.generations.flatMap((g, i) => g.tries.filter((t) => t.verdict === 'kept').map((t) => ({ round: i + 1, up: up(mid(latest(t))) })));
 function stairs(): string {
   const y = (v: number) => (100 - level(v)).toFixed(2), x = (i: number) => middleOf(i).toFixed(2); let best = 1, d = `M0 ${y(1)}`; const marks: string[] = [];
   climb.generations.forEach((g, i) => { best = wins.find((w) => w.round === i + 1)?.up ?? best; d += `H${x(i + 1)}V${y(best)}`; for (const t of g.tries) if (t.verdict !== 'wrong') marks.push(`<path class="${t.verdict === 'kept' ? 'win' : 'also'}" d="M${t.verdict === 'kept' ? x(i + 1) : (middleOf(i + 1) + 22 / COLUMNS).toFixed(2)} ${y(up(mid(latest(t))))}h0"/>`); });
-  const lines = [1, 10, 100, 1000].filter((v) => level(v) < 100).map((v) => `<path d="M0 ${y(v)}H100"/>`).join('');
-  return `<div class="stairs" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none"><g class="grid">${lines}</g><path class="best" d="${d}H100"/>${marks.join('')}</svg>${wins.map((w) => `<b>${n0(w.up)}x</b>`).join('')}</div>`;
+  const data = climb.generations.map((g) => g.tries.map((t) => [t.verdict === 'wrong' ? 0 : Math.round(up(mid(latest(t))) * 10) / 10, t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right']));
+  return `<div class="stairs" aria-hidden="true" data-high="${HIGH.toFixed(4)}" data-rounds='${JSON.stringify(data)}'><p class="height">${n0(climb.end.times)}x</p><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="best" d="${d}H100"/>${marks.join('')}</svg>${wins.map((w) => `<b data-on>${n0(w.up)}x</b>`).join('')}</div>`;
 }
 /** The page allows no styles in its text, so these come into the style sheet. */
-export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS}}\n${wins.map((w, i) => `.stairs b:nth-of-type(${i + 1}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n`;
+export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS}}\n@media (min-height:620px) and (prefers-reduced-motion:no-preference){.climb[data-live] .way{height:${100 + climb.generations.length * 66}svh}}\n${wins.map((w, i) => `.stairs b:nth-of-type(${i + 1}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n`;
 const rounds = () => climb.generations.map((g, i) => `<li><h3>Round ${i + 1}</h3><ul>${g.tries.map((t) => `<li data-end="${t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right'}"><b>${esc(t.title)}</b><span>${esc(SAYS[t.verdict](t))}</span></li>`).join('')}</ul></li>`).join('\n');
 
 // ---- the same job for each agent
-const rows = () => score.agents.map(({ id, tries }) => { const right = tries.filter((t) => t.passed).length; return `<li><h3>${named(id)}</h3><p class="tally" aria-hidden="true">${tries.map((t) => `<i${t.passed ? ' data-right' : ''}></i>`).join('')}</p><p class="of"><b>${right} of ${tries.length}</b> right</p><p><b>${clock(mid(tries.map((t) => t.seconds)))}</b> to finish</p><p><b>${mid(tries.map((t) => t.calls))}</b> calls</p><p><b>${cents(mid(tries.map((t) => t.usd)))}</b> a try</p></li>`; }).join('\n');
+const seconds = score.agents.flatMap((a) => a.tries.map((t) => t.seconds)), LAST = Math.ceil(Math.max(...seconds) / 20) * 20;
+/** Each try stands at the second when it was done. Tries that would touch stand under each other. */
+const placed = score.agents.map(({ tries }) => { const ends: number[] = []; return tries.toSorted((a, b) => a.seconds - b.seconds).map((t) => { const at = (t.seconds / LAST) * 100; let row = ends.findIndex((e) => at - e > 4.4); if (row < 0) row = ends.length; ends[row] = at; return { t, at, row }; }); });
+const rows = () => score.agents.map(({ id, tries }, i) => { const right = tries.filter((t) => t.passed).length; return `<li><h3>${named(id)}</h3><div class="tries" aria-hidden="true">${placed[i]!.map(({ t }) => `<i data-at="${t.seconds}" data-on${t.passed ? ' data-right' : ''}></i>`).join('')}</div><p class="of"><b>${right} of ${tries.length}</b> right</p><p><b>${clock(mid(tries.map((t) => t.seconds)))}</b> to finish</p><p><b>${mid(tries.map((t) => t.calls))}</b> calls</p><p><b>${cents(mid(tries.map((t) => t.usd)))}</b> a try</p></li>`; }).join('\n');
+const minutes = () => Array.from({ length: Math.floor(LAST / 60) + 1 }, (_, m) => `<span>${m ? `${m} min` : '0'}</span>`).join('');
+const deep = (l: typeof placed[number]) => Math.max(...l.map((p) => p.row)) + 1;
+export const raceStyles = () => `.race{--most:${Math.max(...placed.map(deep))}}\n${placed.map((l, i) => `.table li:nth-child(${i + 1}){--rows:${deep(l)}}\n`).join('')}${placed.map((l, i) => l.map(({ at, row }, k) => `.table li:nth-child(${i + 1}) i:nth-child(${k + 1}){left:${at.toFixed(2)}%;--row:${row}}`).join('\n')).join('\n')}\n${Array.from({ length: Math.floor(LAST / 60) + 1 }, (_, m) => `.axis span:nth-child(${m + 1}){left:${((m * 6000) / LAST).toFixed(2)}%}`).join('\n')}\n`;
 
+/** A number and its unit stay on one line. */
+const whole = (t: string) => t.replaceAll(' ', '&nbsp;');
 /** The parts of the website. */
 export function experiments(): Record<string, string> {
   if (climb.end.lastTest !== 'passed') throw new Error('site/climb.json: the winner failed the last test'); const tried = climb.generations.reduce((n, g) => n + g.tries.length, 0), wrong = climb.generations.flatMap((g) => g.tries).filter((t) => t.verdict === 'wrong').length;
-  return { stairs: stairs(), rounds: rounds(), climbScript: esc(climb.end.script.trimEnd()), climbTitle: esc(climb.end.title), climbTimes: n0(climb.end.times), climbRounds: word(climb.generations.length), climbSeconds: clock(climb.end.seconds), climbCost: cents(climb.end.usd), climbCopies: word(Number(climb.limits.copies)), climbWhy: climb.end.why.replaceAll('eneration', 'ound').replaceAll('Gound', 'Round').replaceAll('gound', 'round'), climbTried: word(tried), climbWrong: word(wrong), scoreRows: rows(), scoreTries: word(score.agents[0]!.tries.length), scoreAgents: word(score.agents.length), scoreMachines: String(score.agents.reduce((n, a) => n + a.tries.length, 0)), scoreTimes: String(score.times) };
+  return { stairs: stairs(), rounds: rounds(), climbScript: esc(climb.end.script.trimEnd()), climbTitle: esc(climb.end.title), climbTimes: n0(climb.end.times), climbRounds: word(climb.generations.length), climbSeconds: whole(clock(climb.end.seconds)), climbCost: whole(cents(climb.end.usd)), climbCopies: word(Number(climb.limits.copies)), climbWhy: climb.end.why.replaceAll('eneration', 'ound').replaceAll('Gound', 'Round').replaceAll('gound', 'round'), climbTried: word(tried), climbWrong: word(wrong), scoreRows: rows(), scoreLast: String(LAST), scoreMinutes: minutes(), scoreTries: word(score.agents[0]!.tries.length), scoreAgents: word(score.agents.length), scoreMachines: String(score.agents.reduce((n, a) => n + a.tries.length, 0)), scoreTimes: String(score.times) };
 }
 
 // ---- docs/experiments.md
@@ -62,7 +70,7 @@ ${fence(c.start.script)}
 
 The test stays outside the machines. It puts an input file in, runs the script, takes the answer out and compares it. So a script cannot see the right answers, and it cannot change the test.
 
-${list([`**The times** come from a file of ${n0(c.rules.workload.lines)} lines, ${c.rules.workload.different} of them different. A script runs until each measurement takes about a third of a second, and there are five measurements, or three for a slow script. The number is the middle one.`, `**The answers** must also be right on ${c.rules.during.files.length} small files, written by hand: ${c.rules.during.files.join(', ')}.`, `**The last test** adds ${c.rules.last.files.length} files that no round has used: ${c.rules.last.files.join(', ')}.`, `**Faster** means more than luck: the slowest measurement must beat the fastest measurement of the best script so far, and that one is timed again in every round.`, `**Clean:** a script leaves no file and no running program behind, in any folder, so it cannot keep an answer for the next run.`])}
+${list([`**The times** come from a file of ${n0(c.rules.workload.lines)} lines, ${c.rules.workload.different} of them different. Each answer is checked in the timed runs too. A quick script runs several times for one measurement, about a third of a second. There are five measurements, or three for a slow script, and the number is the middle one.`, `**The answers** must also be right on ${c.rules.during.files.length} small files, written by hand: ${c.rules.during.files.join(', ')}.`, `**The last test** adds ${c.rules.last.files.length} files that no round has used: ${c.rules.last.files.join(', ')}.`, `**Faster** means more than luck: the slowest measurement must beat the fastest measurement of the best script so far, and that one is timed again in every round.`, `**A clean start:** before each run, the machine goes back to a snapshot. That takes about a millisecond. So nothing can stay from an earlier run: no file, no program, and no saved answer.`])}
 
 The small files matter. \`read\` drops spaces and tabs at the ends of a line, so the slow script does too. The well-known \`awk '!seen[$0]++'\` keeps them. It is fast, it is right on the ${n0(c.rules.workload.lines)} lines, and it is wrong.
 
@@ -90,7 +98,7 @@ ${c.generations.map((g, i) => `### Round ${i + 1}, from "${g.from}"\n\n${g.tries
 node tools/scripts/score.ts
 \`\`\`
 
-One machine gets the files, and each try is a copy of its snapshot. An agent reaches only its own copy, with four tools: \`exec\`, \`write_file\`, \`read_file\` and \`list_files\`. When it has ended, the rules above judge the script that it left behind. No agent sees the small files.
+One machine gets the files, and each try is a copy of its snapshot. An agent reaches only its own copy, with four tools: \`exec\`, \`write_file\`, \`read_file\` and \`list_files\`. When it has ended, the rules above judge its script in a new machine. Nothing else that the agent left can help it, and no agent sees the small files.
 
 **The job, word for word**
 
@@ -100,7 +108,7 @@ One machine gets the files, and each try is a copy of its snapshot. An agent rea
 |---|---|---|---|---|
 ${s.agents.map((a) => `| ${named(a.id)} | ${a.tries.filter((t) => t.passed).length} of ${a.tries.length} | ${clock(mid(a.tries.map((t) => t.seconds)))} | ${mid(a.tries.map((t) => t.calls))} | $${mid(a.tries.map((t) => t.usd)).toFixed(3)} |`).join('\n')}
 
-Time, calls and cost are the middle of ${word(s.agents[0]!.tries.length)} tries. The cost is what ${s.made.agent} reported. All ${word(s.agents.reduce((n, a) => n + a.tries.length, 0))} tries ran at the same moment, on an ${s.made.computer}${s.made.power ? ` ${s.made.power.replace(',', ' and')}` : ''}. ${big(word(s.agents[0]!.tries.length))} tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
+Time, calls and cost are the middle of ${word(s.agents[0]!.tries.length)} tries. The cost is what ${s.made.agent} reported. All ${word(s.agents.reduce((n, a) => n + a.tries.length, 0))} tries ran at the same moment, on an ${s.made.computer}${s.made.power ? ` ${s.made.power.replace(',', ' and')}` : ''}, where the slow script took ${(s.slowMs / 1000).toFixed(1)} seconds. ${big(word(s.agents[0]!.tries.length))} tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
 
 ${s.agents.map((a) => `### ${named(a.id)}\n\n${a.tries.map((t, i) => `<details>\n<summary>Try ${i + 1}: ${t.passed ? `right, ${n0(s.slowMs / t.ms)} times faster` : esc(t.why)} ${clock(t.seconds)}, ${t.calls} calls, $${t.usd.toFixed(3)}</summary>\n\n${fence(t.script || '(no script)')}\n\n</details>`).join('\n\n')}`).join('\n\n')}
 `;

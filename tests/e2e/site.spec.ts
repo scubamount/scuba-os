@@ -9,13 +9,15 @@ test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); p
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 const live = (page: Page) => expect(page.locator('#machine[data-live]')).toBeAttached({ timeout: 40_000 });
 const to = async (page: Page, id: string, share = 0) => { await page.evaluate(([q, s]) => { const e = document.querySelector<HTMLElement>(q as string)!; scrollTo({ top: e.getBoundingClientRect().top + scrollY + (s as number) * (e.offsetHeight - innerHeight), behavior: 'instant' }); }, [id, share] as const); await page.waitForTimeout(900); };
+/** The climb and the comparison at their ends, and nothing of them stands still in the window. */
+const showsAll = async (page: Page) => { const { end } = JSON.parse(readFileSync(new URL('../../site/climb.json', import.meta.url), 'utf8')); await to(page, '.way'); expect(await page.evaluate(() => getComputedStyle(document.querySelector('.climb .pin')!).position)).toBe('static'); await expect(page.locator('.height')).toHaveText(`${end.times.toLocaleString('en-US')}x`); await expect(page.locator('.rounds > li:not([data-step="2"])')).toHaveCount(1); await to(page, '#race'); await expect(page.locator('.tries i:not([data-on])')).toHaveCount(0); };
 /** The lines and the prints need WebGL 2. Without it the page has none of them. */
 const drawsLines = (page: Page) => page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
 
 test('the first screen paints before the machine loads, and the machine then starts by itself', async ({ page }) => {
-  const early: string[] = []; let painted = false; page.on('request', (r) => { if (!painted && r.url().includes('/images/')) early.push(r.url()); });
-  await page.goto('/'); await expect(page.locator('h1')).toBeVisible(); await expect(page.locator('#machine img')).toBeVisible(); painted = true; expect(early).toEqual([]);
-  await live(page); await expect(page.locator('#live')).toHaveText(/^Started in [\d,]+ ms, in this tab$/); await expect(page.locator('#yours b')).toHaveText(/^[\d,]+ ms$/);
+  await page.goto('/'); await expect(page.locator('h1')).toBeVisible(); await expect(page.locator('#machine img')).toBeVisible(); await live(page);
+  const [paint, load] = await page.evaluate(() => [performance.getEntriesByName('first-contentful-paint')[0]!.startTime, Math.min(...performance.getEntriesByType('resource').filter((e) => e.name.includes('/app/vm-')).map((e) => e.startTime))] as const); expect(load).toBeLessThan(Infinity); expect(paint).toBeLessThan(load);  // the machine loads its files in a worker, and this is when that starts
+  await expect(page.locator('#live')).toHaveText(/^Started in [\d,]+ ms, in this tab$/); await expect(page.locator('#yours b')).toHaveText(/^[\d,]+ ms$/);
 });
 test('a visitor can type into the machine, and leave it', async ({ page }) => {
   await page.goto('/'); await live(page);
@@ -169,6 +171,7 @@ test('the sessions follow each other, and the page stands still', async ({ page 
   await page.goto('/'); await to(page, '#agents'); await page.locator('.jobs').evaluate((e) => scrollBy({ top: e.getBoundingClientRect().top - 90, behavior: 'instant' })); const place = () => page.evaluate(() => { const b = document.querySelector('#session')!.getBoundingClientRect(); return [scrollY, Math.round(b.top), Math.round(b.height)]; }), before = await place(); expect(await tab(page)).toBe('gui');
   await expect.poll(() => tab(page), { timeout: 20_000 }).toBe('bug'); expect(await step(page)).toBe(0); await expect(page.locator('.job:visible')).toHaveCount(1); expect(await place()).toEqual(before);
   await page.locator('#session').hover({ position: { x: 300, y: 400 } }); await page.waitForTimeout(400); const held = await step(page); await page.waitForTimeout(3600); expect(await step(page)).toBe(held); await page.mouse.move(2, 200); await expect.poll(() => step(page), { timeout: 5000 }).not.toBe(held);
+  await page.locator('.job[data-on] .calls button').nth(0).focus(); await page.locator('#session').hover({ position: { x: 300, y: 400 } }); await page.mouse.move(2, 200); const kept = await step(page); await page.waitForTimeout(3600); expect(await step(page), 'the keyboard still holds it after the pointer has left').toBe(kept);
   await page.locator('#pause').click(); await page.mouse.move(2, 200); const now = await step(page); await page.waitForTimeout(3600); expect(await step(page)).toBe(now);
 });
 test('a session that the visitor picked stays, and its address leads to it', async ({ page }) => {
@@ -180,13 +183,31 @@ test('the climb and the scores on the page are the recorded ones', async ({ page
   const read = (f: string) => JSON.parse(readFileSync(new URL(`../../site/${f}`, import.meta.url), 'utf8')), climb = read('climb.json'), score = read('score.json'); await page.goto('/');
   await expect(page.locator('.gain b')).toHaveText(String(climb.end.times)); await expect(page.locator('.rounds > li')).toHaveCount(climb.generations.length + 1); const all = climb.generations.flatMap((g: { tries: Array<{ verdict: string }> }) => g.tries);
   await expect(page.locator('.rounds [data-end]')).toHaveCount(all.length); for (const [k, v] of [['kept', 'kept'], ['wrong', 'wrong']] as const) await expect(page.locator(`.rounds [data-end=${k}]`)).toHaveCount(all.filter((t: { verdict: string }) => t.verdict === v).length);
-  await expect(page.locator('.table > li')).toHaveCount(score.agents.length); await expect(page.locator('.tally [data-right]')).toHaveCount(score.agents.flatMap((a: { tries: Array<{ passed: boolean }> }) => a.tries).filter((t: { passed: boolean }) => t.passed).length);
+  await expect(page.locator('.table > li')).toHaveCount(score.agents.length); await expect(page.locator('.tries [data-right]')).toHaveCount(score.agents.flatMap((a: { tries: Array<{ passed: boolean }> }) => a.tries).filter((t: { passed: boolean }) => t.passed).length);
+});
+test('the climb goes up with the scroll and down with it, and the page never scrolls by itself', async ({ page }) => {
+  const { end, generations } = JSON.parse(readFileSync(new URL('../../site/climb.json', import.meta.url), 'utf8')), number = page.locator('.height'), steps = () => page.locator('.rounds > li').evaluateAll((l) => l.slice(1).map((e) => (e as HTMLElement).dataset.step).join('')), all = (n: number) => String(n).repeat(generations.length); await page.goto('/');
+  await to(page, '.way'); await expect(number).toHaveText('1x'); expect(await steps()).toBe(all(0)); await to(page, '.way', 0.5); const half = Number.parseInt((await number.textContent())!.replace(',', ''), 10), place = await page.evaluate(() => scrollY); expect(half).toBeGreaterThan(1); expect(half).toBeLessThanOrEqual(end.times);
+  expect((await page.locator('.climb .pin').boundingBox())!.y, 'the scene stands still').toBe(0); await page.waitForTimeout(1200); expect(await page.evaluate(() => scrollY)).toBe(place); expect(Number.parseInt((await number.textContent())!.replace(',', ''), 10)).toBe(half);
+  await to(page, '.way', 1); await expect(number).toHaveText(`${end.times.toLocaleString('en-US')}x`); expect(await steps()).toBe(all(2)); await to(page, '.way', 0.5); await expect(number).toHaveText(`${half.toLocaleString('en-US')}x`); await to(page, '.way'); await expect(number).toHaveText('1x'); expect(await steps()).toBe(all(0));
+});
+test('each try lands when the clock comes to its second, and leaves when it goes back', async ({ page }) => {
+  await page.goto('/'); const agents = await page.locator('.table > li').count(), all = await page.locator('.tries i').count(), at = async (share: number) => { await page.evaluate((s) => scrollTo({ top: document.querySelector('#race')!.getBoundingClientRect().top + scrollY - s * innerHeight, behavior: 'instant' }), share); await page.waitForTimeout(900); return page.evaluate(() => { const r = document.querySelector<HTMLElement>('#race')!, [m, s] = [/(\d+) min/, /(\d+) s/].map((e) => Number(e.exec(r.querySelector('.clock b')!.textContent!)?.[1] ?? 0)) as [number, number]; return { t: m * 60 + s, on: [...r.querySelectorAll<HTMLElement>('.tries i')].map((e) => [Number(e.dataset.at), e.hasAttribute('data-on')] as const), done: r.querySelectorAll('li[data-done]').length }; }); };
+  expect((await at(0.95)).on.filter(([, on]) => on)).toEqual([]); const half = await at(0.45); expect(half.t).toBeGreaterThan(0); for (const [s, on] of half.on) if (Math.abs(s - half.t) > 1) expect(on, `the try of ${s} s at ${half.t} s`).toBe(s < half.t); expect(half.on.some(([, on]) => !on)).toBe(true);
+  const last = await at(0.05); expect(last.on.filter(([, on]) => on)).toHaveLength(all); expect(last.done).toBe(agents); const again = await at(0.95); expect(again.on.filter(([, on]) => on)).toEqual([]); expect(again.done).toBe(0);
 });
 test('a reader can take the lesson, get it wrong, get it right, and reset the computer', async ({ page }) => {
   await page.goto('/'); await live(page); await page.locator('#lesson').scrollIntoViewIfNeeded(); await page.waitForTimeout(900); const run = (i: number) => page.locator('#lesson ol button').nth(i).click(), said = page.locator('#said'), done = page.locator('#lesson [data-done]');
-  await run(0); await expect(said).toContainText('rice 4'); await run(1); await expect(said).toContainText('bread 4'); await run(2); await expect(said).toContainText('Not yet. Tea is still on the list.'); await expect(done).toHaveCount(2);
+  await run(0); await expect(said).toContainText('rice 4'); await run(1); await expect(said).toContainText('bread 4'); await run(2); await expect(said).toContainText('Not yet. The list needs coffee in place of tea.'); await expect(done).toHaveCount(2);
   await page.locator('#own').click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.type("sed -i 's/tea/coffee/' shop.txt; cat shop.txt"); await page.keyboard.press('Enter'); await expect(said).toContainText('Right. Coffee is on the list.'); await expect(done).toHaveCount(3);
   await page.locator('#reset').click(); await expect(said).toContainText(/Back at the first step, in [\d.,]+ ms/); await expect(done).toHaveCount(0); await run(0); await expect(said).toContainText('tea 3'); await expect(said).toContainText('rice 4');
+  await page.locator('#own').fill('sleep 1; cat shop.txt'); await run(2); await page.locator('#lesson ol button').nth(1).click({ force: true }); await expect(said).toContainText('Not yet.', { timeout: 8000 }); expect(await said.evaluate((e) => [...document.querySelectorAll('#lesson ol > li')].indexOf(e.closest('li')!))).toBe(2);  // one step at a time
+});
+test('the lesson keeps its first step while the system is deleted', async ({ page }) => {
+  await page.goto('/'); await live(page); const run = async (i: number) => { await page.locator('#lesson').scrollIntoViewIfNeeded(); await page.locator('#lesson ol button').nth(i).click(); }, said = page.locator('#said');
+  await run(0); await expect(said).toContainText('rice 4'); await run(1); await expect(said).toContainText('bread 4'); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone.', { timeout: 40_000 });
+  await page.locator('#reset').scrollIntoViewIfNeeded(); await page.locator('#reset').click(); await expect(said).toHaveText('You deleted the system. Put it back in the section above first.'); await to(page, '#undo'); await page.locator('#back').click(); await expect(page.locator('#result')).toContainText('Back in');
+  await page.locator('#reset').scrollIntoViewIfNeeded(); await page.locator('#reset').click(); await expect(said).toContainText('Back at the first step'); await run(0); await expect(said).toContainText('rice 4');
 });
 test('a script that sleeps for an hour does not take an hour', async ({ page }) => {
   await page.goto('/computer/'); const r = await page.evaluate(async () => { const { launch } = await import(new URL('../app/scuba.js', location.href).href) as typeof import('../../web/src/browser.ts'), vm = await launch({ mode: 'shell', clock: 'virtual' }), a = performance.now(), x = await vm.exec('a=$(date +%s); sleep 3600; b=$(date +%s); echo $((b-a))', { timeoutMs: 8_000_000 }); vm.kill(); return { out: x.stdout, ms: performance.now() - a }; }); expect(r.out).toBe('3600\n'); expect(r.ms).toBeLessThan(5000);
@@ -207,7 +228,7 @@ test('fits every width, and never scrolls sideways', async ({ page }) => {
 test.describe('without motion', () => {
   test.use({ contextOptions: { reducedMotion: 'reduce' } });
   test('nothing is pinned or hidden', async ({ page }) => {
-    await page.goto('/'); await page.waitForTimeout(500); expect(await page.evaluate(() => getComputedStyle(document.querySelector('.stage .pin')!).position)).toBe('relative'); await expect(page.locator('#parts li:visible')).toHaveCount(5); expect(await page.evaluate(() => [...document.querySelectorAll('[data-in]')].filter((e) => getComputedStyle(e).opacity !== '1').length)).toBe(0);
+    await page.goto('/'); await page.waitForTimeout(500); expect(await page.evaluate(() => getComputedStyle(document.querySelector('.stage .pin')!).position)).toBe('relative'); await expect(page.locator('#parts li:visible')).toHaveCount(5); await showsAll(page); expect(await page.evaluate(() => [...document.querySelectorAll('[data-in]')].filter((e) => getComputedStyle(e).opacity !== '1').length)).toBe(0);
     for (const width of [390, 760, 800, 1280]) { await page.setViewportSize({ width, height: 844 }); await page.waitForTimeout(150); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${width}`).toBeLessThanOrEqual(0); }
   });
   test('the print of the screen goes at once when the computer runs', async ({ page }) => {
@@ -219,7 +240,7 @@ test.describe('without motion', () => {
   });
 });
 test('less motion that somebody asks for during the visit counts at once', async ({ page }) => {
-  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); await page.emulateMedia({ reducedMotion: 'reduce' }); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const a = await melt(page); expect(a.there && a.hangs && a.covers < 0.03).toBe(true);
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '.way', 0.3); await page.emulateMedia({ reducedMotion: 'reduce' }); await showsAll(page); await to(page, '#undo'); await page.locator('#wreck').click(); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const a = await melt(page); expect(a.there && a.hangs && a.covers < 0.03).toBe(true);
 });
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });

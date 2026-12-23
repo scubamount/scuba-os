@@ -19,6 +19,7 @@ if (!(limits.generations > 0 && limits.copies > 0 && limits.copies < 7 && limits
 export interface Try { title: string; script: string; sha256: string; vm: string; copyMs: number; verdict: 'kept' | 'faster' | 'not faster' | 'wrong'; why: string; ms: number[] }
 export interface Generation { from: string; best: number[]; tries: Try[]; usd: number; seconds: number }
 interface Idea { title: string; script: string }
+class Late extends Error {}
 const began = performance.now(), minutes = () => (performance.now() - began) / 60_000, tidy = (t: string) => `${t.replaceAll('\r', '').trimEnd()}\n`;
 const { call, stop } = await connect(), history: Generation[] = []; let usd = 0, by = 'a file';
 
@@ -34,7 +35,7 @@ const ask = () => `Make a shell script faster. A controller tests your scripts i
 The original script:
 
 ${SLOW}
-It reads in.txt and writes out.txt in its working folder. Your script must write exactly the same out.txt as the original does, for any text file that ends with a newline. It must leave no other file behind.
+It reads in.txt and writes out.txt in its working folder. Your script must write exactly the same out.txt as the original does, for any text file that ends with a newline.
 
 The machine has one emulated RISC-V core with about 300 million instructions a second, and only BusyBox v1.38: sh (ash), awk, sed, sort, uniq, grep, cut, tr, nl, cat, tac, paste, comm, head, tail, xargs. There is no Python, no Perl and no compiler. The time is measured on a file of 3,000 short lines, 400 of them different. The start of a program costs a few milliseconds.
 
@@ -47,7 +48,7 @@ const shape = { type: 'object', additionalProperties: false, required: ['ideas']
 async function ideas(): Promise<Idea[]> {
   if (given) return given[history.length] ?? [];
   const cwd = `${root}build/agents/empty`; mkdirSync(cwd, { recursive: true }); const p = spawn('claude', ['-p', '--model', o.model, '--output-format', 'json', '--setting-sources', 'project', '--strict-mcp-config', '--tools', '', '--no-session-persistence', '--max-budget-usd', (limits.usd - usd).toFixed(4), '--json-schema', JSON.stringify(shape)], { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
-  let out = ''; p.stdout.on('data', (b: Buffer) => { out += b; }); p.stdin.end(ask()); const code = await new Promise((ok) => p.on('exit', ok)); if (code !== 0) throw new Error(`claude stopped with ${String(code)}: ${out.slice(0, 400)}`);
+  let out = '', late = false; const timer = setTimeout(() => { late = true; p.kill(); }, Math.max(1000, (limits.minutes - minutes()) * 60_000)); p.stdout.on('data', (b: Buffer) => { out += b; }); p.stdin.on('error', () => {}).end(ask()); const code = await new Promise((ok) => p.on('exit', ok)); clearTimeout(timer); if (late) throw new Late(); if (code !== 0) throw new Error(`claude stopped with ${String(code)}: ${out.slice(0, 400)}`);
   const r = JSON.parse(out) as { structured_output: { ideas: Idea[] }; total_cost_usd: number; modelUsage: Record<string, unknown> }; usd += r.total_cost_usd; by = Object.keys(r.modelUsage)[0]!; return r.structured_output.ideas;
 }
 
@@ -55,11 +56,12 @@ async function ideas(): Promise<Idea[]> {
 let empty = 0, why = '';
 for (;;) {
   if (history.length === limits.generations) { why = `It stopped after ${limits.generations} generations, its limit.`; break; } if (minutes() > limits.minutes) { why = `It stopped after ${limits.minutes} minutes, its limit.`; break; } if (usd >= limits.usd) { why = `It stopped at ${limits.usd} dollars, its limit.`; break; }
-  const t = performance.now(), paid = usd, list = (await ideas()).slice(0, limits.copies).map((i) => ({ title: i.title.trim(), script: tidy(i.script) })); if (!list.length) { why = 'There were no more ideas.'; break; }
+  const t = performance.now(), paid = usd, fresh = await ideas().catch((e: Error) => { if (e instanceof Late) return undefined; throw e; }); if (!fresh) { why = `It stopped after ${limits.minutes} minutes, its limit.`; break; }
+  const list = fresh.slice(0, limits.copies).map((i) => ({ title: i.title.trim(), script: tidy(i.script) })); if (!list.length) { why = 'There were no more ideas.'; break; }
   const { snapshot } = await call<{ snapshot: string }>('snapshot', { vm: best.vm }), known = new Set(history.flatMap((g) => g.tries.map((x) => x.sha256)));
   const tries: Try[] = await Promise.all(list.map(async (i) => { const t0 = performance.now(), { vm } = await call<{ vm: string }>('vm_fork', { vm: best.vm, snapshot }), copyMs = Math.round(performance.now() - t0), id = sha(i.script), bad = known.has(id) ? 'It is a script from before.' : await judge(call, vm, i.script, [WORK, ...CASES.during]).catch((e: Error) => `It broke the test: ${e.message.slice(0, 120)}`); return { ...i, sha256: id, vm, copyMs, verdict: bad ? 'wrong' : 'not faster', why: bad ?? '', ms: [] }; }));
   if (history.length) best.ms = await clock(call, best.vm, best.script);
-  for (const x of tries) if (x.verdict !== 'wrong') { x.ms = await clock(call, x.vm, x.script); if (faster(x.ms, best.ms)) x.verdict = 'faster'; }  // one after the other, so that the copies do not slow each other down
+  for (const x of tries) if (x.verdict !== 'wrong') try { x.ms = await clock(call, x.vm, x.script); if (faster(x.ms, best.ms)) x.verdict = 'faster'; } catch (e) { x.verdict = 'wrong'; x.why = (e as Error).message.slice(0, 120); }  // one after the other, so that the copies do not slow each other down
   const win = tries.filter((x) => x.verdict === 'faster').sort((a, b) => middle(a.ms) - middle(b.ms))[0];
   for (const x of tries) if (x === win) { x.verdict = 'kept'; x.why = 'Right, and the fastest.'; } else if (x.verdict === 'faster') x.why = 'Right, but another copy is faster.'; else if (x.verdict === 'not faster') x.why = middle(x.ms) < middle(best.ms) ? 'Right, but the gain is within the noise.' : 'Right, but not faster.';
   history.push({ from: best.title, best: best.ms, tries, usd: Math.round((usd - paid) * 1e4) / 1e4, seconds: Math.round((performance.now() - t) / 100) / 10 });

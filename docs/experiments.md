@@ -14,11 +14,11 @@ while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.tx
 
 The test stays outside the machines. It puts an input file in, runs the script, takes the answer out and compares it. So a script cannot see the right answers, and it cannot change the test.
 
-- **The times** come from a file of 3,000 lines, 400 of them different. A script runs until each measurement takes about a third of a second, and there are five measurements, or three for a slow script. The number is the middle one.
+- **The times** come from a file of 3,000 lines, 400 of them different. Each answer is checked in the timed runs too. A quick script runs several times for one measurement, about a third of a second. There are five measurements, or three for a slow script, and the number is the middle one.
 - **The answers** must also be right on 5 small files, written by hand: a line that starts with a space, a line that ends with a tab, spaces inside a line, an empty line, a line that is part of another line.
 - **The last test** adds 5 files that no round has used: spaces and tabs at both ends, a line with only spaces, signs that mean something to grep, numbers that look alike, a backslash.
 - **Faster** means more than luck: the slowest measurement must beat the fastest measurement of the best script so far, and that one is timed again in every round.
-- **Clean:** a script leaves no file and no running program behind, in any folder, so it cannot keep an answer for the next run.
+- **A clean start:** before each run, the machine goes back to a snapshot. That takes about a millisecond. So nothing can stay from an earlier run: no file, no program, and no saved answer.
 
 The small files matter. `read` drops spaces and tabs at the ends of a line, so the slow script does too. The well-known `awk '!seen[$0]++'` keeps them. It is fast, it is right on the 3,000 lines, and it is wrong.
 
@@ -398,7 +398,7 @@ fi
 node tools/scripts/score.ts
 ```
 
-One machine gets the files, and each try is a copy of its snapshot. An agent reaches only its own copy, with four tools: `exec`, `write_file`, `read_file` and `list_files`. When it has ended, the rules above judge the script that it left behind. No agent sees the small files.
+One machine gets the files, and each try is a copy of its snapshot. An agent reaches only its own copy, with four tools: `exec`, `write_file`, `read_file` and `list_files`. When it has ended, the rules above judge its script in a new machine. Nothing else that the agent left can help it, and no agent sees the small files.
 
 **The job, word for word**
 
@@ -410,7 +410,7 @@ One machine gets the files, and each try is a copy of its snapshot. An agent rea
 | Claude Sonnet 5.5 | 5 of 5 | 38 s | 4 | $0.047 |
 | Claude Opus 5.5 | 5 of 5 | 62 s | 5 | $0.146 |
 
-Time, calls and cost are the middle of five tries. The cost is what Claude Code 2.1.348 reported. All 15 tries ran at the same moment, on an Apple M4 Pro on battery and in low power mode. Five tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
+Time, calls and cost are the middle of five tries. The cost is what Claude Code 2.1.348 reported. All 15 tries ran at the same moment, on an Apple M4 Pro on battery and in low power mode, where the slow script took 11.3 seconds. Five tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
 
 ### Claude Haiku 5.5
 

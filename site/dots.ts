@@ -58,7 +58,7 @@ export function dots(host: HTMLElement, put: (print: HTMLCanvasElement) => void,
     draw(screen, now, under, share = 1, room = 0) {
       const ms = now - since, more = ms < (room > 0 ? 1300 : 450), ink = !off && room > 0 && more ? pen() : null, left = Math.min(share, off ? part(ms, 0, 170) : ink ? 1 : 1 - part(ms, 280, 450)), shows = left > 0 && poster.complete && poster.naturalWidth > 0;
       whole = off && shows && left === 1; over.hidden = !ink || !shows; to.hidden = !shows && !under; if (to.hidden) return more;
-      const { cell: c, width, height } = cells(to, host.clientWidth, host.clientHeight), f = flat(screen, c), w = Math.round(f.wide), h = Math.round(f.high), faces: Array<[Flat, Tone]> = []; if (shows && (Math.abs(w - of.width) > w / 12 || Math.abs(h - of.height) > h / 12)) of = samples(poster, w, h);
+      const { cell: c, width, height } = cells(to, host.clientWidth, host.clientHeight), f = flat(screen, c), w = Math.round(f.wide), h = Math.round(f.high), faces: Array<[Flat, Tone]> = []; if (shows && w && h && (Math.abs(w - of.width) > w / 12 || Math.abs(h - of.height) > h / 12)) of = samples(poster, w, h);
       if (shows && !ink) {  // rows of the picture slip once, and blocks of it open
         const slip = Math.max(0, 1 - ms / 280); let last = -1, move = 1; faces.push([f, (u, v, order, i, j) => { if (left < 1 && hash(Math.floor(i / 24) + 3, Math.floor(j / 24) + 3) > left) return 0; if (j !== last) { const row = Math.floor(j / 13); last = j; move = slip && hash(row, seed) > 0.45 ? 1 + (hash(seed, row) - 0.5) * slip * 0.27 : 1; } const s = of.sharp[spot((u + move) % 1, v)]!; return s > 255 ? (s > 456 ? WHITE : FLAME) : s > order ? WHITE : INK; }]);
       }

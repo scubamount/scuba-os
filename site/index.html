@@ -147,16 +147,20 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
       <h2 data-in>Keep the winner, go again</h2>
       <p class="lead" data-in>Each round copies the best machine and tries {{climbCopies}} new scripts, one in each copy. The test stays outside, so no script can change it. Fast but wrong is out.</p>
     </div>
-    <div class="board" data-in>
+  </div>
+  <div class="way">
+    <div class="pin"><div class="wrap board">
       {{stairs}}
       <ol class="rounds">
         <li><h3>Start</h3><ul><li><b>The slow script from above</b><span>Its answers are the test.</span></li><li class="out"><b>The quick one from above</b><span>Out. Wrong on a line that starts with a space.</span></li></ul></li>
 {{rounds}}
       </ol>
-    </div>
-    <div class="won" data-in>
-      <p class="gain"><b>{{climbTimes}}</b> times faster in {{climbRounds}} rounds, {{climbSeconds}} and {{climbCost}}. {{climbWhy}}</p>
-      <div class="origin"><h3>{{climbTitle}}</h3><pre tabindex="0">{{climbScript}}</pre></div>
+    </div></div>
+  </div>
+  <div class="wrap">
+    <div class="won">
+      <p class="gain" data-in><b>{{climbTimes}}</b> times faster in {{climbRounds}} rounds, {{climbSeconds}} and {{climbCost}}. {{climbWhy}}</p>
+      <div class="origin" data-in><h3>{{climbTitle}}</h3><pre tabindex="0">{{climbScript}}</pre></div>
     </div>
     <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#hill-climb">Read every script, its test and its limits</a></p>
   </div>
@@ -166,11 +170,15 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <div class="head">
       <h2 data-in>Same job, same start</h2>
-      <p class="lead" data-in>Score agents fairly. Each of these {{scoreMachines}} tries got its own copy of one snapshot, and the same test judged the script that it left behind.</p>
+      <p class="lead" data-in>Score agents fairly. Each of these {{scoreMachines}} tries got its own copy of one snapshot, and the same test judged its script.</p>
     </div>
-    <ol class="table" data-in>
+    <div class="race" id="race" data-last="{{scoreLast}}">
+      <ol class="table">
 {{scoreRows}}
-    </ol>
+      </ol>
+      <div class="minutes" aria-hidden="true"><div class="axis">{{scoreMinutes}}</div></div>
+      <div class="clock" aria-hidden="true"><b></b></div>
+    </div>
     <p class="source">Middle of {{scoreTries}} tries. The job: write a script that is at least {{scoreTimes}} times faster and gives exactly the same answer. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#same-job-same-start">Read the job and every script</a></p>
   </div>
 </section>
@@ -258,9 +266,9 @@ createScreen(canvas).attach(vm);
 await vm.exec('<span id="command" role="textbox" aria-label="Command to run in the computer">uname -a</span>');</code><button type="button" class="copy" data-copy="c4">Copy</button><button type="button" class="copy go-run" id="run">Run</button><output class="answer-box" id="answer" hidden></output></div></li>
       <li data-in id="lesson"><div><h3>Put a lesson around it</h3><p>Your reader tries each step in a real computer. This one is the computer of this page, and a reset takes all of it back to the first step.</p></div><div class="lesson">
         <ol>
-          <li><p>Read a list.</p><div class="line"><code>cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
-          <li><p>Change rice to bread.</p><div class="line"><code>sed -i 's/rice/bread/' shop.txt; cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
-          <li><p>Now you: change tea to coffee.</p><div class="line"><code><span class="own" id="own" role="textbox" aria-label="Your command for the third step">sed -i 's/rice/bread/' shop.txt; cat shop.txt</span></code><button type="button" class="copy go-run">Run</button></div></li>
+          <li data-in><p>Read a list.</p><div class="line"><code>cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
+          <li data-in><p>Change rice to bread.</p><div class="line"><code>sed -i 's/rice/bread/' shop.txt; cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
+          <li data-in><p>Now you: change tea to coffee.</p><div class="line"><code><span class="own" id="own" role="textbox" aria-label="Your command for the third step">sed -i 's/rice/bread/' shop.txt; cat shop.txt</span></code><button type="button" class="copy go-run">Run</button></div></li>
         </ol>
         <output class="answer-box" id="said" hidden></output>
         <p class="acts"><button type="button" class="quiet" id="reset" disabled>Reset the computer</button></p>

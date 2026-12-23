@@ -1,8 +1,10 @@
 /** The page around the machine: it takes the computer apart as you scroll, and lets you use it, break it and put it back. */
 import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox } from '../web/src/browser.ts';
+import { climbing } from './climb.ts';
 import { type Dots, dots, type Face } from './dots.ts';
 import { hanging, melting } from './drips.ts';
 import { type Place, type Prints, prints } from './print.ts';
+import { racing } from './race.ts';
 import { compose, SIZE } from './scene.ts';
 declare const SCALE: number;  // milliseconds across the bars, set by the build
 declare global { interface Window { scuba?: Sandbox } }
@@ -189,8 +191,11 @@ const linked = () => { const id = /^#demo-(\w+)$/.exec(location.hash)?.[1]; if (
 for (const t of tabs) t.onclick = () => pick(t.dataset.tab!);
 for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); visit(a.dataset.job!); });
 asked.forEach((x) => { x.querySelectorAll<HTMLButtonElement>('.calls button').forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; }); });  // a step that the visitor chose stays
-session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = false; }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = false; });
+session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = !!session.querySelector(':focus-visible'); }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = session.matches(':hover'); });  // the pointer and the keyboard each hold it
 watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
+
+// ---- the climb and the comparison
+climbing($('#climb')); racing($('#race'), calm);
 
 // ---- copy
 for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const code = $(`#${b.dataset.copy}`); try { await navigator.clipboard.writeText(code.textContent!); b.textContent = 'Copied'; } catch { getSelection()!.selectAllChildren(code); b.textContent = 'Selected'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
@@ -208,13 +213,15 @@ go.onclick = () => { if (isOff(go)) return; const text = typed(command); if (tex
 
 // ---- a lesson. Before its first step it takes a snapshot, and a reset goes back to that.
 const lesson = $$('#lesson ol > li'), own = $('#own'), said = $('#said'), reset = $<HTMLButtonElement>('#reset'), example = own.textContent!; let origin: { m: Sandbox; id: string } | undefined; editable(own); off(reset, true); reset.disabled = false;
-lesson.forEach((li, i) => { const b = li.querySelector('button')!; b.onclick = async () => {
-  if (isOff(b)) return; const text = typed(li.querySelector('code')!); if (!text) { own.focus(); return; } mine = true; li.append(said);
+const presses = lesson.map((li) => li.querySelector('button')!);  // one step at a time, so each result stands under its own step
+lesson.forEach((li, i) => { const b = presses[i]!; b.onclick = async () => {
+  if (presses.some(isOff)) return; const text = typed(li.querySelector('code')!); if (!text) { own.focus(); return; } mine = true; li.append(said); for (const x of presses) off(x, true); try {
   const m = await order(text, said, b, { cwd: '/root', first: async (m) => { await playing; if (origin?.m !== m) { origin = { m, id: (await m.snapshot('Lesson')).id }; for (const x of lesson) x.removeAttribute('data-done'); } } }); if (!m) return; off(reset, false);
-  const has = await m.exec('cat shop.txt', { cwd: '/root' }).then((r) => r.stdout, () => ''), right = [has !== '', /^bread /m.test(has), /^coffee /m.test(has) && !/^tea /m.test(has)][i]!; li.toggleAttribute('data-done', right); if (i === 2) said.querySelector('b')!.textContent = right ? 'Right. Coffee is on the list.' : 'Not yet. Tea is still on the list.';
+  const has = await m.exec('cat shop.txt', { cwd: '/root' }).then((r) => r.stdout, () => ''), right = [has !== '', /^bread /m.test(has), /^coffee /m.test(has) && !/^tea /m.test(has)][i]!; li.toggleAttribute('data-done', right); if (i === 2) said.querySelector('b')!.textContent = right ? 'Right. Coffee is on the list.' : 'Not yet. The list needs coffee in place of tea.';
+  } finally { for (const x of presses) off(x, false); }
 }; });
 onEnter(own, () => lesson[2]!.querySelector('button')!.click());
-reset.onclick = async () => { if (isOff(reset) || !origin) return; off(reset, true); try { if (origin.m !== vm || jobs || gone) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
+reset.onclick = async () => { if (isOff(reset) || !origin || presses.some(isOff)) return; if (jobs || gone) { said.hidden = false; said.textContent = 'You deleted the system. Put it back in the section above first.'; return; } off(reset, true); try { if (origin.m !== vm) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
 
 // ---- entrances
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
