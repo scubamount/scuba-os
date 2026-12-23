@@ -12,6 +12,7 @@ export const TOOLS = [...readFileSync(`${root}native/src/mcp.rs`, 'utf8').matchA
 /** The sessions on the page. `key` is the step that the page shows before the session plays. `quote` is a part of the agent's answer, word for word. */
 const SHOWN = [
   { id: 'gui', name: 'Use a program', key: 4, quote: 'The shopping list is saved as `/root/list.txt`, and a command shows the file is right.' },
+  { id: 'bug', name: 'Keep a bug', key: 2, quote: 'The fixed script works on a copy, and the first machine still fails.' },
   { id: 'audit', name: 'Vet an installer', key: 3, quote: 'Lines 5 and 6 don\'t fit: an installer for a "hello" command has no reason to change `/etc/hosts` or delete a system log.' },
   { id: 'sh', name: 'Test a script', key: 2, quote: "No, it doesn't work. It runs without an error, but the output is wrong." },
   { id: 'risk', name: 'Break Linux', key: 8, quote: 'I deleted `/usr` on a 960×640 desktop machine in scuba, checked what broke, restored the machine from a snapshot, and confirmed it works again.' },
@@ -44,7 +45,7 @@ const job = ({ id, name, key, quote }: (typeof SHOWN)[number]) => {
   const on = (i: number) => (i === key ? ' data-on' : ''), pane = (c: Call, i: number) => { const pic = `assets/agents/${id}-${i}.webp`; return LOOKS.has(c.tool) && existsSync(`${root}site/${pic}`)
     ? `<div class="back"${on(i)}><img src="${pic}" width="960" height="640" alt="The screen of the machine after this step." loading="lazy" decoding="async"></div>`
     : `<pre class="back" tabindex="0"${on(i)}>${c.tool === 'exec' ? `<b>${esc(cut(String(c.args.command), 1200))}</b>\n\n` : ''}${esc(cut(back(c), 2600))}</pre>`; };
-  return `<article class="job" data-job="${id}"${id === 'gui' ? ' data-on' : ''} aria-label="${name}">
+  return `<article class="job" id="demo-${id}" data-job="${id}"${id === 'gui' ? ' data-on' : ''} aria-label="${name}">
 <div class="ask"><h3>The request</h3><p>${code(ask!)}</p>${script ? `<pre tabindex="0">${esc(script)}</pre>` : ''}</div>
 <ol class="calls">${r.calls.map((c, i) => `<li><button type="button"${i === key ? ' aria-current="step"' : ''}><b>${c.tool}</b><span class="args">${esc(brief(c))}</span><span class="took">${c.error ? 'error' : took(c.ms)}</span></button></li>`).join('\n')}</ol>
 <div class="seen">${r.calls.map(pane).join('\n')}</div>
@@ -64,7 +65,7 @@ function copies(): Record<string, string> {
 const sent = ({ tool, args }: Call) => { const { command, content: _, vm, ...rest } = args, more = Object.keys(rest).length ? JSON.stringify(rest) : ''; return [vm && `[${String(vm)}]`, typeof command === 'string' ? `$ ${command}` : command ? JSON.stringify(command) : '', more].filter(Boolean).join(' ') || (tool === 'screenshot' ? '(the whole screen)' : '(no arguments)'); };
 /** docs/agent-sessions.md: every call of every session. */
 export function sessions(): string {
-  const fence = (t: string) => `~~~~text\n${t.trimEnd()}\n~~~~`, NAMES: Record<string, string> = { fork: 'Compare two fixes', gui: 'Use a program', risk: 'Break Linux', sh: 'Test a script', audit: 'Vet an installer' };
+  const fence = (t: string) => `~~~~text\n${t.trimEnd()}\n~~~~`, NAMES: Record<string, string> = { fork: 'Compare two fixes', gui: 'Use a program', risk: 'Break Linux', sh: 'Test a script', bug: 'Keep a bug', audit: 'Vet an installer' };
   return `# Agent sessions, every call
 
 Claude Code did these jobs with \`scuba mcp\`. It used no other tools for the work. The request, the calls, the answers and the times come straight from the recording. Long texts are cut, and each cut says so. \`tools/scripts/agent-record.ts\` writes this file.

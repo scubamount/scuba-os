@@ -775,6 +775,136 @@
    ],
    "answer": "No, it doesn't work. It runs without an error, but the output is wrong.\n\nI ran it in a scuba machine. That machine has no bash, and `/bin/sh` is BusyBox. The output was:\n\n```\nfile {1..3}\nexit=0\n```\n\n`{1..3}` is brace expansion, a bash feature, and POSIX `sh` doesn't have it. So the shell treats `{1..3}` as one literal word and the loop runs once. The exit code is 0, so nothing tells you it went wrong.\n\nThis version works in plain `sh`. I tested it in the same machine and it printed `file 1`, `file 2`, `file 3`:\n\n```sh\n#!/bin/sh\ni=1\nwhile [ \"$i\" -le 3 ]; do echo \"file $i\"; i=$((i + 1)); done\n```\n\nFor a short fixed list, `for i in 1 2 3; do ...` also works. `seq` is another option on systems that have it, BusyBox included.\n\nI've shut the test machine down."
   },
+  "bug": {
+   "request": "Since a power cut, this backup script saves nothing. Use scuba: rebuild the broken machine, take a snapshot of it, and fix the script in a copy. The fixed script must still stop a second backup while one is running. At the end, show that the first machine still fails.\n\n#!/bin/sh\n# /work/backup.sh saves three notes. The power cut left a backup.lock with 4321 in it.\ncd /work\nif [ -e backup.lock ]; then echo \"Another backup is running.\"; exit 1; fi\necho $$ > backup.lock\nmkdir -p backup && cp -r notes/. backup/\nrm backup.lock\necho \"Saved $(ls backup | wc -l) files.\"",
+   "calls": [
+    {
+     "tool": "vm_create",
+     "args": {
+      "mode": "shell"
+     },
+     "ms": 93.8,
+     "result": {
+      "vm": "vm-1",
+      "mode": "shell",
+      "state": "running",
+      "boot_ms": 93,
+      "network": []
+     }
+    },
+    {
+     "tool": "write_file",
+     "args": {
+      "vm": "vm-1",
+      "path": "/work/backup.sh",
+      "mode": "755",
+      "content": "#!/bin/sh\n# /work/backup.sh saves three notes. The power cut left a backup.lock with 4321 in it.\ncd /work\nif [ -e backup.lock ]; then echo \"Another backup is running.\"; exit 1; fi\necho $$ > backup.lock\nmkdir -p backup && cp -r notes/. backup/\nrm backup.lock\necho \"Saved $(ls backup | wc -l) files.\"\n"
+     },
+     "ms": 0.8,
+     "result": {
+      "bytes": 299
+     }
+    },
+    {
+     "tool": "exec",
+     "args": {
+      "vm": "vm-1",
+      "command": "cd /work && mkdir notes && echo a > notes/one.txt && echo b > notes/two.txt && echo c > notes/three.txt && echo 4321 > backup.lock && kill -0 4321 2>/dev/null && echo \"4321 alive\" || echo \"4321 not running\"; ./backup.sh; echo \"exit=$?\"; ls /work"
+     },
+     "ms": 23.9,
+     "result": {
+      "vm": "vm-1",
+      "exit_code": 0,
+      "signal": 0,
+      "stdout": "4321 not running\nAnother backup is running.\nexit=1\nbackup.lock\nbackup.sh\nnotes\n",
+      "stderr": "",
+      "timed_out": false,
+      "truncated": false,
+      "duration_ms": 19
+     }
+    },
+    {
+     "tool": "snapshot",
+     "args": {
+      "vm": "vm-1",
+      "label": "broken-after-power-cut"
+     },
+     "ms": 13.6,
+     "result": {
+      "snapshot": "snap-1",
+      "label": "broken-after-power-cut",
+      "created_ms": 1798051043436,
+      "took_ms": 13.057917
+     }
+    },
+    {
+     "tool": "vm_fork",
+     "args": {
+      "vm": "vm-1",
+      "snapshot": "snap-1"
+     },
+     "ms": 53,
+     "result": {
+      "vm": "vm-2",
+      "mode": "shell",
+      "state": "running",
+      "boot_ms": 25,
+      "network": [],
+      "copy_of": "vm-1"
+     }
+    },
+    {
+     "tool": "write_file",
+     "args": {
+      "vm": "vm-2",
+      "path": "/work/backup.sh",
+      "mode": "755",
+      "content": "#!/bin/sh\n# /work/backup.sh saves the notes. Only one backup may run at a time.\ncd /work || exit 1\n\ntake_lock() {\n  # set -C makes \">\" fail if the file exists, so creating the lock is atomic.\n  ( set -C; echo $$ > backup.lock ) 2>/dev/null\n}\n\nif ! take_lock; then\n  pid=$(cat backup.lock 2>/dev/null)\n  if [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null; then\n    echo \"Another backup is running (PID $pid).\"\n    exit 1\n  fi\n  echo \"Removing stale lock (PID ${pid:-unknown} is not running).\"\n  rm -f backup.lock\n  if ! take_lock; then echo \"Another backup is running.\"; exit 1; fi\nfi\ntrap 'rm -f backup.lock' EXIT\ntrap 'exit 1' INT TERM HUP\n\nmkdir -p backup && cp -r notes/. backup/ || exit 1\necho \"Saved $(ls backup | wc -l) files.\"\n"
+     },
+     "ms": 2,
+     "result": {
+      "bytes": 730
+     }
+    },
+    {
+     "tool": "exec",
+     "args": {
+      "vm": "vm-2",
+      "command": "cd /work\necho \"== run 1 (stale lock 4321)\"; ./backup.sh; echo \"exit=$?\"; ls backup; ls backup.lock 2>&1\necho \"== run 2 (normal)\"; ./backup.sh; echo \"exit=$?\"\necho \"== concurrent\"\nmkdir -p /slow && printf '#!/bin/sh\\nsleep 2\\nexec /bin/cp \"$@\"\\n' > /slow/cp && chmod +x /slow/cp\nPATH=/slow:$PATH ./backup.sh > /tmp/first.out & \nsleep 0.5; echo \"lock holds: $(cat backup.lock)\"\n./backup.sh; echo \"second exit=$?\"\nwait; echo \"first: $(cat /tmp/first.out)\"; ls backup.lock 2>&1"
+     },
+     "ms": 2122.7,
+     "result": {
+      "vm": "vm-2",
+      "exit_code": 1,
+      "signal": 0,
+      "stdout": "== run 1 (stale lock 4321)\nRemoving stale lock (PID 4321 is not running).\nSaved 3 files.\nexit=0\none.txt\nthree.txt\ntwo.txt\nls: backup.lock: No such file or directory\n== run 2 (normal)\nSaved 3 files.\nexit=0\n== concurrent\nlock holds: 63\nAnother backup is running (PID 63).\nsecond exit=1\nfirst: Saved 3 files.\nls: backup.lock: No such file or directory\n",
+      "stderr": "",
+      "timed_out": false,
+      "truncated": false,
+      "duration_ms": 2120
+     }
+    },
+    {
+     "tool": "exec",
+     "args": {
+      "vm": "vm-1",
+      "command": "cd /work; cat backup.lock; ./backup.sh; echo \"exit=$?\"; ls backup 2>&1"
+     },
+     "ms": 21.4,
+     "result": {
+      "vm": "vm-1",
+      "exit_code": 1,
+      "signal": 0,
+      "stdout": "4321\nAnother backup is running.\nexit=1\nls: backup: No such file or directory\n",
+      "stderr": "",
+      "timed_out": false,
+      "truncated": false,
+      "duration_ms": 17
+     }
+    }
+   ],
+   "answer": "The fixed script works on a copy, and the first machine still fails.\n\n**Why it broke:** the script took any `backup.lock` as proof that a backup was running. The power cut stopped the script after it wrote the lock and before it deleted it. So every later run saw the old lock and quit without saving anything. PID 4321 wasn't running.\n\n**What I did**\n1. **Rebuilt the broken machine (vm-1):** the script, three notes, and a `backup.lock` with `4321` in it. Running the script gave \"Another backup is running.\" with exit code 1, and no `backup/` folder was made.\n2. **Took a snapshot:** `snap-1`, labelled \"broken-after-power-cut\".\n3. **Fixed the script in a copy:** I made vm-2 from `snap-1` and changed `/work/backup.sh` there only:\n   - **Atomic lock:** `( set -C; echo $$ > backup.lock )` fails if the file already exists. Checking for the lock and creating it is now one step, so two backups can't both get through.\n   - **Old locks are removed:** if the lock exists, the script reads the PID in it and checks it with `kill -0`. If that process is alive, the script says \"Another backup is running (PID n).\" and exits with code 1. If not, it removes the old lock and tries once more.\n   - **The lock is always cleaned up:** `trap 'rm -f backup.lock' EXIT` deletes it on any exit, including when `cp` fails or the script is killed. Before, a failed `cp` also left the lock behind. A sudden power loss can still leave a lock, but the PID check now handles that.\n\n**Test results on vm-2**\n| Test | Result |\n|---|---|\n| Old lock from 4321 | \"Removing stale lock (PID 4321 is not running).\" then \"Saved 3 files.\", exit 0, lock gone |\n| Normal run | \"Saved 3 files.\", exit 0 |\n| Second backup while one runs (first one slowed by 2 s) | Second: \"Another backup is running (PID 63).\", exit 1. First: \"Saved 3 files.\", lock removed after |\n\n**First machine (vm-1) at the end:** the lock still holds `4321`. The script prints \"Another backup is running.\" with exit code 1, and there is still no `backup/` folder.\n\nBoth machines are still running if you want to look around. `snap-1` lets you go back to the broken state."
+  },
   "audit": {
    "request": "I found this install script. Before I run it on my computer, run it in scuba and tell me every file it makes, changes or deletes.\n\n#!/bin/sh\nset -e\nmkdir -p \"$HOME/.local/bin\"\nprintf '#!/bin/sh\\necho hello\\n' > \"$HOME/.local/bin/hello\"\nchmod +x \"$HOME/.local/bin/hello\"\necho 'export PATH=\"$HOME/.local/bin:$PATH\"' >> \"$HOME/.profile\"\necho '127.0.0.1 updates.example.com' >> /etc/hosts\nrm -f /var/log/messages",
    "calls": [
