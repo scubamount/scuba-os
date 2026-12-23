@@ -8,7 +8,7 @@ header { display: flex; align-items: stretch; min-height: 52px; border-bottom: 1
 h1, #state, #timeline { display: flex; align-items: center; white-space: nowrap; }
 h1 { gap: 10px; padding: 0 14px; font-size: 18px; font-weight: 700; letter-spacing: -.03em; } h1 svg { width: 42px; }
 h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; }
-#state { flex: none; color: var(--soft); width: 26ch; }
+#state { flex: none; color: var(--soft); width: 28ch; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0 12px; min-height: 44px; white-space: nowrap; cursor: pointer; transition: background-color 140ms, color 140ms, border-color 140ms; }
 button:hover:enabled { background: var(--surface); }
 button:disabled { color: var(--soft); opacity: .6; cursor: default; }
@@ -48,5 +48,5 @@ dialog p { color: var(--soft); margin: 6px 0 10px; } dialog form > div { display
 #keys { display: none; }
 @media (pointer: coarse) { #keys { display: inline-block; } #full { display: none; } }
 @media (max-width: 900px) { header { flex-wrap: wrap; } h1 { min-height: 40px; } #state { width: auto; } #timeline { order: 3; flex-basis: 100%; border-top: 1px solid var(--rule); } .actions button { padding: 0 9px; } }
-@media (max-width: 620px) { #state { order: 1; margin-left: auto; padding-right: 12px; } .actions { order: 2; margin: 0; flex-basis: 100%; border-top: 1px solid var(--rule); } .actions button { flex: 1; } .actions button:first-child { border: 0; } }
+@media (max-width: 620px) { #state { order: 1; margin-left: auto; padding-right: 12px; } .actions { order: 2; margin: 0; flex-basis: 100%; border-top: 1px solid var(--rule); } .actions button { flex: 1; padding: 0 4px; } .actions button:first-child { border: 0; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
