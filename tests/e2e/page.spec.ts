@@ -92,6 +92,13 @@ test('an on-screen keyboard that composes words types each word once', async ({ 
     put('insertText', 'echo '); for (const w of ['h', 'he', 'hel', 'help', 'hello']) put('insertCompositionText', w); t.dispatchEvent(new CompositionEvent('compositionend', { data: 'hello' })); put('insertText', ' x'); put('deleteContentBackward', null); put('insertText', '> /tmp/said'); put('insertLineBreak', null);
   }); await expect.poll(() => sh(page, 'cat /tmp/said 2>/dev/null')).toBe('hello');
 });
+test('a keypad key does what the browser says, with Num Lock on and off and with Shift', async ({ page }) => {
+  // Playwright has no Num Lock. Each entry is a key, its meaning when it goes down, and its meaning when it goes up: Shift can change it in between.
+  const pad = (...keys: Array<[code: string, down: string, up?: string]>) => page.evaluate((l) => { for (const [code, down, up = down] of l) for (const [t, key] of [['keydown', down], ['keyup', up]] as const) document.querySelector('#screen')!.dispatchEvent(new KeyboardEvent(t, { code, key, bubbles: true, cancelable: true })); }, keys);
+  await open(page); await terminal(page); await type(page, 'echo abX'); await pad(['Numpad4', 'ArrowLeft'], ['NumpadDecimal', 'Delete'], ['Numpad3', '3'], ['NumpadDecimal', '.', 'Delete'], ['NumpadDecimal', '.'], ['NumpadDecimal', ','], ['Numpad5', '5']);
+  await page.keyboard.press('NumLock'); await pad(['Numpad4', 'ArrowLeft'], ['NumpadDecimal', 'Delete'], ['Numpad6', '6']);
+  await page.keyboard.down('Shift'); await pad(['Numpad4', '4'], ['NumpadDecimal', '.']); await page.keyboard.up('Shift'); await type(page, ' > /tmp/pad\n'); await expect.poll(() => sh(page, 'cat /tmp/pad 2>/dev/null')).toBe('ab3..,64.');
+});
 test('says so when the machine program is missing', async ({ page }) => {
   await page.route('**/app/vm-*.js', (r) => r.fulfill({ status: 404, body: '' })); await page.goto('/?size=1024x768'); await expect(page.locator('#state')).toHaveText('Not started', { timeout: 15_000 }); await expect(page.locator('#cover')).toContainText('Try again');
 });
