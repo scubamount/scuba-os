@@ -109,7 +109,7 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 .plate::before { inset: var(--out) calc(var(--tuck) - var(--lip)) auto; height: var(--deep); transform-origin: 0 0; transform: rotateX(-90deg); background: var(--low); }
 .plate::after { inset: calc(var(--tuck) - var(--lip)) auto calc(-1 * var(--lip) - var(--over)) var(--out); width: var(--deep); transform-origin: 0 0; transform: rotateY(90deg) translateX(calc(-1 * var(--over))); }
 .left { inset: calc(-1 * var(--lip)) var(--out) calc(-1 * var(--lip) - var(--over)) auto; width: var(--deep); transform-origin: 100% 0; transform: rotateY(-90deg) translateX(var(--over)); }
-.under { display: none; position: absolute; inset: 0; outline: var(--lip) solid var(--rim); transform: translateZ(-1.5px); } .plate[data-now] .under, .stage:not(:has(.plate[data-now])) .plate[data-part=screen] .under { display: block; }
+.under { display: none; position: absolute; inset: 0; outline: var(--lip) solid var(--rim); transform: translateZ(-1.5px); pointer-events: none; } .plate[data-now] .under, .stage:not(:has(.plate[data-now])) .plate[data-part=screen] .under { display: block; }
 .face { position: absolute; inset: -1px; overflow: hidden; background: var(--body, var(--sc-surface)); } .stage[data-open] .plate { background: var(--sc-canvas); } .stage[data-open] .face { opacity: calc(.18 + .82 * var(--seen, 1)); }
 /* One Flame edge goes through the computer. It is the side of the whole block, and then the side of the part that the text is about. */
 .plate[data-now], .stage:not(:has(.plate[data-now])) .plate[data-part=screen] { --rim: var(--sc-accent); --lit: var(--sc-accent); --low: var(--flame-low); }
