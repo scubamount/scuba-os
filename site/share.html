@@ -1,6 +1,7 @@
 <!doctype html><meta charset="utf-8"><link rel="stylesheet" href="STYLE"><style>
-body { width: 1200px; height: 630px; margin: 0; overflow: hidden; background: #0b1e24; color: #e9f3f2; position: relative; --u: 1px; }
-h1 { position: absolute; left: 56px; top: 50px; font-size: 90px; } h1 span { overflow: visible; }
-.shot { position: absolute; left: 470px; top: 244px; width: 760px; transform: perspective(2200px) rotateY(-14deg) rotateX(5deg); outline: 12px solid #ffc629; }
-dl { position: absolute; left: 58px; bottom: 52px; display: grid; gap: 14px; } dd { font-weight: 600; font-size: 46px; line-height: 1; letter-spacing: -.035em; } dt { font-size: 20px; color: #a9c5c7; margin-top: 4px; } dl div { display: flex; flex-direction: column-reverse; }
-</style><h1><span>A real Linux computer,</span><span>for your agent.</span></h1><img class="shot" src="POSTER"><dl><div><dt>the whole computer</dt><dd>ALL MB</dd></div><div><dt>to a desktop</dt><dd>START ms</dd></div><div><dt>to undo a mistake</dt><dd>RESTORE ms</dd></div></dl>
+:root { --u: 1px; --plate: 676px; --h1: 95.4px; } body { width: 1200px; height: 630px; overflow: hidden; position: relative; }
+.name { position: absolute; left: 56px; top: 34px; font-size: 27px; gap: 13px; } .name svg { width: 58px; }
+h1 { position: absolute; left: 56px; top: 98px; } h1 > span { overflow: visible; } h1 > span + span { margin-left: -.045em; }
+.stage { position: absolute; left: 783px; top: 484px; height: 0; } .rig { left: 0; top: 0; transform: perspective(2200px) rotateX(10deg) rotateY(-23deg); } .plate { --thick: 128; } .stage .plate { --lip: 5px; }
+dl { position: absolute; left: 56px; top: 310px; width: 330px; border-bottom: 1px solid var(--sc-rule); } dl div { display: flex; flex-direction: column-reverse; padding: 13px 0 11px; border-top: 1px solid var(--sc-rule); } dd { font-weight: 700; font-size: 44px; line-height: 1; letter-spacing: -.035em; } dt { font-size: 20px; line-height: 1.3; color: var(--soft); margin-top: 3px; }
+</style><p class="name">BADGE<span>scuba os</span></p><h1>HEADLINE</h1><div class="stage"><div class="rig"><div class="plate" data-part="screen"><div class="face"><img src="POSTER"></div></div></div></div><dl><div><dt>the whole computer</dt><dd>ALL MB</dd></div><div><dt>to a desktop</dt><dd>START ms</dd></div><div><dt>to undo a mistake</dt><dd>RESTORE ms</dd></div></dl>
