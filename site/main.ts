@@ -1,9 +1,8 @@
 /** The page around the machine: it takes the computer apart as you scroll, and lets you use it, break it and put it back. */
 import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox } from '../web/src/browser.ts';
 import { hanging, melting } from './drips.ts';
-import { type Place, prints } from './print.ts';
+import { type Place, type Prints, prints } from './print.ts';
 import { compose, SIZE } from './scene.ts';
-import './brand/crew.js';
 declare const SCALE: number;  // milliseconds across the bars, set by the build
 declare global { interface Window { scuba?: Sandbox } }
 const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector<T>(q)!, $$ = <T extends Element = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];
@@ -71,8 +70,9 @@ const pin = $('.stage .pin'), rig = $('#rig'), intro = $('#intro'), title = $('#
 const NS = 'http://www.w3.org/2000/svg', leads = ORDER.map((n) => { const g = document.createElementNS(NS, 'g'), li = $(`#parts [data-part=${n}]`); g.innerHTML = '<line/><circle r="4"/><text></text><text class="n"></text>'; g.querySelectorAll('text')[0]!.textContent = li.querySelector('h2')!.textContent!.replace('The ', '').replace(/^./, (c) => c.toUpperCase()); g.querySelectorAll('text')[1]!.textContent = li.querySelector('.fact')!.textContent; $('#leads').append(g); return g; });
 // Dotted lines from plate to plate, at the three corners that can be seen, show that the parts belong together.
 const ties = document.createElementNS(NS, 'path'), posts = plates.map((p) => ['a', 'b', 'c'].map((n) => p.appendChild(Object.assign(document.createElement('b'), { className: `post ${n}` })))); $('#leads').prepend(ties);
-let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = still;
-const hang = hanging($('#scene')), print = still ? undefined : prints(rig, plates, () => vm);
+let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = false;
+/** The lines, the prints and the crew each need WebGL, and to make that takes time. So the first screen comes first, and they are made after it, or when somebody gets to them sooner. */
+const hang = hanging($('#scene')), press = () => (print === undefined ? (print = prints(rig, plates, () => vm) ?? null) : print), crew = () => void import('./brand/crew.js'); let print: Prints | null | undefined = still ? null : undefined;  // undefined: not made yet
 const unit = () => (phone.matches ? innerWidth / 390 : Math.min(innerWidth / 1440, innerHeight / 900, 1.333)), progress = (el: HTMLElement) => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - innerHeight));
 const FIRST = 0.24, STEP = 0.128, LAST = 0.9;
 function pose(now: number): void {
@@ -90,7 +90,7 @@ function pose(now: number): void {
   const turned = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + down - up}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`; rig.style.transform = turned;
   const thick = mix(small ? 200 : 300, small ? 5 : 12, win(o, 0, 0.3)); plates[0]!.style.setProperty('--thick', String(thick));  // the case of the closed computer draws back first, and then its parts come out behind it
   const places: Place[] = []; plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.setProperty('--seen', String(1 - over * 0.72)); places.push({ y, z: z * u, bright: 1 - over * 0.3 }); });
-  const lit = o > 0.15 ? Math.max(0, w.findIndex((v) => v > 0.5)) : -1, slips = lit >= 0 && print?.draw(new DOMMatrix(turned), places, lit, (small ? 5 : 12) * u, u, win(o, 0.5, 0.9), now); if (print) { if (lit < 0) print.hide(); stage.toggleAttribute('data-print', lit >= 0); }
+  const lit = o > 0.15 ? Math.max(0, w.findIndex((v) => v > 0.5)) : -1, ink = lit < 0 ? print : press(), slips = lit >= 0 && ink?.draw(new DOMMatrix(turned), places, lit, (small ? 5 : 12) * u, u, win(o, 0.5, 0.9), now); if (ink) { if (lit < 0) ink.hide(); stage.toggleAttribute('data-print', lit >= 0); }
   const gone = still ? 0 : win(at, 0.035, 0.1); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
   // The lower edge of the case runs: short lines on the closed computer, and they go in while it opens.
@@ -113,7 +113,8 @@ function slot(q: string): void { const s = $(q); if (machine.parentElement !== s
 let undoNear = false;
 function place(top = false): void { if (jobs) return; const here = !!machine.closest('#slot-top'); if (here && !top) { if (undoNear && !seen) slot('#slot-undo'); } else if (top || !undoNear) slot('#slot-top'); }
 watch($('#undo'), (on) => { undoNear = on; place(); }, { rootMargin: '40% 0px' });
-void Promise.race([document.fonts.ready, sleep(1200)]).then(() => { air(); pose(performance.now()); root.classList.add('go'); setTimeout(() => { wet = true; wake(); }, 700); setTimeout(() => print?.ready(), 1500); });
+void Promise.race([document.fonts.ready, sleep(1200)]).then(() => { air(); pose(performance.now()); root.classList.add('go'); setTimeout(() => { wet = true; wake(); }, still ? 0 : 1500); setTimeout(() => press()?.ready(), 2200); setTimeout(crew, 3000); });  // one after the other, and none of them while the first screen still moves
+watch($('#floor'), (on) => { if (on) crew(); }, { rootMargin: '150% 0px' });
 
 // ---- speed
 const chart = $('#chart'); let k = 1;
