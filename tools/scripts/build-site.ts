@@ -71,7 +71,7 @@ writeFileSync(`${out}404.html`, open(`<!doctype html>
 <link rel="stylesheet" href="${base}${values.css}">
 </head>
 <body class="lost">
-<header class="bar"><a class="name" href="${base}">${values.badge}<span>scuba os</span></a></header>
+<header class="bar"><a class="name" href="${base}" aria-label="scuba os, to the front page">${values.badge}<span>scuba os</span></a></header>
 <main><h1><span>This page does not exist.</span> <span>The computer is still here.</span></h1><a class="act" href="${base}">Go to the computer</a></main>
 </body>
 </html>

@@ -86,6 +86,14 @@ test('the agent session, the contents and the copy buttons work', async ({ page 
   await page.locator('[data-copy=c2]').click(); await expect(page.locator('[data-copy=c2]')).toHaveText(/Copied|Selected/);
   for (const a of await page.locator('a[href^="#"]').all()) expect(await page.locator((await a.getAttribute('href'))!).count(), (await a.getAttribute('href'))!).toBe(1);
 });
+test('each link at the end, and each link of the contents in a low window, can be reached', async ({ page }) => {
+  await page.goto('/'); await expect(page.locator('html.go')).toBeAttached(); await to(page, '#floor', 1); expect(await page.evaluate(() => [...document.querySelectorAll('#floor a')].filter((a) => { const b = a.getBoundingClientRect(); return !a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }).map((a) => a.textContent))).toEqual([]);  // the large name must not lie over a link
+  await page.setViewportSize({ width: 844, height: 390 }); await page.locator('.menu').click(); await page.locator('#contents a').last().scrollIntoViewIfNeeded(); await expect(page.locator('#contents a').last()).toBeInViewport({ ratio: 1 });
+});
+test('on a phone, no part of the computer leaves the window', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 }); await page.goto('/'); await expect(page.locator('html.go')).toBeAttached();
+  for (const share of [0.3, 0.43, 0.56, 0.69, 0.81]) { await to(page, '#top', share); expect(await page.evaluate(() => [...document.querySelectorAll('.plate .corner, .plate .post')].map((e) => e.getBoundingClientRect()).filter((b) => b.left < 0 || b.right > innerWidth).length), `at ${share}`).toBe(0); }
+});
 test('each use leads to its own session', async ({ page }) => {
   await page.goto('/'); const links = page.locator('#uses a[data-job]'); expect(await links.count()).toBe(4);
   for (const a of await links.all()) { const id = (await a.getAttribute('data-job'))!; await a.click(); await expect(page.locator('.job:visible')).toHaveCount(1); await expect(page.locator(`.job[data-job=${id}]`)).toBeVisible(); await expect(page.locator(`[data-tab=${id}]`)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('.jobs')).toBeInViewport(); }
