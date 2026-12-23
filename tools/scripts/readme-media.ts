@@ -17,10 +17,10 @@ const CSS = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pau
   .parts .fact { font-size: 26px !important; } .parts h2 { font-size: 40px !important; }`;
 const PHONE = `.bar, .gauge, #intro .acts, #hold, #intro .lead, .chart .acts, #pause, .jobs, .chart .yours { display: none !important; } .proof { display: grid !important; grid-template-columns: 1fr 1fr 1fr; gap: 12px !important; } .calls .args { display: none !important; } .intro { padding-top: 54px !important; }`;
 interface Shot { page: Page; phone: boolean; box: { width: number; height: number }; close: () => Promise<void> }
-/** A page with two real pixels for each CSS pixel. The scale is a setting of the browser itself: a screencast ignores the emulated one. */
-async function open(width: number, height: number, turned: boolean): Promise<Shot> {
+/** A page with two real pixels for each CSS pixel. The scale is a setting of the browser itself: a screencast ignores the emulated one. `early` comes back before the machine runs. */
+async function open(width: number, height: number, turned: boolean, early: boolean): Promise<Shot> {
   const b = await chromium.launch({ args: [...(turned ? smooth : []), '--force-device-scale-factor=2', `--window-size=${width},${height}`, '--hide-scrollbars'] }), phone = width < 600, page = await (await b.newContext({ viewport: null, bypassCSP: true })).newPage();
-  await page.goto(base); await page.addStyleTag({ content: phone ? PHONE : CSS }); await page.waitForSelector('#machine[data-live]', { state: 'attached', timeout: 40_000 }); await page.evaluate(() => {
+  await page.goto(base); await page.addStyleTag({ content: phone ? PHONE : CSS }); if (!early) await live(page); await page.evaluate(() => {
     document.querySelectorAll('.proof dt')[1]!.textContent = 'to a desktop';
     // The browser sends a picture only when something moves, and it can lose the last one of a movement. This dot has the colour of the ground and always moves, so every state arrives.
     const d = document.createElement('i'); d.style.cssText = 'position:fixed;z-index:99;right:3px;bottom:3px;width:2px;height:2px;background:#080B0D'; document.body.append(d); setInterval(() => { d.style.translate = d.style.translate === '1px' ? '0px' : '1px'; }, 100);
@@ -28,6 +28,7 @@ async function open(width: number, height: number, turned: boolean): Promise<Sho
   });
   return { page, phone, box: { width, height }, close: () => b.close() };
 }
+const live = async (p: Page): Promise<number> => { await p.waitForSelector('#machine[data-live]', { state: 'attached', timeout: 40_000 }); return Date.now() / 1000; };
 const to = (p: Page, id: string, share = 0) => p.evaluate(([q, s]) => { const e = document.querySelector<HTMLElement>(q as string)!; scrollTo({ top: e.getBoundingClientRect().top + scrollY + (s as number) * (e.offsetHeight - innerHeight), behavior: 'instant' }); }, [id, share] as const);
 const area = async (p: Page, q: string) => { const b = (await p.locator(q).boundingBox())!; return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) }; };
 const RAIL = 20;  // the page keeps this much room at the right for its own scrollbar
@@ -36,31 +37,31 @@ const kb = (f: string) => `${(statSync(f).size / 1e3).toFixed(0)} KB`;
 const CLEAN = 'split[a][b];[a]drawbox=c=0x080B0D:t=fill[g];[b]colorkey=0x080B0D:0.032:0[k];[g][k]overlay=format=gbrp';
 const FLAT = (png: string, id: string) => ['-quiet', '-lossless', '-z', '9', png, '-o', `${out}${id}.webp`];  // a picture of type and flat colours is exact this way, and smaller
 
-/** Films what `act` does. `still` is the share of the film whose frame stands for all of it, unless `act` gives a time for it. */
-async function film(name: string, s: Shot, o: { fps: number; q: number; still: number; crop?: { x: number; y: number; width: number; height: number } }, act: () => Promise<number | void>): Promise<void> {
+/** Films what `act` does. `still` is the share of the film whose frame stands for all of it, unless `act` gives a time for it. `act` can also give the time at which the film starts. */
+async function film(name: string, s: Shot, o: { fps: number; q: number; still: number; crop?: { x: number; y: number; width: number; height: number } }, act: () => Promise<{ still?: number; from?: number } | void>): Promise<void> {
   const id = `${name}${s.phone ? '-phone' : ''}`, dir = `${root}build/film-${id}/`; rmSync(dir, { recursive: true, force: true }); mkdirSync(dir, { recursive: true });
   const cdp = await s.page.context().newCDPSession(s.page), frames: { f: string; t: number }[] = [];
   cdp.on('Page.screencastFrame', (e) => { const t = e.metadata.timestamp!, last = frames.at(-1); if (last && t - last.t < 0.9 / o.fps) frames.pop(), rmSync(last.f), frames.push({ f: last.f, t: last.t }); else frames.push({ f: `${dir}${String(frames.length).padStart(5, '0')}.jpg`, t }); writeFileSync(frames.at(-1)!.f, Buffer.from(e.data, 'base64')); cdp.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 96 }); const moment = await act(), end = Date.now() / 1000; await cdp.send('Page.stopScreencast');
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 96 }); const { still: moment, from = 0 } = (await act()) ?? {}, end = Date.now() / 1000; await cdp.send('Page.stopScreencast');
   const c = o.crop ?? { x: 0, y: 0, ...s.box }, w = s.phone ? 780 : 1600;
   await run('ffmpeg', ['-v', 'error', '-y', '-i', `${dir}%05d.jpg`, '-vf', `crop=${c.width * 2}:${c.height * 2}:${c.x * 2}:${c.y * 2},scale=${w}:-2:flags=lanczos,${CLEAN}`, '-start_number', '0', `${dir}s%05d.png`]);
-  const all = frames.map(({ t }, i) => ({ t, png: `${dir}s${String(i).padStart(5, '0')}.png` })), kept = all.filter(({ png }, i) => !i || !readFileSync(png).equals(readFileSync(all[i - 1]!.png)));  // a picture that is the same as the last one only makes that one longer
+  const whole = frames.map(({ t }, i) => ({ t, png: `${dir}s${String(i).padStart(5, '0')}.png` })), first = whole.findLastIndex((x) => x.t <= from), all = first > 0 ? [{ ...whole[first]!, t: from }, ...whole.slice(first + 1)] : whole, kept = all.filter(({ png }, i) => !i || !readFileSync(png).equals(readFileSync(all[i - 1]!.png)));  // a picture that is the same as the last one only makes that one longer
   const at = moment ?? kept[0]!.t + o.still * (end - kept[0]!.t), still = kept.findLast((x) => x.t <= at) ?? kept[0]!;
   await Promise.all([run('img2webp', ['-loop', '0', '-kmax', '60', '-lossy', '-q', String(o.q), '-m', '4', ...kept.flatMap(({ t, png }, i) => ['-d', String(Math.max(10, Math.round(((kept[i + 1]?.t ?? end) - t) * 1000))), png]), '-o', `${out}${id}.webp`], { maxBuffer: 1 << 26 }), run('cwebp', ['-quiet', '-q', '84', still.png, '-o', `${out}${id}-still.webp`])]);
   console.log(id, `${w} px`, kept.length, 'frames', (end - kept[0]!.t).toFixed(1), 's', kb(`${out}${id}.webp`), 'still', kb(`${out}${id}-still.webp`));
 }
 
 const scenes: Record<string, { wide: [number, number]; phone: [number, number]; shoot: (s: Shot) => Promise<void> }> = {
-  // The computer comes apart, one part at a time, and goes together again.
+  // The print falls away when the machine runs. Then the computer comes apart, one part at a time, and goes together again.
   hero: { wide: [1200, 720], phone: [390, 640], shoot: async (s) => {
     const p = s.page; await to(p, '#top'); await p.waitForTimeout(500);
     const go = (a: number, b: number, ms: number) => p.evaluate(([x, y, d]) => new Promise<void>((r) => { const e = document.querySelector<HTMLElement>('#top')!, room = e.offsetHeight - innerHeight, t0 = performance.now(); const f = (t: number) => { const k = Math.min(1, (t - t0) / d!), v = k * k * (3 - 2 * k); scrollTo({ top: (x! + (y! - x!) * v) * room, behavior: 'instant' }); if (k < 1) requestAnimationFrame(f); else r(); }; requestAnimationFrame(f); }), [a, b, ms]);
-    await film('hero', s, { fps: 20, q: 60, still: 0.02 }, async () => { await p.waitForTimeout(2400); let at = 0; for (const x of [0.302, 0.43, 0.558, 0.686, 0.814]) { await go(at, x, at ? 420 : 900); at = x; await p.waitForTimeout(1250); } await go(at, 0, 1100); await p.waitForTimeout(1200); });
+    await film('hero', s, { fps: 20, q: 60, still: 0.2 }, async () => { const runs = await live(p); await p.waitForTimeout(3300); let at = 0; for (const x of [0.302, 0.43, 0.558, 0.686, 0.814]) { await go(at, x, at ? 420 : 900); at = x; await p.waitForTimeout(1250); } await go(at, 0, 1100); await p.waitForTimeout(1200); return { still: runs + 2.6, from: runs - 1.6 }; });
   } },
   // rm -rf /*, then back.
   undo: { wide: [1200, 730], phone: [390, 680], shoot: async (s) => {
     const p = s.page; await p.addStyleTag({ content: `#undo { min-height: 100vh !important; padding-block: ${s.phone ? 28 : 56}px !important; } #undo .lead { display: none !important; } #undo .slot { max-width: none !important; max-height: none !important; }` }); await to(p, '#undo'); await p.waitForTimeout(1500); await to(p, '#undo'); await p.waitForTimeout(300);
-    await film('undo', s, { fps: 15, q: 78, still: 0.66, crop: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }, async () => { await p.waitForTimeout(1200); await p.locator('#wreck').click(); await p.waitForFunction(() => document.querySelector('#result')!.textContent!.includes('It is gone'), null, { timeout: 40_000 }); const gone = Date.now() / 1000; await p.waitForTimeout(2600); await p.locator('#back').click(); await p.waitForTimeout(3600); return gone + 2.3; });
+    await film('undo', s, { fps: 15, q: 78, still: 0.66, crop: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }, async () => { await p.waitForTimeout(1200); await p.locator('#wreck').click(); await p.waitForFunction(() => document.querySelector('#result')!.textContent!.includes('It is gone'), null, { timeout: 40_000 }); const gone = Date.now() / 1000; await p.waitForTimeout(2600); await p.locator('#back').click(); await p.waitForTimeout(3600); return { still: gone + 2.3 }; });
     console.log('undo says:', (await p.locator('#result').innerText()).replace(/\s+/g, ' '));
   } },
   // The recorded session of an agent, one call after the other.
@@ -87,4 +88,4 @@ const scenes: Record<string, { wide: [number, number]; phone: [number, number]; 
     const id = `size${s.phone ? '-phone' : ''}`, png = `${root}build/${id}.png`; await p.screenshot({ path: png, clip: { x: 0, y: 0, width: s.box.width - RAIL, height: s.box.height } }); await run('cwebp', FLAT(png, id)); console.log(id, kb(`${out}${id}.webp`));
   } },
 };
-try { for (const [name, { wide, phone, shoot }] of Object.entries(scenes)) if (!only.length || only.includes(name)) for (const [w, h] of [wide, phone]) { const s = await open(w, h, name === 'hero'); try { await shoot(s); } finally { await s.close(); } } } finally { server.kill(); }  // one at a time: two browsers would share the processor, and each film would have fewer frames
+try { for (const [name, { wide, phone, shoot }] of Object.entries(scenes)) if (!only.length || only.includes(name)) for (const [w, h] of [wide, phone]) { const s = await open(w, h, name === 'hero', name === 'hero'); try { await shoot(s); } finally { await s.close(); } } } finally { server.kill(); }  // one at a time: two browsers would share the processor, and each film would have fewer frames
