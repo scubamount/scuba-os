@@ -31,21 +31,22 @@ The setup is tested with Claude Code. Other clients use the same standard protoc
 | `--allow <host[:port]>` | Lets machines reach this host. Repeat it for more hosts. Without it there is no network. |
 | `--ram <MiB>` | Memory of a machine, 32 to 512. The default is 128. |
 | `--max-vms <n>` | Machines at the same time. The default is 8. |
+| `--clock virtual` | Machines get a clock that [skips the waiting](#skip-the-waiting), unless the agent asks for `wall`. Without this option, an agent can ask for `virtual`. |
 
 ## The tools
 
 | Tool | Does | Good to know |
 |---|---|---|
-| `vm_create` | Starts a machine | `desktop` mode has windows, a terminal, an editor and a file manager. `shell` mode has only BusyBox, and starts faster. |
+| `vm_create` | Starts a machine | `desktop` mode has windows, a terminal, an editor and a file manager. `shell` mode has only BusyBox, and starts faster. With `clock` set to `virtual`, the machine skips all waiting. |
 | `vm_list` | Lists machines and snapshots | |
 | `vm_kill` | Deletes a machine | Works on a machine that hangs. |
-| `vm_fork` | Copies a machine, or one of its snapshots | The copy runs at once, and the two do not affect each other. |
-| `exec` | Runs a command | Returns the exit code, the output and the errors apart. It stops after 30 seconds unless you give `timeout_ms`. |
+| `vm_fork` | Copies a machine, or one of its snapshots | The copy runs at once, and the two do not affect each other. The copy has one snapshot, `origin`, which is its start. |
+| `exec` | Runs a command | Returns the exit code, the output and the errors apart. It stops after 30 seconds unless you give `timeout_ms`. Of a long output you get the start and the end, and the errors have room of their own. |
 | `read_file` | Gets a file out | |
 | `write_file` | Puts a file in | Makes missing folders. |
 | `list_files` | Lists a folder | |
-| `snapshot` | Saves memory, running programs and disk | Returns a number such as `snap-1`. |
-| `restore` | Goes back to a snapshot | Give it the number, not the label. This is also true for `vm_fork`. |
+| `snapshot` | Saves memory, running programs and disk | Returns a number such as `snap-1`. You can also give it a name with `label`. |
+| `restore` | Goes back to a snapshot | Give it the number or the name. The newest snapshot of one name counts. This is also true for `vm_fork`. |
 | `screenshot` | Returns a picture | Also gives the title and the place of each window. |
 | `act` | Uses the mouse and the keyboard | Takes a list of actions and returns a picture. |
 
@@ -107,16 +108,21 @@ With `vm_fork`, each try can also have a copy of its own. `tools/scripts/score.t
 
 ### Skip the waiting
 
-A machine can have a clock that jumps over idle time. A script that sleeps for an hour finished in 31 ms, and `date` inside the machine showed that one hour had passed. Use it to test timers, retries and time limits. This clock is an option of the JavaScript version.
+A machine can have a clock that jumps over all waiting. A script that sleeps for an hour finished in 31 ms, and `date` inside the machine showed that one hour had passed. Use it to test timers, retries and time limits.
 
-```js
-import { launch } from './app/scuba.js';
+An agent asks for it when it makes a machine: `vm_create` with `"clock": "virtual"`. Without an agent, one command does it:
 
-const vm = await launch({ mode: 'shell', clock: 'virtual' });
-await vm.exec('sleep 3600; date', { timeoutMs: 8_000_000 });
+```bash
+./scuba run --clock virtual 'sleep 3600; date'
 ```
 
-`timeoutMs` counts the time inside the machine, so make it longer than the wait.
+- The time limit of a command counts real time, so the usual 30 seconds are enough for an hour of sleep.
+- Between two calls the clock stands still. `restore` puts the date back too, and a copy starts with the date of its snapshot.
+- A machine with this clock has no network. The clock would jump while an answer is still on its way.
+- Use `shell` mode for long waits. A desktop needs a few seconds for an hour and about a minute for a day, because its programs wake up all the time.
+- A command that waits for something that never comes stops at its time limit, as always. By then the clock inside can be weeks ahead. `restore` puts it back.
+
+In JavaScript it is `launch({ mode: 'shell', clock: 'virtual' })`. There, `timeoutMs` counts the time inside the machine, so make it longer than the wait.
 
 ### Do one job, then throw it away
 

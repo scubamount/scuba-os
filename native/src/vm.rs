@@ -15,13 +15,13 @@ type Sink = Box<dyn FnMut(&str, &[u8]) + Send>;
 #[derive(Default)]
 struct Shared { calls: HashMap<u64, mpsc::Sender<Reply>>, streams: HashMap<u64, Sink>, exit: Option<String>, serial: Option<Sink> }
 pub struct Vm { shared: Arc<Mutex<Shared>>, stdin: Arc<Mutex<ChildStdin>>, child: Mutex<Child>, next: AtomicU64, pub options: Options, pub boot: Value }
-pub struct Exec { pub exit_code: i64, pub signal: i64, pub timed_out: bool, pub truncated: bool, pub duration_ms: i64, pub stdout: Vec<u8>, pub stderr: Vec<u8> }
+pub struct Exec { pub exit_code: i64, pub signal: i64, pub timed_out: bool, pub left_out: u64, pub duration_ms: i64, pub stdout: Vec<u8>, pub stderr: Vec<u8> }
 
 impl Vm {
     pub fn boot(o: Options) -> Result<Vm, Error> { Vm::start(o, &json!(null), &[], None) }
     pub fn boot_with_serial(o: Options, serial: Sink) -> Result<Vm, Error> { Vm::start(o, &json!(null), &[], Some(serial)) }
-    /// A copy of a running machine, or of one of its snapshots, in a new process.
-    pub fn fork(&self, snapshot: Option<&str>) -> Result<Vm, Error> { let (r, data) = self.call(json!({ "m": "export", "snapshot": snapshot }), &[], 30_000)?; Vm::start(self.options.clone(), &r["from"], &data, None) }
+    /// A copy of a running machine, or of one of its snapshots, in a new process, and the snapshot that it was made from.
+    pub fn fork(&self, snapshot: Option<&str>) -> Result<(Vm, Value), Error> { let (r, data) = self.call(json!({ "m": "export", "snapshot": snapshot }), &[], 30_000)?; let v = Vm::start(self.options.clone(), &r["from"], &data, None)?; Ok((v, json!({ "snapshot": r["snapshot"], "label": r["label"] }))) }
     fn start(o: Options, from: &Value, data: &[u8], serial: Option<Sink>) -> Result<Vm, Error> {
         let io = |e: std::io::Error| Error { code: "io".into(), message: e.to_string() };
         let mut cmd = Command::new(std::env::current_exe().map_err(io)?); cmd.arg("vm").env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -69,7 +69,7 @@ impl Vm {
     pub fn exec_as(&self, id: u64, mut j: Value, stdin: &[u8], stream: Option<Sink>) -> Result<Exec, Error> {
         j["m"] = json!("exec"); j["stream"] = json!(stream.is_some()); let ms = j["timeout_ms"].as_u64().unwrap_or(30_000) + 10_000;
         let (r, mut out) = self.call_as(id, j, stdin, ms, stream)?; let e = out.split_off((r["stdout_len"].as_u64().unwrap_or(0) as usize).min(out.len())); let n = |k: &str| r[k].as_i64().unwrap_or(0);
-        Ok(Exec { exit_code: n("exit_code"), signal: n("signal"), timed_out: r["timed_out"] == true, truncated: r["truncated"] == true, duration_ms: n("duration_ms"), stdout: out, stderr: e })
+        Ok(Exec { exit_code: n("exit_code"), signal: n("signal"), timed_out: r["timed_out"] == true, left_out: r["left_out"].as_u64().unwrap_or(0), duration_ms: n("duration_ms"), stdout: out, stderr: e })
     }
     pub fn cancel(&self, target: u64) { let _ = self.call(json!({ "m": "cancel", "target": target }), &[], 2000); self.shared.lock().unwrap().calls.remove(&target); }
     pub fn windows(&self) -> Result<Vec<Value>, Error> {

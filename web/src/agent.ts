@@ -93,6 +93,7 @@ export class AgentClient {
   }
   async stat(path: string): Promise<FileInfo> { const s = parse((await this.simple(T.STAT, kv([['path', path]])))[0]!); return { type: s.type as FileInfo['type'], size: Number(s.size), mode: parseInt(s.mode!, 8), mtime: Number(s.mtime) }; }
   async list(path: string): Promise<DirEntry[]> { return (await this.simple(T.LIST, kv([['path', path]]))).filter((b) => b.length).map((b) => { const [type, size, name] = dec.decode(b).split('\0'); return { type: type as FileInfo['type'], size: Number(size), name: name! }; }).sort((a, b) => (a.name < b.name ? -1 : 1)); }
-  async sync(timeUs: number, entropy: Uint8Array): Promise<void> { await this.simple(T.SYNC, kv([['time_us', Math.round(timeUs)], ['entropy', [...entropy].map((b) => b.toString(16).padStart(2, '0')).join('')]])); }
+  /** Without a time the guest keeps its own. */
+  async sync(timeUs: number | undefined, entropy: Uint8Array): Promise<void> { await this.simple(T.SYNC, kv([['time_us', timeUs && Math.round(timeUs)], ['entropy', [...entropy].map((b) => b.toString(16).padStart(2, '0')).join('')]])); }
   async ping(): Promise<void> { await this.simple(T.PING, new Uint8Array()); }
 }

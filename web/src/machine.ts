@@ -1,7 +1,7 @@
 /** One virtual machine. Runs in a worker. Everything the SDK can do is a public method here. */
 import { AgentClient, type DirEntry, type ExecOptions, type ExecResult, type FileInfo } from './agent.ts';
 import { Core, FLAG, PAGE, RUN } from './core.ts';
-import { type BlockLog, ChunkedImage, type ChunkCache, CowDisk, type ImageIndex } from './disk.ts';
+import { type BlockLog, ChunkedImage, type ChunkCache, CowDisk, type Decompress, type ImageIndex } from './disk.ts';
 import { SandboxError } from './errors.ts';
 import { chord, charKey } from './keys.ts';
 import { encodePng } from './png.ts';
@@ -27,6 +27,12 @@ export type MachineEvent = { type: 'stage'; stage: 'download' | 'linux' | 'deskt
 const tick: () => Promise<void> = typeof setImmediate === 'function' ? () => new Promise((r) => setImmediate(r)) : (() => { const c = new MessageChannel(), q: Array<() => void> = []; c.port1.onmessage = () => q.shift()?.(); return () => new Promise<void>((r) => { q.push(r); c.port2.postMessage(0); }); })();
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const BTN = { left: 0x110, right: 0x111, middle: 0x112 } as const;
+/** What a boot needs from outside. */
+interface Loaded { m: Manifest; core: WebAssembly.Module; unzip: Decompress; kernel: Uint8Array | null; initramfs: Uint8Array | null; images: ChunkedImage[] }
+/** Instructions in one slice while a message still waits for room. The next part must come before the guest has read the last one: a guest that has nothing to read lets a virtual clock jump. */
+const FED = 2e4;
+/** Boots with the same key need the same files. */
+const needs = (o: BootOptions) => [o.from?.mode ?? o.mode ?? 'shell', o.dispatch, !!o.from].join();
 export type Button = keyof typeof BTN;
 
 export class Machine {
@@ -41,6 +47,21 @@ export class Machine {
   constructor(assets: Assets, emit: (e: MachineEvent) => void) { this.assets = assets; this.emit = emit; }
 
   // ---- lifecycle ----
+  private loaded?: { key: string; files: Promise<Loaded> };
+  /** Downloads, checks and compiles everything that `boot` needs with these options, and starts nothing. The start then has no download in it. */
+  async prepare(o: BootOptions = {}): Promise<void> {
+    if (this.state === 'running' || this.booting) throw new SandboxError('busy', 'already running');
+    const files = this.load(o); this.loaded = { key: needs(o), files }; try { await Promise.all((await files).images.map((i) => i.prefetch())); } catch (e) { this.loaded = undefined; throw e; }
+  }
+  private async load(o: BootOptions): Promise<Loaded> {
+    const im = o.from, m = JSON.parse(new TextDecoder().decode(await this.assets.bytes('manifest.json'))) as Manifest, images: ChunkedImage[] = [];
+    const [core, zstd, kernel, initramfs] = await Promise.all([this.assets.bytes(o.dispatch === 'tail' ? m.coreTail : m.core).then((b) => WebAssembly.compile(b)), this.assets.bytes(m.zstd).then((b) => WebAssembly.compile(b)), im ? null : this.assets.bytes(m.kernel.file), im ? null : this.assets.bytes(m.initramfs.file)]), unzip = zstdDecoder(zstd);
+    if ((im?.mode ?? o.mode) === 'desktop') {
+      if (!m.root || !m.data) throw new SandboxError('unsupported', 'this build has no desktop image');
+      for (const name of [m.root, m.data]) { const index = JSON.parse(new TextDecoder().decode(await this.assets.bytes(name))) as ImageIndex, base = new ChunkedImage(index, (a, b) => this.assets.range(index.file, a, b), unzip, await this.assets.cache?.(index.file, index.chunks.reduce((n, c) => n + c[0], 0))); images.push(base); void base.prefetch(); }
+    }
+    return { m, core, unzip, kernel, initramfs, images };
+  }
   async boot(o: BootOptions = {}): Promise<{ bootMs: number; instructions: number }> {
     if (this.state === 'running' || this.booting) throw new SandboxError('busy', 'already running');
     this.booting = true; try { return await this.start(o); } finally { this.booting = false; }
@@ -50,19 +71,9 @@ export class Machine {
     this.opt = { ...o, mode: (im?.mode as 'shell') ?? o.mode ?? 'shell', ramMib: im?.ramMib ?? o.ramMib ?? 128, width: im?.width ?? o.width ?? 1024, height: im?.height ?? o.height ?? 768, clock: (im?.clock as 'wall') ?? o.clock ?? 'wall' };
     this.bootArgs = { ...this.opt, from: undefined }; const { ramMib, width, height } = this.opt; if (ramMib < 32 || ramMib > 512 || width % 8 || width > 1920 || height > 1200) throw new SandboxError('invalid', 'ramMib must be 32 to 512, and the screen at most 1920x1200');
     this.emit({ type: 'stage', stage: 'download' });
-    const m = JSON.parse(new TextDecoder().decode(await this.assets.bytes('manifest.json'))) as Manifest;
-    const [coreMod, zMod, kz, iz] = await Promise.all([this.assets.bytes(o.dispatch === 'tail' ? m.coreTail : m.core).then((b) => WebAssembly.compile(b)), this.assets.bytes(m.zstd).then((b) => WebAssembly.compile(b)), im ? null : this.assets.bytes(m.kernel.file), im ? null : this.assets.bytes(m.initramfs.file)]);
-    const unzip = zstdDecoder(zMod);
-    this.disks = []; this.images = [];
-    if (this.opt.mode === 'desktop') {
-      if (!m.root || !m.data) throw new SandboxError('unsupported', 'this build has no desktop image');
-      for (const [i, name] of [m.root, m.data].entries()) {
-        const index = JSON.parse(new TextDecoder().decode(await this.assets.bytes(name))) as ImageIndex, total = index.chunks.reduce((n, c) => n + c[0], 0);
-        const base = new ChunkedImage(index, (a, b) => this.assets.range(index.file, a, b), unzip, await this.assets.cache?.(index.file, total)); this.images.push(base); base.prefetch();
-        this.disks.push(new CowDisk({ size: index.size, readonly: i === 0, base, log: i ? await this.assets.log?.('overlay') : undefined }));
-      }
-    }
-    this.core = new Core(coreMod, { console: (p, b) => this.onConsole(p, b), blk: (d, t, s, g, tag) => this.onBlk(d, t, s, g, tag), net: (f) => { if (this.ws?.readyState === 1) this.ws.send(f as Uint8Array<ArrayBuffer>); } }, { ramMib, width, height, flags: (this.opt.clock === 'virtual' ? FLAG.VIRTUAL : 0) | (o.networkProxy ? FLAG.NET : 0) });
+    const before = this.loaded; this.loaded = undefined; const { m, core, unzip, kernel, initramfs, images } = await (before?.key === needs(o) ? before.files : this.load(o));
+    this.images = images; this.disks = []; for (const [i, base] of images.entries()) this.disks.push(new CowDisk({ size: base.index.size, readonly: i === 0, base, log: i ? await this.assets.log?.('overlay') : undefined }));
+    this.core = new Core(core, { console: (p, b) => this.onConsole(p, b), blk: (d, t, s, g, tag) => this.onBlk(d, t, s, g, tag), net: (f) => { if (this.ws?.readyState === 1) this.ws.send(f as Uint8Array<ArrayBuffer>); } }, { ramMib, width, height, flags: (this.opt.clock === 'virtual' ? FLAG.VIRTUAL : 0) | (o.networkProxy ? FLAG.NET : 0) });
     this.toGuest = []; this.partial = false; this.agent = new AgentClient((b) => { this.toGuest.push({ port: 1, bytes: b }); this.wake(); });
     this.snaps = new SnapshotManager(this.core, this.disks);
     this.ctl = new Int32Array(new SharedArrayBuffer(4 + Math.ceil((width * height * 4) / PAGE / 32) * 4)); this.serialLog = '';
@@ -73,7 +84,7 @@ export class Machine {
       this.snaps.load(im); this.t0 = performance.now() - im.guestUs / 1000; this.agent.reset(new SandboxError('restored', 'restored'), true); this.snaps.take(im.guestUs, 'origin');
     } else {
       this.core.x.sc_set_epoch_us(Date.now() * 1000);
-      this.core.boot(unzip(kz!, m.kernel.size), unzip(iz!, m.initramfs.size), `quiet console=hvc0 panic=-1 scuba.mode=${this.opt.mode} ${o.cmdline ?? ''}`.trim(), crypto.getRandomValues(new Uint8Array(64)));
+      this.core.boot(unzip(kernel!, m.kernel.size), unzip(initramfs!, m.initramfs.size), `quiet console=hvc0 panic=-1 scuba.mode=${this.opt.mode} ${o.cmdline ?? ''}`.trim(), crypto.getRandomValues(new Uint8Array(64)));
     }
     this.emit({ type: 'display', memory: this.core.memory, offset: this.core.ram + this.core.x.sc_fb_offset(), width, height, control: this.ctl.buffer as SharedArrayBuffer });
     this.emit({ type: 'stage', stage: 'linux' }); void this.loop();
@@ -107,12 +118,12 @@ export class Machine {
     try {
       while (this.state === 'running' && core === this.core) {
         if (this.frozen || (virt && !this.holds && !this.agent.inflight && !this.toGuest.length)) { this.idle = true; await this.pause(); continue; }
-        while (this.toGuest.length && (this.partial || !this.draining)) { const q = this.toGuest[0]!, n = this.core.consoleIn(q.port, q.bytes); this.partial = n < q.bytes.length; if (this.partial) { q.bytes = q.bytes.subarray(n); break; } this.toGuest.shift(); }
+        while (this.toGuest.length && (this.partial || !this.draining)) { const q = this.toGuest[0]!, n = this.core.consoleIn(q.port, q.bytes); if (n === q.bytes.length) { this.partial = false; this.toGuest.shift(); continue; } if (!n) break; this.partial = true; q.bytes = q.bytes.subarray(n); }
         while (this.netQueue.length && this.core.netIn(this.netQueue[0]!)) this.netQueue.shift();  // keep what the guest cannot take yet
-        const a = performance.now(), i0 = x.sc_counter(0), slice = this.slice, r = x.sc_run(slice, (a - this.t0) * 1000), ms = performance.now() - a, n = x.sc_counter(0) - i0;
+        const a = performance.now(), i0 = x.sc_counter(0), slice = virt && this.toGuest.length ? Math.min(this.slice, FED) : this.slice, r = x.sc_run(slice, (a - this.t0) * 1000), ms = performance.now() - a, n = x.sc_counter(0) - i0;
         if (n > 50_000 && ms > 0.05) { this.mips += 0.1 * (n / ms / 1000 - this.mips); this.slice = Math.min(4e6, Math.max(1e5, this.mips * 4000)); if (!virt) x.sc_set_ipt(Math.max(1, Math.round(this.mips / 10))); }
         const us = this.guestUs(); if (n > slice / 2) this.lastBusyUs = us;
-        if (a - this.lastFb > 8) { this.lastFb = a; this.publishFrame(us); }
+        if (a - this.lastFb > 8 || (virt && this.holds)) { this.lastFb = a; this.publishFrame(us); }
         if (r >= RUN.POWEROFF) { this.stop(r === RUN.POWEROFF ? 'poweroff' : r === RUN.PANIC || /Kernel panic/.test(this.serialLog) ? 'panic' : 'reboot', true, this.serialLog.slice(-600)); return; }
         this.idle = r === RUN.IDLE; if (this.idle) this.sleeps++;
         if (r === RUN.IDLE && !this.toGuest.length) { const w = x.sc_idle_us() / 1000; if (virt && w >= 0) await tick(); else if (w < 0) { this.publishFrame(us); await this.pause(this.holds ? 20 : 250); } else if (w > 0.7) await this.pause(Math.min(w, 20)); else await tick(); } else await tick();
@@ -164,21 +175,26 @@ export class Machine {
       const a = performance.now(), pages = this.snaps.restore(s); this.toGuest = []; this.netQueue = []; this.partial = false; this.t0 = performance.now() - s.guestUs / 1000; this.lastFbUs = this.lastBusyUs = s.guestUs; this.agent.reset(new SandboxError('restored', 'the machine was restored to a snapshot'), true); return { restoreMs: performance.now() - a, pages }; });
     await this.resync(); return r;
   }
-  private resync(): Promise<void> { return this.within(5_000, 'resync', () => this.agent.sync(Date.now() * 1000, crypto.getRandomValues(new Uint8Array(32)))); }
+  /** After a restore, and in a copy: fresh random numbers and the right time. A virtual clock goes on from where it was. */
+  private resync(): Promise<void> { return this.within(5_000, 'resync', () => this.agent.sync(this.opt.clock === 'virtual' ? undefined : Date.now() * 1000, crypto.getRandomValues(new Uint8Array(32)))); }
   async exportSnapshot(id?: string): Promise<SnapshotImage> { const s = this.snaps.get(id ?? (await this.snapshot('export')).id); if (!s) throw new SandboxError('not-found', `no snapshot ${id}`); return this.snaps.dump(s, this.opt); }
 
   // ---- screen and input ----
-  async screenshot(r: { x?: number; y?: number; width?: number; height?: number } = {}): Promise<Uint8Array<ArrayBuffer>> { this.live(); const x = r.x ?? 0, y = r.y ?? 0, w = r.width ?? this.core.width - x, h = r.height ?? this.core.height - y; if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > this.core.width || y + h > this.core.height) throw new SandboxError('invalid', 'region is outside the screen'); return encodePng(this.core.readFramebuffer(x, y, w, h), w, h); }
+  async screenshot(r: { x?: number; y?: number; width?: number; height?: number } = {}): Promise<Uint8Array<ArrayBuffer>> { this.live(); await this.drawn(); const x = r.x ?? 0, y = r.y ?? 0, w = r.width ?? this.core.width - x, h = r.height ?? this.core.height - y; if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > this.core.width || y + h > this.core.height) throw new SandboxError('invalid', 'region is outside the screen'); return encodePng(this.core.readFramebuffer(x, y, w, h), w, h); }
   async windows(): Promise<WindowInfo[]> { if (this.opt.mode !== 'desktop') return []; const r = await this.exec(['scuba-windows'], { timeoutMs: 5000 }); return r.stdout.split('\n').filter(Boolean).map((l) => { const [id, x, y, w, h, f, ...t] = l.split('\t'); return { id: id!, x: Number(x), y: Number(y), width: Number(w), height: Number(h), focused: f === '1', title: t.join('\t') }; }); }
-  async observe(): Promise<Observation> { let windowsError: string | undefined; const windows = await this.windows().catch((e: Error) => { windowsError = e.message; return []; }), png = await this.screenshot(); return { png, windowsError, width: this.core.width, height: this.core.height, pointer: { ...this.pointer }, windows, focused: windows.find((w) => w.focused)?.title }; }
+  async observe(): Promise<Observation> { await this.drawn(); let windowsError: string | undefined; const windows = await this.windows().catch((e: Error) => { windowsError = e.message; return []; }), png = await this.screenshot(); return { png, windowsError, width: this.core.width, height: this.core.height, pointer: { ...this.pointer }, windows, focused: windows.find((w) => w.focused)?.title }; }
   /** Host text to both guest selections, then Shift+Insert, which every program on the desktop accepts. */
   async paste(text: string): Promise<void> { await this.setClipboard(text); await this.key('shift+Insert'); }
   async setClipboard(text: string): Promise<void> { for (const sel of ['clipboard', 'primary']) await this.exec(['xclip', '-selection', sel], { stdin: text, timeoutMs: 5000 }); }
   async getClipboard(): Promise<string> { const r = await this.exec('xclip -o -selection clipboard 2>/dev/null || xclip -o -selection primary 2>/dev/null', { timeoutMs: 5000 }); return r.stdout; }
   /** Raw evdev events, for the page. dev 0 keyboard, 1 pointer. */
   input(ev: Array<[dev: number, type: number, code: number, value: number]>): void { if (this.state !== 'running') return; const used = new Set<number>(); for (const [d, t, c, v] of ev) { used.add(d); this.core.x.sc_input(d, t, c, v); if (d === 1 && t === 3) this.pointer[c ? 'y' : 'x'] = Math.round((v * ((c ? this.core.height : this.core.width) - 1)) / 32767); } for (const d of used) this.core.x.sc_input(d, 0, 0, 0); this.wake(); }
-  /** Waits some guest time, and until the guest had the CPU for that long or went to sleep. A loaded host can let time pass without running the guest. */
-  private settle(guestMs: number): Promise<void> { const until = this.guestUs() + guestMs * 1000, sleeps = this.sleeps, work = this.core.x.sc_counter(0) + guestMs * 2e5; return this.within(5_000 + guestMs * 4, 'input', async () => { while (this.guestUs() < until || (this.sleeps === sleeps && this.core.x.sc_counter(0) < work)) { this.wake(); await (this.opt.clock === 'virtual' ? tick() : sleep(2)); } }); }
+  /** Waits some guest time, and until the guest had the CPU for that long or went to sleep. A loaded host can let time pass without running the guest.
+   * A virtual clock cannot, and it jumps over idle time: there the time alone counts, and a guest that sleeps with no timer set has nothing left to do. */
+  private settle(guestMs: number): Promise<void> {
+    const { x } = this.core, virt = this.opt.clock === 'virtual', until = this.guestUs() + guestMs * 1000, sleeps = this.sleeps, work = x.sc_counter(0) + guestMs * 2e5, still = () => this.idle && this.sleeps > sleeps + 1 && x.sc_idle_us() < 0 && !x.sc_blk_inflight();
+    return this.within(5_000 + guestMs * 4, 'input', async () => { while (virt ? this.guestUs() < until && !still() : this.guestUs() < until || (this.sleeps === sleeps && x.sc_counter(0) < work)) { this.wake(); await (virt ? tick() : sleep(2)); } });
+  }
   private abs(x: number, y: number): Array<[number, number, number, number]> { if (!(x >= 0 && y >= 0 && x < this.core.width && y < this.core.height)) throw new SandboxError('invalid', `(${x}, ${y}) is outside the ${this.core.width}x${this.core.height} screen`); const s = (v: number, m: number) => Math.min(32767, Math.ceil((v * 32767) / (m - 1))); return [[1, 3, 0, s(x, this.core.width)], [1, 3, 1, s(y, this.core.height)]]; }
   async move(x: number, y: number): Promise<void> { this.live(); this.input(this.abs(x, y)); await this.settle(10); }
   async click(x: number, y: number, o: { button?: Button; count?: number } = {}): Promise<void> { await this.move(x, y); const b = BTN[o.button ?? 'left']; for (let i = 0; i < (o.count ?? 1); i++) { this.input([[1, 1, b, 1]]); await this.settle(20); this.input([[1, 1, b, 0]]); await this.settle(30); } }
@@ -186,8 +202,11 @@ export class Machine {
   async scroll(x: number, y: number, notches: number): Promise<void> { await this.move(x, y); for (let i = 0; i < Math.abs(notches); i++) { this.input([[1, 2, 8, notches > 0 ? -1 : 1]]); await this.settle(15); } }
   async type(text: string): Promise<void> { this.live(); const keys = [...text.replaceAll('\r\n', '\n')].map(charKey); for (const k of keys) { if (k.shift) this.input([[0, 1, 42, 1]]); this.input([[0, 1, k.code, 1]]); this.input([[0, 1, k.code, 0]]); if (k.shift) this.input([[0, 1, 42, 0]]); await this.settle(4); } }
   async key(combo: string): Promise<void> { this.live(); const k = chord(combo); for (const c of k) this.input([[0, 1, c, 1]]); await this.settle(15); for (const c of k.reverse()) this.input([[0, 1, c, 0]]); await this.settle(15); }
-  /** Resolves when the guest has been idle and the screen unchanged for `quietMs` of guest time. */
-  async waitForIdle(o: { quietMs?: number; timeoutMs?: number } = {}): Promise<{ guestMs: number }> { const q = (o.quietMs ?? 100) * 1000, a = this.guestUs(); return this.within(o.timeoutMs ?? 10_000, 'waitForIdle', async () => { for (;;) { const t = this.guestUs(); if (t - Math.max(a, this.lastBusyUs, this.lastFbUs) >= q && !this.agent.inflight) return { guestMs: (t - a) / 1000 }; this.wake(); await (this.opt.clock === 'virtual' ? tick() : sleep(4)); } }); }
+  /** A virtual clock stands still between two calls, so a program that was just started has drawn nothing yet. */
+  private async drawn(): Promise<void> { if (this.opt.clock === 'virtual') await this.waitForIdle({ quietMs: 80, timeoutMs: 2000 }).catch(() => {}); }
+  /** Resolves when the guest has been idle and the screen unchanged for `quietMs` of guest time.
+   * A virtual clock jumps to the next timer in one go, and the guest does nothing until then: that time is quiet already. */
+  async waitForIdle(o: { quietMs?: number; timeoutMs?: number } = {}): Promise<{ guestMs: number }> { const q = (o.quietMs ?? 100) * 1000, a = this.guestUs(), { x } = this.core, sleeps = this.sleeps, ahead = (t: number) => { if (this.opt.clock !== 'virtual' || this.lastBusyUs === t || x.sc_blk_inflight()) return 0; const w = x.sc_idle_us(); return w >= 0 ? w : this.idle && this.sleeps > sleeps + 1 ? Infinity : 0; }; return this.within(o.timeoutMs ?? 10_000, 'waitForIdle', async () => { for (;;) { const t = this.guestUs(); if (t + ahead(t) - Math.max(a, this.lastBusyUs, this.lastFbUs) >= q && !this.agent.inflight) return { guestMs: (t - a) / 1000 }; this.wake(); await (this.opt.clock === 'virtual' ? tick() : sleep(4)); } }); }
 
   stats(): Stats { const { x } = this.core, d = this.images.map((i) => i.stats); return { instructions: x.sc_counter(0), mips: Math.round(this.mips), guestMs: this.guestUs() / 1000, idle: this.idle, ramMib: this.opt.ramMib, snapshotBytes: this.snaps.storedBytes, storage: this.disks[1]?.log.kind ?? 'none', counters: { blocksDecoded: x.sc_counter(2), cacheFlushes: x.sc_counter(3), traps: x.sc_counter(4), interrupts: x.sc_counter(5), pageWalks: x.sc_counter(7), diskErrors: this.blkErrors, overlayBytes: this.disks[1]?.overlayBytes ?? 0 }, disk: { fetchedBytes: d.reduce((n, s) => n + s.fetchedBytes, 0), requests: d.reduce((n, s) => n + s.requests, 0), cacheHits: d.reduce((n, s) => n + s.cacheHits, 0) } }; }
   /** Chunks read so far, for building the boot prefetch list. */

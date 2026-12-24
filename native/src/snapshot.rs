@@ -29,7 +29,8 @@ impl Snapshots {
         for (d, b) in self.disks.iter().zip(&s.disks) { *d.borrow_mut() = b.clone(); }
         self.current = Some(s.clone()); Ok(changed)
     }
-    pub fn get(&self, id: &str) -> Option<Rc<Snapshot>> { self.all.iter().find(|s| s.id == id).cloned() }
+    /// By its number, or by the name that it got. The newest of one name counts, and a number is never taken for a name.
+    pub fn get(&self, key: &str) -> Option<Rc<Snapshot>> { self.all.iter().find(|s| s.id == key).or_else(|| self.all.iter().rev().find(|s| !key.is_empty() && s.label == key)).cloned() }
     pub fn delete(&mut self, id: &str) -> bool { let n = self.all.len(); self.all.retain(|s| s.id != id); n != self.all.len() }
     /// Only non-zero pages and written disk blocks. The JSON part gives the lengths.
     pub fn dump(s: &Snapshot) -> (Value, Vec<u8>) {

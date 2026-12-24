@@ -24,6 +24,17 @@ test('a restored machine gets fresh entropy and the right time', async () => {
   const s = await vm.snapshot(), draw = async () => { await vm.restore(s.id); return sh('head -c 16 /dev/urandom | md5sum'); }; assert.notEqual(await draw(), await draw());
   assert.ok(Math.abs(Number(await sh('date +%s')) - Date.now() / 1000) < 3);
 });
+test('a virtual clock goes back with the machine, and a click on it takes no longer than a click', async () => {
+  const v = await launch({ mode: 'shell', clock: 'virtual' }), wait = { timeoutMs: 9e7 }, day = async (m = v) => Number(await sh('date +%s', m)); let f: Sandbox | undefined; try {
+    await v.exec('sleep 82800', wait); const then = await day(), s = await v.snapshot(); assert.ok(then - Date.now() / 1000 > 82_000); await v.exec('sleep 7200', wait); assert.ok((await day()) - then >= 7200); await v.restore(s.id); assert.ok(Math.abs((await day()) - then) <= 1, `${(await day()) - then} s off after a restore`); f = await v.fork(s.id); assert.ok(Math.abs((await day(f)) - then) <= 1, 'also in a copy'); const id = 'head -c 8 /dev/urandom | md5sum'; assert.notEqual(await sh(id, v), await sh(id, f));
+    const t = performance.now(); await v.click(20, 20); assert.ok(performance.now() - t < 3000, 'also where no timer is set'); await v.waitForIdle({ timeoutMs: 3000 });
+    const big = await v.exec('timeout 5 wc -c', { stdin: 'x'.repeat(600_000) }); assert.equal(big.stdout, '600000\n', 'a big input costs no time inside');
+  } finally { v.kill(); f?.kill(); }
+  const d = await launch({ mode: 'desktop', clock: 'virtual' }), up = async () => Number(await sh("cut -d' ' -f1 /proc/uptime", d)); try { const a = await up(); await d.click(500, 300); const b = await up(); assert.ok(b - a < 1, `a click took ${(b - a).toFixed(1)} s`);
+    await sh('xfw > /dev/null 2>&1 &', d); assert.deepEqual((await d.observe()).windows.map((w) => w.title), ['untitled'], 'a new window is on the next picture');
+    for (let i = 0; i < 3; i++) { await sh(`rm -f /tmp/n; st -g 20x3 sh -c 'for i in $(seq 1 9); do printf "\\r%s" $i; echo $i > /tmp/n; sleep 0.5; done; echo DONE > /tmp/n; sleep 99999' > /dev/null 2>&1 &`, d); await sh('while [ ! -e /tmp/n ]; do sleep 0.02; done', d); await d.waitForIdle({ quietMs: 700 }); assert.equal(await sh('cat /tmp/n; pkill st', d), 'DONE', 'a number each half second is never quiet for 0.7 s'); }
+  } finally { d.kill(); }
+});
 test('a command that runs during a restore fails with a typed error', async () => { const s = await vm.snapshot(), p = vm.exec('sleep 20'); p.catch(() => {}); await new Promise((r) => setTimeout(r, 100)); await vm.restore(s.id); await assert.rejects(p, (e) => e instanceof SandboxError && e.code === 'restored'); assert.equal(await sh('echo ok'), 'ok'); });
 test('a fork is independent', async () => {
   await sh('echo parent > /root/who; sync'); const f = await vm.fork(); try { await sh('echo child > /root/who', f); assert.equal(await sh('cat /root/who'), 'parent'); assert.equal(await sh('cat /root/who', f), 'child'); } finally { f.kill(); }

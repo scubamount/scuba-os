@@ -34,6 +34,8 @@ export class Sandbox {
     this.ep.onLost((why) => this.end('fault', `the worker stopped: ${why}`));
   }
   private call<T>(method: string, args: unknown[] = [], stream?: (s: 'stdout' | 'stderr', b: Uint8Array) => void): Promise<T> { if (this.dead) return Promise.reject(new SandboxError('exited', 'the sandbox was killed')); const id = this.next++; return new Promise<T>((ok, no) => { this.calls.set(id, { ok: ok as (v: never) => void, no, stream }); this.ep.post({ id, method, args }); }); }
+  /** Downloads, checks and compiles everything that `boot` needs with these options, and starts nothing. The start then has no download in it. */
+  prepare(o: BootOptions = {}): Promise<void> { return this.call('prepare', [o]); }
   /** Boots, or restores when `from` is set. */
   async boot(o: BootOptions = {}): Promise<this> { this.boot_ = await this.call('boot', [o]); return this; }
   /** Cold restart with the same options. Snapshots are lost. */

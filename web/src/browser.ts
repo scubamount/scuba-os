@@ -9,6 +9,7 @@ declare const VM_WORKER: string, RENDER_WORKER: string;  // file names, set by t
 export interface LaunchOptions extends BootOptions {
   /** Folder with manifest.json. Default: `images/` next to this script's folder. */ images?: string;
   onCreate?: (vm: Sandbox) => void;
+  /** Everything is downloaded, checked and compiled. The machine starts when this is done, so its start has no download in it. */ onLoaded?: () => unknown;
 }
 /** Names what this browser lacks. An empty list means it can run the machine. */
 export function missingFeatures(): string[] {
@@ -17,9 +18,9 @@ export function missingFeatures(): string[] {
   if (typeof SharedArrayBuffer !== 'function') out.push('SharedArrayBuffer'); if (!WebAssembly.validate(simd)) out.push('WebAssembly SIMD'); if (typeof HTMLCanvasElement.prototype.transferControlToOffscreen !== 'function') out.push('OffscreenCanvas'); return out;
 }
 export function launch(o: LaunchOptions = {}): Promise<Sandbox> {
-  const { images = new URL('../images/', import.meta.url).href, onCreate, ...boot } = o, base = new URL(images, location.href).href;
+  const { images = new URL('../images/', import.meta.url).href, onCreate, onLoaded, ...boot } = o, base = new URL(images, location.href).href;
   const spawn = (): Endpoint => { const w = new Worker(new URL(VM_WORKER, import.meta.url), { type: 'module', name: 'scuba-vm' }); w.postMessage({ base }); return { post: (m) => w.postMessage(m), onMessage: (f) => { w.onmessage = (e) => f(e.data as never); }, onLost: (f) => { w.onerror = (e) => f(e.message || 'its script did not load'); }, close: () => { w.postMessage({ close: true }); setTimeout(() => w.terminate(), 300); } }; };  // the worker first deletes its overlay file
-  const vm = new Sandbox(spawn); onCreate?.(vm); return vm.boot(boot).catch((e: unknown) => { vm.kill(); throw e; });
+  const vm = new Sandbox(spawn); onCreate?.(vm); return (async () => { if (onLoaded) { await vm.prepare(boot); await onLoaded(); } return vm.boot(boot); })().catch((e: unknown) => { vm.kill(); throw e; });
 }
 export interface Screen { attach(vm: Sandbox): void; onFrame?: (at: number, seq: number) => void; kind: string; close(): void }
 /** Draws a sandbox on a canvas from its own worker. A canvas can be used once. */

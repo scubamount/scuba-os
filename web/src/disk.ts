@@ -32,8 +32,8 @@ export class ChunkedImage {
   peek(i: number): Uint8Array | undefined { const c = this.mem.get(i); if (c) { this.mem.delete(i); this.mem.set(i, c); } return c; }
   isZero(i: number): boolean { return !this.index.chunks[i]?.[0]; }
   load(i: number): Promise<void> { return this.loadRun(i, 1); }
-  /** Fetch the chunks that a normal boot needs, before the guest asks. */
-  prefetch(): void { const h = [...(this.index.hot ?? [])].sort((a, b) => a - b); for (let i = 0; i < h.length;) { let n = 1; while (i + n < h.length && h[i + n] === h[i]! + n && n < 16) n++; this.loadRun(h[i]!, n).catch(() => {}); i += n; } }
+  /** Fetch the chunks that a normal boot needs, before the guest asks. It is done when they are here. */
+  async prefetch(): Promise<void> { const h = [...(this.index.hot ?? [])].sort((a, b) => a - b), runs: Array<Promise<void>> = []; for (let i = 0; i < h.length;) { let n = 1; while (i + n < h.length && h[i + n] === h[i]! + n && n < 16) n++; runs.push(this.loadRun(h[i]!, n).catch(() => {})); i += n; } await Promise.all(runs); }
   private loadRun(first: number, count: number): Promise<void> {
     const want: number[] = [], wait: Array<Promise<void>> = [];
     for (let i = first; i < first + count && i < this.index.chunks.length; i++) { if (this.mem.has(i) || this.isZero(i)) continue; const l = this.loading.get(i); if (l) wait.push(l); else want.push(i); }
