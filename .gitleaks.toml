@@ -1,0 +1,12 @@
+# The record of the design files (site/brand/flame-carbon.json) lists the SHA-256 of each file.
+# One file is named tokens.css, so the scanner takes its checksum for a key. Only that line is allowed here.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "SHA-256 of tokens.css in the record of the design files"
+regexTarget = "line"
+regexes = ['''^\s*"([a-z/-]+/)?tokens\.css": "[0-9a-f]{64}",?\s*$''']
