@@ -72,8 +72,8 @@
       "meaning": "Funnel",
       "geometry": "M4 5h24L19 16v7l-6 5V16z",
       "headline": [
-        "YOUR KEYS",
-        "STAY OUT OF IT."
+        "KEYS GO.",
+        "TEXT STAYS."
       ]
     },
     {
@@ -103,16 +103,6 @@
       "geometry": "M4 13v6M10 8v16M16 4v24M22 9v14M28 13v6",
       "headline": [
         "A VOICE FOR",
-        "YOUR AGENT."
-      ]
-    },
-    {
-      "id": "scuba-listen",
-      "name": "Scuba Listen",
-      "meaning": "Microphone",
-      "geometry": "M12 4h8v13h-8zM7 13v8h18v-8M16 21v7M10 28h12",
-      "headline": [
-        "EARS FOR",
         "YOUR AGENT."
       ]
     },

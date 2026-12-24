@@ -50,7 +50,7 @@ const lanes = `\n/* Made by build-site.ts from docs/BENCHMARKS.md. */\n${LANES.m
 
 // ---- files
 const fonts = Object.fromEntries([['host', 'host-grotesk/files/host-grotesk-latin-wght-normal'], ['martian', 'martian-mono/files/martian-mono-latin-wght-normal']].map(([k, f]) => [k!, put('assets', k!, 'woff2', readFileSync(`${root}node_modules/@fontsource-variable/${f}.woff2`))]));
-writeFileSync(`${out}assets/fonts-license.txt`, ['host-grotesk', 'martian-mono'].map((f) => text(`${root}node_modules/@fontsource-variable/${f}/LICENSE`)).join('\n\n'));
+writeFileSync(`${out}assets/fonts-license.txt`, ['host-grotesk', 'martian-mono'].map((f) => text(`${root}node_modules/@fontsource-variable/${f}/LICENSE`)).concat(text(`${site}brand/THIRD-PARTY.txt`)).join('\n\n'));  // and those of the code that draws the divers
 const app = readdirSync(`${out}app`), named = (p: string) => `"./${app.find((f) => f.startsWith(p))!}"`;
 /** drip.js 1.1.0 packs the row where a line starts into bytes. While a picture falls apart that row has a fraction, and the fraction would spoil the end of the line. So the build rounds it. */
 const rows: Plugin = { name: 'whole-rows', setup: (b) => { b.onLoad({ filter: /\/brand\/drip\.js$/ }, ({ path }) => { const from = 'L=clamp(L,0.,4095.);', to = 'L=floor(clamp(L,0.,4095.));', t = text(path); if (!t.includes(from) && !t.includes(to)) throw new Error('site/brand/drip.js packs the start of a line in another way: check the plugin whole-rows'); return { contents: t.replace(from, to) }; }); } };
