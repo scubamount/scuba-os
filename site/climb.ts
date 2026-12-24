@@ -35,7 +35,7 @@ function telling(way: HTMLElement): { lay: () => number; tell: (down: number, st
 export function climbing(section: HTMLElement, still: boolean): void {
   const all = (q: string) => [...section.querySelectorAll<HTMLElement>(q)], [way, stairs, height, number] = ['.way', '.stairs', '.height', '.height b'].map((q) => section.querySelector<HTMLElement>(q)!) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement], items = all('.rounds > li'), labels = all('.stairs .to');
   const rounds = JSON.parse(stairs.dataset.rounds!) as Array<Array<[number, End]>>, high = Number(stairs.dataset.high), N = rounds.length, ALL = READ + GLIDE + SEEN + N * ROUND + LAST, HEAD = (READ + GLIDE + SEEN) / ALL, TAIL = LAST / ALL, span = ROUND / ALL, { lay, tell } = telling(way);
-  const to = sheet('climb-print'), layer = document.createElement('canvas'), picture = document.createElement('canvas'), x = to.getContext('2d')!, line = picture.getContext('2d')!; stairs.append(to); to.hidden = false; section.dataset.live = ''; let w = 0, h = 0, at = 0;
+  const to = sheet('climb-print'), layer = document.createElement('canvas'), picture = document.createElement('canvas'), x = to.getContext('2d')!, line = picture.getContext('2d')!; stairs.append(to); to.hidden = false; section.dataset.live = ''; let w = 0, h = 0;
 
   /** p: how far the climb is, 0 to 1. enter: how far the scene has come into the window. */
   const paint = (p: number, enter: number): void => {
@@ -50,7 +50,7 @@ export function climbing(section: HTMLElement, still: boolean): void {
       if (q > 0 && q < 1) later.push(() => split(tries, q, x0, y0, x1, Y, v0));
     });
     for (; win < labels.length; win++) labels[win]!.removeAttribute('data-on'); const out = smooth(part(p, 1 - TAIL, 1 - TAIL * 0.4)); if (out > 0.3) now = N + 1; items.forEach((li, i) => li.toggleAttribute('data-now', i === now));  // the last text is the result
-    const q = now > 0 && now <= N ? part(p, HEAD + (now - 1) * span, HEAD + now * span) : 1; tell(smooth(part(p, READ / ALL, (READ + GLIDE) / ALL)), now === 1 && q < TESTED ? 0 : now, now === 1 && q < TESTED ? 1 : q); at = p;  // while the first copies come out, the text still says what they are
+    const q = now > 0 && now <= N ? part(p, HEAD + (now - 1) * span, HEAD + now * span) : 1; tell(smooth(part(p, READ / ALL, (READ + GLIDE) / ALL)), now === 1 && q < TESTED ? 0 : now, now === 1 && q < TESTED ? 1 : q);  // while the first copies come out, the text still says what they are
     if (out) { tip = mix(X(N), w, out); bar(X(N), tip); }
     x.clearRect(0, 0, w, h); const ink = tip ? pen() : null;  // no graphics start before there is a line
     if (ink) { ink.draw(layer, picture, { width: w, height: h, live: true, only: 2, drop: h * 0.92, rest: 0.1, reach: 0.25 + 0.75 * p, bleed: 0.6, cover: 0.4, run: p * 300, stop: 1 }); x.drawImage(layer, 0, 0);
@@ -68,6 +68,6 @@ export function climbing(section: HTMLElement, still: boolean): void {
       for (const [side, pace] of [[-2, 1], [0, 0.84], [2, 0.93]] as const) { const f = part(q, TESTED, DOWN) * pace * 1.2, head = Math.round(mix(yt, h, Math.min(1, f) ** 1.8)), tail = Math.round(mix(yt - 2, h, part(f, 0.42, 1.18) ** 1.8)); if (head > tail) x.fillRect(xt + side, tail, side > 1 ? 1 : 2, head - tail + 2); }
     }
   };
-  const again = hold(way, (p, enter) => { if (w) paint(p, enter); }, { still, pace: 2.4, own: 15, need: lay, stops: () => (at <= READ / ALL ? [] : [(READ + GLIDE + SEEN / 2) / ALL, ...rounds.map((_, i) => HEAD + (i + 1) * span), 1 - TAIL * 0.4]) });  // nobody loses the first text while reading it
+  const again = hold(way, (p, enter) => { if (w) paint(p, enter); }, { still, pace: 2.4, own: 15, need: lay, stops: [[0, READ / ALL], (READ + GLIDE + SEEN / 2) / ALL, ...rounds.map((_, i) => HEAD + (i + 1) * span), 1 - TAIL * 0.4] });  // nobody loses the first text while reading it
   new ResizeObserver(() => { const s = cells(to, stairs.clientWidth, stairs.clientHeight); w = s.width; h = s.height; for (const c of [to, picture]) { c.width = w; c.height = h; } again(); }).observe(stairs); void document.fonts.ready.then(again);
 }
