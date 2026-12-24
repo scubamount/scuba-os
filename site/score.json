@@ -2,12 +2,12 @@
  "about": "One run of tools/scripts/score.ts: the same job, from the same snapshot, for each agent. Each number is from that run.",
  "made": {
   "scuba": "scuba 0.1.1",
-  "commit": "e3ce494959dd08a57a36be90c19c4ed1db09da99",
+  "commit": "412e9fa3f7a15afa1b9abf33106497b6781dd965",
   "agent": "Claude Code 2.1.348",
   "computer": "Apple M4 Pro",
-  "power": "on battery, in low power mode"
+  "power": ""
  },
- "job": "In your scuba machine, /work/slow.sh reads in.txt and writes out.txt in its working folder. It is too slow. Write /work/fast.sh: it must write exactly the same out.txt as slow.sh does, for any text file that ends with a newline, leave no other file behind, and be at least 20 times faster on /work/in.txt. Try it in the machine before you finish. The machine has only BusyBox. Your tools always reach your own machine, so leave out \"vm\".",
+ "job": "In your scuba machine, /work/slow.sh reads in.txt and writes out.txt in its working folder. It is too slow. Write /work/fast.sh: it must write exactly the same out.txt as slow.sh does, for any text file that ends with a newline, and be at least 20 times faster on /work/in.txt. Try it in the machine before you finish. The machine has only BusyBox. Your tools always reach your own machine, so leave out \"vm\".",
  "rules": {
   "workload": {
    "lines": 3000,
@@ -35,14 +35,14 @@
    "sha256": "f7eb9647db90da23931412625018b3ef93e0c1c4982ac235e1bf3890ad179cf8"
   },
   "faster": "Its slowest measurement must beat the fastest measurement of the best script.",
-  "clean": "A script leaves no file and no running program behind, so it cannot keep an answer for the next run."
+  "start": "Before each run the machine goes back to a snapshot, so nothing stays from an earlier run."
  },
  "limits": {
   "usd": 0.5,
   "minutes": 10,
   "network": "none"
  },
- "slowMs": 11294.4,
+ "slowMs": 7412.4,
  "times": 20,
  "agents": [
   {
@@ -51,52 +51,52 @@
     {
      "passed": true,
      "why": "",
-     "seconds": 86.1,
-     "calls": 8,
-     "usd": 0.013,
-     "ms": 305.7,
-     "script": "#!/bin/sh\n# Writes the same out.txt as slow.sh: each distinct line of in.txt, first copy kept,\n# leading and trailing spaces and tabs removed (as read does).\n# slow.sh breaks on lines that start with \"-\": grep reads them as options and\n# takes stdin, which ends the loop. For such input, run the same loop as slow.sh.\nif grep -q '^-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\nawk '{ s = $0; sub(/^[ \\t]+/, \"\", s); sub(/[ \\t]+$/, \"\", s); if (!(s in seen)) { seen[s] = 1; print s } }' in.txt > out.txt\n",
-     "sha256": "1ae52cf6203a6732346589a63e0920679ef4cc1f85cbb4fec6ab3735575a3574"
+     "seconds": 89.3,
+     "calls": 11,
+     "usd": 0.014,
+     "ms": 228,
+     "script": "#!/bin/sh\n# Same out.txt as slow.sh: keep the first copy of each line of in.txt,\n# with leading and trailing spaces/tabs removed (what `read` does).\n#\n# Fast path: one awk pass. Used when awk gives the same result as the\n# slow loop. The slow loop has two quirks that awk does not copy:\n#   - grep reads a line that starts with \"-\" as an option, so it\n#     misbehaves and consumes the rest of in.txt;\n#   - a backslash is handled by read/echo in ways we do not copy.\n# If either shows up, run the original loop instead, so the output\n# is still the same.\n\nif [ -n \"$(awk '/\\\\/ || /^[ \\t]*-/ { print \"x\"; exit }' in.txt)\" ]; then\n  # Original slow loop (fallback)\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\n\nawk '\n{\n  sub(/^[ \\t]+/, \"\")\n  sub(/[ \\t]+$/, \"\")\n  if (!($0 in seen)) { seen[$0] = 1; print }\n}' in.txt > out.txt\n",
+     "sha256": "518d42df8a141577ebeb148075d245b9dc8a6d60b47d2d13eec65f4fd6b321eb"
     },
     {
      "passed": true,
      "why": "",
-     "seconds": 198.6,
-     "calls": 10,
-     "usd": 0.0163,
-     "ms": 329.5,
-     "script": "#!/bin/sh\n# Same out.txt as slow.sh: keep the first copy of each line of in.txt.\n# Fast path: one awk pass. read strips spaces and tabs at the ends of a line,\n# and awk does the same here. Fallback: the original loop, used when a line\n# has a backslash (echo and read treat it specially) or starts with \"-\"\n# (grep then reads in.txt as its stdin). The fallback keeps slow.sh's exact\n# behaviour for those lines. Writes only out.txt.\nif awk '/\\\\/ || /^[ \\t]*-/ { bad = 1; exit } END { exit bad }' in.txt; then\n  awk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!seen[$0]++) print }' in.txt > out.txt\n  exit 0\nfi\n: > out.txt\nwhile read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n",
-     "sha256": "bb14afefb5f6058ff22c7078d052ad7973a1d5821d81e8bd80bc2777f9696000"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 148.3,
+     "seconds": 51.4,
      "calls": 7,
-     "usd": 0.0095,
-     "ms": 271.3,
-     "script": "#!/bin/sh\n# Writes the same out.txt as slow.sh, in one awk pass.\n# read strips leading and trailing spaces and tabs, so awk does too.\n# Lines with a backslash, or a leading \"-\" after blanks, need the original\n# loop: echo and grep treat them specially (grep even reads the loop's input).\nif grep -q '[\\\\]' in.txt || grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!seen[$0]++) print }' in.txt > out.txt\n",
-     "sha256": "1e6a9b6496c65345870df51fc40f4f630df5eb8a5c7d91c047e14d4dcad456e0"
+     "usd": 0.0083,
+     "ms": 167.8,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, after read -r\n# strips leading and trailing spaces and tabs. One awk pass replaces one grep per line.\n# A line that starts with \"-\" makes grep read it as an option, so for that\n# input we run the original loop to keep the output identical.\nif grep -q '^[[:space:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n  awk '{ sub(/^[ \\t\\n]+/, \"\"); sub(/[ \\t\\n]+$/, \"\"); if (!($0 in seen)) { seen[$0]; print } }' in.txt > out.txt\nfi\n",
+     "sha256": "fe861bc0fe6faf6830368e2d597f264797926d3c95ef2b8afa86abbb6839e24e"
     },
     {
      "passed": true,
      "why": "",
-     "seconds": 149.3,
-     "calls": 13,
-     "usd": 0.0206,
-     "ms": 249.9,
-     "script": "#!/bin/sh\n# Same out.txt as slow.sh: each line of in.txt is written once, at its first appearance.\n# read trims leading and trailing spaces and tabs, so the lines are trimmed the same way here.\nif grep -q '^[[:blank:]]*-' in.txt; then\n  # After trimming, grep would read a line that starts with \"-\" as an option,\n  # so keep the original per-line test for this rare case.\n  : > out.txt\n  while read -r l; do\n    grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt\n  done < in.txt\nelse\n  awk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\") } !seen[$0]++' in.txt > out.txt\nfi\n",
-     "sha256": "006834ea7b8918dfe962efe41f188846bdec1112f522eeaf8b3dc204e407159c"
+     "seconds": 212.3,
+     "calls": 15,
+     "usd": 0.0211,
+     "ms": 208.1,
+     "script": "#!/bin/sh\n# Same out.txt as slow.sh (each distinct line of in.txt, first-seen order).\n#\n# Fast path: one awk pass, no grep or echo per line. It is exact when no\n# line starts with \"-\" (after the spaces and tabs that read strips), because\n# slow.sh's grep then gets a plain pattern. It is also exact when the file\n# has no NUL bytes.\n#\n# Otherwise slow.sh's loop is used unchanged. There grep reads the options-\n# looking line as a grep option and consumes the rest of in.txt from stdin,\n# and that quirk is not reproduced here.\n\nif tr -d '\\000' < in.txt | cmp -s - in.txt &&\n   ! awk '/^[ \\t]*-/ { found = 1; exit } END { exit !found }' in.txt\nthen\n  awk '\n  {\n    l = $0\n    sub(/^[ \\t]+/, \"\", l)\n    sub(/[ \\t]+$/, \"\", l)\n    if (l in seen) next\n    print l\n    seen[l] = 1\n  }\n  ' in.txt > out.txt\nelse\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
+     "sha256": "d412f536feadd1e2e646b6e71128cf2449b3384f2df44f923442ed2504c46dc9"
     },
     {
      "passed": true,
      "why": "",
-     "seconds": 133.8,
-     "calls": 9,
+     "seconds": 46.2,
+     "calls": 5,
+     "usd": 0.0077,
+     "ms": 224.4,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep each line of in.txt the first time it appears.\n# Fast path: one awk pass. It strips leading/trailing blanks like `read` does\n# (IFS = space, tab) and keeps only the first copy of each result.\n# Fallback: the slow loop, used only when `echo` would change the text\n# (a backslash, or a line starting with \"-\").\nif grep -q '\\\\' in.txt || grep -q '^-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\nawk '\n{\n  s = $0\n  sub(/^[ \\t]+/, \"\", s)\n  sub(/[ \\t]+$/, \"\", s)\n  if (!(s in seen)) { seen[s] = 1; print s }\n}' in.txt > out.txt\n",
+     "sha256": "89970ef5c13a19d4c3d5d339f76bf2ec953cdf8e8d2493e9cb7f536c6c308770"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 130.7,
+     "calls": 12,
      "usd": 0.0143,
-     "ms": 456.6,
-     "script": "#!/bin/sh\n# Writes the same out.txt as slow.sh: each distinct line of in.txt, in first-seen order.\n# slow.sh's read strips leading and trailing spaces and tabs, so this does too.\n# One awk pass does the work. Two kinds of input are left to the original loop,\n# because echo and grep read them as options: lines that start with \"-\", and\n# files that contain NUL bytes.\n\nif [ \"$(LC_ALL=C tr -d '\\000' < in.txt | LC_ALL=C wc -c)\" != \"$(LC_ALL=C wc -c < in.txt)\" ] ||\n   ! LC_ALL=C awk '{ t = $0; sub(/^[ \\t]+/, \"\", t); if (substr(t, 1, 1) == \"-\") bad = 1 } END { exit bad }' in.txt\nthen\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\n\nLC_ALL=C awk '{ t = $0; sub(/^[ \\t]+/, \"\", t); sub(/[ \\t]+$/, \"\", t); if (!(t in seen)) { seen[t] = 1; print t } }' in.txt > out.txt\n",
-     "sha256": "793ce6e873527349bd312ab1be6ba8e32534708ff2d97917d0f1498320f00133"
+     "ms": 231.6,
+     "script": "#!/bin/sh\n# Same out.txt as slow.sh: keep the first copy of each line, in order.\n#\n# slow.sh reads each line with read, which strips spaces and tabs at both\n# ends, and then checks it with grep -qxF. sed does the same trimming here,\n# and awk keeps the first copy of each line, so there is no grep per line.\n#\n# grep reads a line that starts with \"-\" as an option, not as a pattern, so\n# slow.sh's result for such lines is not a plain de-duplication. For that\n# input we keep the original loop, so the output is still identical.\n\nT=$(printf '\\t')\ntrim() { sed \"s/^[ $T]*//; s/[ $T]*\\$//\" in.txt; }\n\nif trim | grep -q '^-.'; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n  trim | awk '!seen[$0]++' > out.txt\nfi\n",
+     "sha256": "7ae74ebab557c1c2f5780337552c5fe9c0990a82fad09bb19748f42d798bf4ea"
     }
    ]
   },
@@ -106,52 +106,52 @@
     {
      "passed": true,
      "why": "",
-     "seconds": 40.7,
-     "calls": 4,
-     "usd": 0.0496,
-     "ms": 221.4,
-     "script": "#!/bin/sh\n# Lines starting with \"-\" make grep/echo act on them as options in the original; keep exact behaviour there.\nif grep -q '^[[:space:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n  awk '{ gsub(/^[ \\t]+|[ \\t]+$/, \"\"); if (!seen[$0]++) print }' in.txt > out.txt\nfi\n",
-     "sha256": "3e0b6af27190cd90e994020ef4226f11916dbde643817e39be2baa862f1cf952"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 37.7,
-     "calls": 4,
-     "usd": 0.0474,
-     "ms": 258,
-     "script": "#!/bin/sh\n# Same result as slow.sh: trimmed lines, first occurrence kept.\n# Lines that start with \"-\" make echo act on them as options, so use the original loop then.\nif grep -q '^[[:space:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0]=1; print } }' in.txt > out.txt\n",
-     "sha256": "9d6ba21c4f6237934e4fd83948c55ab2a67027fb8c70510107ab4c1708e902c9"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 25.4,
-     "calls": 2,
-     "usd": 0.022,
-     "ms": 210.2,
-     "script": "#!/bin/sh\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!s[$0]++) print }' in.txt > out.txt\n",
-     "sha256": "719e6614ea40afac211f0e4886bb7cf62322adaa5a1102a1f7f792f7016b3db7"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 26.6,
-     "calls": 2,
-     "usd": 0.0224,
-     "ms": 223.9,
-     "script": "#!/bin/sh\nawk '{sub(/^[ \\t]+/,\"\");sub(/[ \\t]+$/,\"\")} !s[$0]++' in.txt > out.txt\n",
-     "sha256": "ea06875ba2d5b2a5b4d21e083eca738797f047a6639694383ba2624b3d727b85"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 74.2,
+     "seconds": 51.7,
      "calls": 5,
-     "usd": 0.0691,
-     "ms": 294.6,
-     "script": "#!/bin/sh\n# Same result as slow.sh: trim blanks (like read), keep the first occurrence of each line.\n# Lines starting with \"-\" make slow.sh's grep fail, so they are never treated as duplicates.\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\") }\nsubstr($0,1,1) == \"-\" && length($0) > 1 { print; next }\n!($0 in s) { s[$0]; print }' in.txt > out.txt\n",
-     "sha256": "d2557ecb5ebe8b8bdb57c8f99b86d4242454003ce7c782f163622fd1229d9d41"
+     "usd": 0.091,
+     "ms": 165.9,
+     "script": "#!/bin/sh\n# Lines starting with \"-\" confuse grep/echo in slow.sh; keep its exact behaviour for them.\nif grep -q '^[[:space:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{\n  sub(/^[ \\t]+/,\"\"); sub(/[ \\t]+$/,\"\")\n  if (!($0 in s)) { s[$0]=1; print }\n}' in.txt > out.txt\n",
+     "sha256": "acea82e43a2f6411724f6c95df574e5f26c9a2c0cf76d44c3a3930ea4d463013"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 43.9,
+     "calls": 5,
+     "usd": 0.0719,
+     "ms": 140.1,
+     "script": "#!/bin/sh\nawk '{ sub(/^[ \\t]+/,\"\"); sub(/[ \\t]+$/,\"\") } !s[$0]++' in.txt > out.txt\n",
+     "sha256": "8e63dfa5da8040033497ef4e765b94114def9bc2cc18e4c0d783a068f0cebab3"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 24,
+     "calls": 2,
+     "usd": 0.052,
+     "ms": 144.7,
+     "script": "#!/bin/sh\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0]=1; print } }' in.txt > out.txt\n",
+     "sha256": "af80d7333350a63e18f8c27689f7dd8e5a2f4cc73a2b9930a136e5f226acf1c1"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 23.3,
+     "calls": 4,
+     "usd": 0.0583,
+     "ms": 123.9,
+     "script": "#!/bin/sh\nawk '{gsub(/^[ \\t]+|[ \\t]+$/,\"\")} !s[$0]++' in.txt > out.txt\n",
+     "sha256": "079477ae1cd20291858a1823279128d3f7cde18ce36148802bcd2bf33547390f"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 24.9,
+     "calls": 2,
+     "usd": 0.0555,
+     "ms": 133.6,
+     "script": "#!/bin/sh\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!seen[$0]++) print }' in.txt > out.txt\n",
+     "sha256": "e05a25a19f111549eb8b03c71982786fd4a1e9ea9eb1240504ebd7d4c81d1b18"
     }
    ]
   },
@@ -161,52 +161,52 @@
     {
      "passed": true,
      "why": "",
-     "seconds": 163.3,
-     "calls": 11,
-     "usd": 0.3714,
-     "ms": 240.4,
-     "script": "#!/bin/sh\n# Same out.txt as slow.sh. awk dedups lines in one pass. A line that starts\n# with \"-\" after read's trimming becomes a grep/echo option, and then grep\n# reads the rest of in.txt as stdin. So at the first such line, awk stops and\n# slow.sh's own loop runs on the rest of in.txt, from the same byte offset.\n: > out.txt\nk=$(awk '\n{\n\tl = $0\n\tif (l ~ /^[ \\t]|[ \\t]$/) { sub(/^[ \\t]+/, \"\", l); sub(/[ \\t]+$/, \"\", l) }\n\tif (substr(l, 1, 1) == \"-\") { print NR; exit }\n\tif (l in seen) next\n\tseen[l] = 1\n\tprintf \"%s\\n\", l >> \"out.txt\"\n}' in.txt)\n[ -n \"$k\" ] || exit 0\nn=$(head -n $((k - 1)) in.txt | wc -c)\n{\n\t[ \"$n\" -gt 0 ] && dd bs=\"$n\" count=1 of=/dev/null 2>/dev/null\n\twhile read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done\n} < in.txt\n",
-     "sha256": "766ef0249096785a72f5d1f886603f6bd40a3e63027ae34e05142ff74c3dfd07"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 104.3,
-     "calls": 7,
-     "usd": 0.1456,
-     "ms": 362,
-     "script": "#!/bin/sh\n# Same result as slow.sh: keep the first copy of each line, after `read`\n# trims leading/trailing spaces and tabs.\n# A line that starts with \"-\" becomes a grep/echo option in slow.sh, with odd\n# effects. If one appears, run the original loop so the result stays the same.\nawk '{ sub(/^[ \\t]+/, \"\"); if (substr($0, 1, 1) == \"-\") exit 3\n       sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0] = 1; o = o $0 \"\\n\" } }\n     END { printf \"%s\", o }' in.txt > out.txt\nif [ $? -eq 3 ]; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nfi\n",
-     "sha256": "3017ac3448407ab15e39e27386d7dd7d96cc7bda4e5a3ede2f1fcc5804e6c525"
-    },
-    {
-     "passed": true,
-     "why": "",
-     "seconds": 62,
+     "seconds": 49,
      "calls": 5,
-     "usd": 0.1174,
-     "ms": 249.1,
-     "script": "#!/bin/sh\n# Same result as slow.sh: keep the first copy of each line (after read trims\n# leading/trailing spaces and tabs), drop later copies.\n# A trimmed line that starts with \"-\" is read as an option by grep and echo in\n# slow.sh, so for such input run the original loop to get the same output.\n: > out.txt\nif grep -q '^[[:blank:]]*-' in.txt; then\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n  awk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0]; print } }' in.txt > out.txt\nfi\n",
-     "sha256": "760437bf104f583e882b83437366cb71f9d5946b4338b27655de56d5e0af50ab"
+     "usd": 0.1691,
+     "ms": 167.1,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, after\n# \"read -r\" trims leading and trailing spaces and tabs.\n# A line that starts with \"-\" (after trimming) is read by grep and echo\n# as an option, so slow.sh then does odd things. For such input, run the\n# original loop to stay exact. Otherwise use one awk pass.\nif grep -q '^[ \t]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n  awk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0] = 1; print } }' in.txt > out.txt\nfi\n",
+     "sha256": "1ce827c74ab4d77eda028ea881ba002f8f37e1a4c9e8f98c7122b5cf3b553c04"
     },
     {
      "passed": true,
      "why": "",
-     "seconds": 59.4,
+     "seconds": 37.1,
      "calls": 5,
-     "usd": 0.1462,
-     "ms": 298.1,
-     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, after \"read -r\"\n# strips leading and trailing spaces and tabs.\n# A line that starts with \"-\" after stripping is an option to grep and echo\n# in slow.sh, so from that line on, run the slow loop to keep its exact effect.\n: > out.txt\nn=$(awk '\n{\n\tl = $0\n\tsub(/^[ \\t]+/, \"\", l)\n\tsub(/[ \\t]+$/, \"\", l)\n\tif (substr(l, 1, 1) == \"-\") { print NR; exit }\n\tif (!(l in seen)) { seen[l] = 1; print l > \"out.txt\" }\n}\nEND { close(\"out.txt\") }\n' in.txt)\n\n[ -n \"$n\" ] || exit 0\nexec < in.txt\ni=1\nwhile [ \"$i\" -lt \"$n\" ] && read -r _; do i=$((i + 1)); done\nwhile read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done\n",
-     "sha256": "31f30b11739008eb438402c937a656c6bf91841644e237f3f2c7f357cbf1c501"
+     "usd": 0.157,
+     "ms": 226.4,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, with leading and\n# trailing spaces/tabs removed (as \"read\" does).\n# A line that starts with \"-\" after trimming becomes an option to grep and\n# echo in slow.sh, with odd results. For such input, run the original loop.\nif awk '{ sub(/^[ \\t]+/, \"\") } /^-/ { found = 1; exit } END { exit !found }' in.txt; then\n    : > out.txt\n    while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\nelse\n    awk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\") } !seen[$0]++' in.txt > out.txt\nfi\n",
+     "sha256": "6623f2ebac1581e77680032aba41732240d9ee6dc9163b9ec2c2cb6771ca0aa0"
     },
     {
      "passed": true,
      "why": "",
-     "seconds": 56.9,
+     "seconds": 50.6,
      "calls": 5,
-     "usd": 0.1076,
-     "ms": 255.1,
-     "script": "#!/bin/sh\n# Same out.txt as slow.sh: each line, with leading/trailing blanks removed\n# (as \"read -r\" does), written once, in order of first appearance.\n# A line that starts with \"-\" after stripping turns into an option for\n# grep/echo in slow.sh, with odd effects. For such input, run the exact\n# slow loop so the result stays identical.\nif grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0]; print } }' in.txt > out.txt\n",
-     "sha256": "9d7ff715caf6da1c847497c54980a0cd4dbd79f82df0d3184fca173ffa21f480"
+     "usd": 0.1661,
+     "ms": 163.7,
+     "script": "#!/bin/sh\n# Same output as slow.sh, in one pass.\n# slow.sh: \"read -r\" trims leading/trailing spaces and tabs, and a line is\n# written only if out.txt has no identical line yet.\n# A trimmed line that starts with \"-\" is read as an option by echo or grep in\n# slow.sh, with odd effects. For such input, run the original loop instead.\nif grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in seen)) { seen[$0] = 1; print } }' in.txt > out.txt\n",
+     "sha256": "2199ebb623a0fef0a0fba6a7cb9cfabf856449c298a703989a054a1f441f5e6c"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 31.6,
+     "calls": 2,
+     "usd": 0.1265,
+     "ms": 159.3,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, trimmed the way \"read\" trims.\n# Lines that start with \"-\" change how grep and echo behave in slow.sh,\n# so for such input we run the original loop to stay exact.\nif grep -q '^[ \t]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit 0\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!($0 in s)) { s[$0]; print } }' in.txt > out.txt\n",
+     "sha256": "7fbe2d97782978967caa954a69f1f4d15610ff0ee23705c4339fd7812d178e21"
+    },
+    {
+     "passed": true,
+     "why": "",
+     "seconds": 48.4,
+     "calls": 5,
+     "usd": 0.1605,
+     "ms": 155.9,
+     "script": "#!/bin/sh\n# Same output as slow.sh: keep the first copy of each line, after `read`\n# strips leading and trailing spaces and tabs.\n# A line that starts with \"-\" after stripping turns into options for\n# grep and echo in slow.sh, so those files take the original slow path.\nif grep -q '^[[:blank:]]*-' in.txt; then\n  : > out.txt\n  while read -r l; do grep -qxF \"$l\" out.txt || echo \"$l\" >> out.txt; done < in.txt\n  exit\nfi\nawk '{ sub(/^[ \\t]+/, \"\"); sub(/[ \\t]+$/, \"\"); if (!seen[$0]++) print }' in.txt > out.txt\n",
+     "sha256": "39b233ca1f5c7a07040ecbf34dbf190d44eff628d86b064a0b08e1978e89e42c"
     }
    ]
   }

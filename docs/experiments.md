@@ -34,361 +34,440 @@ Each round asks a model for three new scripts, copies the best machine once for 
 
 The climb always ends. The limits of this run: 6 rounds, 15 minutes, 1 dollar, 30 seconds for a script, 128 MB for a machine, no network, and two rounds in a row without a gain.
 
-**The result:** from 6,657 ms (6,598 to 6,734) to 64.4 ms (64.0 to 64.6), 103 times faster, in 5 rounds and 7 min 58 s. It used 17 machines and 5 cents. Two rounds in a row brought nothing faster. The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an Apple M4 Pro.
+**The result:** from 7,414 ms (7,388 to 7,440) to 81.5 ms (81.2 to 88.0), 91 times faster, in 6 rounds and 10 min 11 s. It used 20 machines and 6 cents. Two rounds in a row brought nothing faster. The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an Apple M4 Pro.
 
 ~~~~sh
 #!/bin/sh
-# Each raw line is seen once. Repeated copies skip the checks and the trim,
-# because an exact copy has the same checks and the same trimmed text.
+# Same output as the original, including its quirks.
+# Trim only when the first or last character is a blank, tested with a cheap compare.
+# The raw-line cache skips repeats. Backslashes and dash-led lines fall back to the original loop.
 awk '
-($0 in raw) { next }
-{
-  raw[$0] = 1
-  if (index($0, "\\") || $0 ~ /^[[:blank:]]*-/) exit 3
+!($0 in raw) {
+  if (index($0, "\\")) exit 3
+  raw[$0]
   t = $0
-  sub(/^[[:blank:]]+/, "", t)
-  sub(/[[:blank:]]+$/, "", t)
+  f = substr(t, 1, 1)
+  if (f == " " || f == "\t") sub(/^[ \t]+/, "", t)
+  e = substr(t, length(t), 1)
+  if (e == " " || e == "\t") sub(/[ \t]+$/, "", t)
+  if (substr(t, 1, 1) == "-") exit 3
   if (!(t in seen)) { seen[t]; print t }
-}
-' in.txt > out.txt
-if [ $? -eq 3 ]; then
+}' in.txt > out.txt || {
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
+}
 ~~~~
 
 ### Round 1, from "The slow script"
 
-**One awk pass with seen-array:** 200 ms (199 to 205). Right, and the fastest. Its copy was ready in 37 ms.
+**Single awk hash-set pass:** 179 ms (178 to 182). Right, and the fastest. Its copy was ready in 34 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same output as the original, including its quirks.
+# read trims leading/trailing blanks; echo interprets backslashes and treats
+# a lone -n/-e/-E as an option. Those inputs fall back to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-# One awk pass. Trim blanks the way read does, then print each line the first time it appears.
-awk '{ sub(/^[[:blank:]]+/, ""); sub(/[[:blank:]]+$/, "") } !($0 in seen) { seen[$0]; print }' in.txt > out.txt
+# Fast path: trim blanks, print each trimmed line the first time it appears.
+awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } !($0 in seen) { seen[$0]; print }' in.txt > out.txt
 ~~~~
 
-**Number, sort, dedupe, restore original order:** 375 ms (372 to 384). Right, but another copy is faster. Its copy was ready in 45 ms.
+**Sort by line, then restore order:** 762 ms (738 to 773). Right, but another copy is faster. Its copy was ready in 45 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same fallback as the other scripts for backslashes and lone -n/-e/-E.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-# Trim blanks, number each line, sort by text then number, keep the first of each text,
-# sort back by number, and strip the numbers. No temporary files.
-sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' in.txt \
-  | nl -ba -w1 -s' ' \
-  | LC_ALL=C sort -t' ' -k2 -k1,1n \
-  | uniq -f1 \
-  | LC_ALL=C sort -t' ' -k1,1n \
-  | cut -d' ' -f2- > out.txt
+# Tag each trimmed line with a 7-digit line number and a space (8 chars).
+# Sort by text, then number, so the first copy of each text comes first.
+# Keep that copy, then sort back into input order and strip the tag.
+LC_ALL=C awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); printf "%07d %s\n", NR, $0 }' in.txt \
+  | LC_ALL=C sort -k1.9 -k1.1,1.7 \
+  | awk 'NR == 1 || substr($0, 9) != prev { print } { prev = substr($0, 9) }' \
+  | LC_ALL=C sort \
+  | cut -c9- > out.txt
 ~~~~
 
-**Shell case lookup, no grep forks:** 1,721 ms (1,712 to 1,743). Right, but another copy is faster. Its copy was ready in 41 ms.
+**Chunks filtered by grep against output:** out. Wrong on the 3,000 lines. Its copy was ready in 39 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same fallback as the other scripts for backslashes and lone -n/-e/-E.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-# Keep the seen lines in a shell variable, delimited by newlines, and test with a builtin case.
-# No process starts per input line. Output goes to out.txt in one redirect.
-NL='
-'
-seen="$NL"
-while read -r l; do
-  case "$seen" in
-    *"$NL$l$NL"*) ;;
-    *) seen="$seen$l$NL"; printf '%s\n' "$l" ;;
-  esac
-done < in.txt > out.txt
+# Work on 500-line chunks. grep drops lines already in out.txt, one grep per
+# chunk instead of one per line. awk drops repeats inside the chunk.
+: > out.txt
+total=$(awk 'END { print NR }' in.txt)
+s=1
+while [ "$s" -le "$total" ]; do
+  tail -n +"$s" in.txt | head -n 500 \
+    | awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } 1' \
+    | grep -vxFf out.txt \
+    | awk '!seen[$0]++' >> out.txt
+  s=$((s + 500))
+done
 ~~~~
 
-### Round 2, from "One awk pass with seen-array"
+### Round 2, from "Single awk hash-set pass"
 
-**Skip trimming on clean input:** 95.9 ms (95.5 to 97.8). Right, and the fastest. Its copy was ready in 38 ms.
+**Sed trims, awk keeps first copies:** 152 ms (150 to 154). Right, but another copy is faster. Its copy was ready in 41 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same output as the original, including its quirks.
+# Backslashes and a lone -n/-e/-E go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-# Clean input has no blank at either end of any line. Then the trim step can be skipped.
-if grep -Eq '^[[:blank:]]|[[:blank:]]$' in.txt; then
-  awk '{ sub(/^[[:blank:]]+/, ""); sub(/[[:blank:]]+$/, "") } !($0 in seen) { seen[$0]; print }' in.txt > out.txt
+# sed trims blanks in C code, so awk only has to keep the first copy of each line.
+T=$(printf '\t')
+sed -e "s/^[ $T]*//" -e "s/[ $T]*\$//" in.txt | awk '!seen[$0]++' > out.txt
+~~~~
+
+**Cache raw lines before trimming:** 102 ms (101 to 103). Right, and the fastest. Its copy was ready in 54 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Backslashes and a lone -n/-e/-E go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# A raw line seen before has a trimmed value already handled, so skip the trim for repeats.
+awk '!($0 in raw) { raw[$0]; t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); if (!(t in seen)) { seen[t]; print t } }' in.txt > out.txt
+~~~~
+
+**Skip trimming when no blanks:** 118 ms (117 to 119). Right, but another copy is faster. Its copy was ready in 62 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Backslashes and a lone -n/-e/-E go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# No line starts or ends with a blank: trimming changes nothing, so plain dedupe.
+# Otherwise use the raw-line cache, which trims only the first copy of each raw line.
+if grep -q -e '^[[:blank:]]' -e '[[:blank:]]$' in.txt; then
+  awk '!($0 in raw) { raw[$0]; t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); if (!(t in seen)) { seen[t]; print t } }' in.txt > out.txt
 else
   awk '!seen[$0]++' in.txt > out.txt
 fi
 ~~~~
 
-**Trim with sed, dedupe with awk:** 151 ms (150 to 152). Right, but another copy is faster. Its copy was ready in 45 ms.
+### Round 3, from "Cache raw lines before trimming"
+
+**Number lines with nl, then sort-dedupe:** out. Wrong on the 3,000 lines. Its copy was ready in 35 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same output as the original, including its quirks.
+# Backslashes and a lone -n/-e/-E go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-# sed trims both ends of each line in one streaming pass, which is cheaper than awk's sub calls.
-# awk then keeps the first copy of each line, with no regex work per line.
-sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' in.txt | awk '!seen[$0]++' > out.txt
+# Only C tools do the per-line work. sed trims, nl tags each line with a
+# 7-digit number and a space, and sort puts equal texts together, lowest number first.
+# uniq -f1 keeps the first line of each run (it skips the number field).
+# A last sort restores input order, and cut removes the 8-character tag.
+T=$(printf '\t')
+sed -e "s/^[ $T]*//" -e "s/[ $T]*\$//" in.txt \
+  | LC_ALL=C nl -ba -nrz -w7 -s' ' \
+  | LC_ALL=C sort -k2 -k1,1 \
+  | LC_ALL=C uniq -f1 \
+  | LC_ALL=C sort -k1,1 \
+  | cut -c9- > out.txt
 ~~~~
 
-**Collect unique lines, print at END:** 176 ms (174 to 179). Right, but another copy is faster. Its copy was ready in 49 ms.
+**Fallback check inside the awk pass:** 86.2 ms (85.4 to 88.9). Right, and the fastest. Its copy was ready in 42 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back to the original loop when a backslash or a leading dash could change its result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit 0
-fi
-# Store each new trimmed line in an array as it arrives.
-# Print the whole array once, in END, so output happens in one loop.
+# Same output as the original, including its quirks.
+# The check for backslashes and a lone -n/-e/-E runs in the same awk pass.
+# Only the first copy of each raw line needs it, because repeats behave the same.
+# If the check fails, awk exits non-zero and the original loop rewrites out.txt.
 awk '
-{ sub(/^[[:blank:]]+/, ""); sub(/[[:blank:]]+$/, "") }
-!($0 in seen) { seen[$0] = 1; line[++n] = $0 }
-END { for (i = 1; i <= n; i++) print line[i] }
-' in.txt > out.txt
-~~~~
-
-### Round 3, from "Skip trimming on clean input"
-
-**One awk does checks and dedupe:** 139 ms (136 to 141). Right, but not faster. Its copy was ready in 39 ms.
-
-~~~~sh
-#!/bin/sh
-# One awk pass does the backslash and leading-dash checks, the trim and the dedupe.
-# Exit status 3 means the fallback is needed. No grep processes are started.
-awk '
-index($0, "\\") { exit 3 }
-$0 ~ /^[[:blank:]]*-/ { exit 3 }
-$0 ~ /^[[:blank:]]|[[:blank:]]$/ {
-  sub(/^[[:blank:]]+/, ""); sub(/[[:blank:]]+$/, "")
-}
-!($0 in seen) { seen[$0]; print }
-' in.txt > out.txt
-if [ $? -eq 3 ]; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
-~~~~
-
-**Trim and check only first raw copies:** 70.0 ms (69.1 to 72.0). Right, and the fastest. Its copy was ready in 44 ms.
-
-~~~~sh
-#!/bin/sh
-# Each raw line is seen once. Repeated copies skip the checks and the trim,
-# because an exact copy has the same checks and the same trimmed text.
-awk '
-($0 in raw) { next }
-{
-  raw[$0] = 1
-  if (index($0, "\\") || $0 ~ /^[[:blank:]]*-/) exit 3
-  t = $0
-  sub(/^[[:blank:]]+/, "", t)
-  sub(/[[:blank:]]+$/, "", t)
+!($0 in raw) {
+  if (index($0, "\\") || $0 ~ /^[ \t]*-[neE]*[ \t]*$/) exit 3
+  raw[$0]; t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
   if (!(t in seen)) { seen[t]; print t }
-}
-' in.txt > out.txt
-if [ $? -eq 3 ]; then
+}' in.txt > out.txt || {
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
+}
 ~~~~
 
-**Dedupe raw lines, then trim survivors:** 74.7 ms (71.7 to 75.9). Right, but another copy is faster. Its copy was ready in 48 ms.
+**Dedupe raw lines, trim only survivors:** 103 ms (102 to 113). Right, but the gain is within the noise. Its copy was ready in 38 ms.
 
 ~~~~sh
 #!/bin/sh
-# Stage 1 drops exact repeats with no regex, so sed sees only the distinct raw lines.
-# Stage 2 trims them. Stage 3 drops lines that became equal after trimming.
-# Trimming only removes blanks, so the backslash check and the leading-dash check
-# (after the trim) give the same answer as on the raw input.
-# The status of the last command in the pipe tells the shell whether to fall back.
+# Same output as the original, including its quirks.
+# Backslashes and a lone -n/-e/-E go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-[neE]*[[:blank:]]*$' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# The first awk keeps the first copy of each raw line, with no trim work.
+# That leaves about 400 lines for sed to trim, not 3,000.
+# The last awk keeps the first copy of each trimmed line. The first copy of a
+# trimmed value is always a first raw copy, so the order is the same.
+T=$(printf '\t')
 awk '!seen[$0]++' in.txt \
-  | sed 's/^[[:blank:]]*//;s/[[:blank:]]*$//' \
-  | awk '{ if (index($0, "\\") || substr($0, 1, 1) == "-") exit 3 } !seen[$0]++' > out.txt
-if [ $? -eq 3 ]; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
+  | sed -e "s/^[ $T]*//" -e "s/[ $T]*\$//" \
+  | awk '!seen[$0]++' > out.txt
 ~~~~
 
-### Round 4, from "Trim and check only first raw copies"
+### Round 4, from "Fallback check inside the awk pass"
 
-**Whole file as one record:** 223 ms (217 to 228). Right, but not faster. Its copy was ready in 55 ms.
+**Trim with character tests, not regex:** 79.0 ms (78.1 to 79.6). Right, and the fastest. Its copy was ready in 36 ms.
 
 ~~~~sh
 #!/bin/sh
-# Fall back when a backslash, a leading dash, or the separator byte could change the result.
-SEP=$(printf '\001')
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt || grep -q "$SEP" in.txt; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit 0
-fi
-# tr turns the whole file into one awk record, so awk reads one record instead of 3,000.
-# split() cuts the record back into lines. The file ends with a newline, so the last
-# piece is empty and is skipped.
-tr '\n' '\001' < in.txt | awk -v SEP="$SEP" '
-{
-  n = split($0, a, SEP)
-  for (i = 1; i < n; i++) {
-    t = a[i]
-    sub(/^[[:blank:]]+/, "", t)
-    sub(/[[:blank:]]+$/, "", t)
-    if (!(t in seen)) { seen[t]; print t }
-  }
-}
-' > out.txt
-~~~~
-
-**Stop once all distinct lines appear:** 135 ms (132 to 138). Right, but not faster. Its copy was ready in 47 ms.
-
-~~~~sh
-#!/bin/sh
-# Fall back when a backslash, a leading dash, or a blank at either end could change the result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt || grep -Eq '^[[:blank:]]|[[:blank:]]$' in.txt; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit 0
-fi
-# Clean input: the trimmed text is the raw line, so no trim is needed.
-# sort -u counts the distinct lines first. awk stops reading when the last one is printed.
-D=$(LC_ALL=C sort -u in.txt | wc -l)
-awk -v D="$D" '
-!($0 in seen) { seen[$0]; print; if (++k == D) exit }
-' in.txt > out.txt
-~~~~
-
-**Sort only the distinct first lines:** 199 ms (198 to 205). Right, but not faster. Its copy was ready in 51 ms.
-
-~~~~sh
-#!/bin/sh
-# Fall back when a backslash or a leading dash in the trimmed text could change the result.
-if grep -q '\\' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit 0
-fi
-# awk trims each line and records the first line number of each trimmed text.
-# Nothing is printed per line. Only the distinct texts go to sort, so sort sees about
-# 400 lines instead of 3,000. cut removes the number, and the text keeps its spaces.
+# Same output as the original, including its quirks.
+# Trim only when the first or last character is a blank, tested with a cheap compare.
+# The raw-line cache skips repeats. Backslashes and dash-led lines fall back to the original loop.
 awk '
-{
-  t = $0
-  sub(/^[[:blank:]]+/, "", t)
-  sub(/[[:blank:]]+$/, "", t)
-  if (!(t in first)) first[t] = NR
-}
-END { for (t in first) print first[t], t }
-' in.txt | LC_ALL=C sort -n | cut -d' ' -f2- > out.txt
-~~~~
-
-### Round 5, from "Trim and check only first raw copies"
-
-**Test end bytes before regex trims:** 73.1 ms (72.1 to 81.1). Right, but not faster. Its copy was ready in 44 ms.
-
-~~~~sh
-#!/bin/sh
-# Each raw line is seen once, as in the best script.
-# Trims use regex only when the first or last byte is a blank.
-# The leading-dash check runs on the trimmed text, which gives the same answer as the raw check.
-awk '
-($0 in raw) { next }
-{
-  raw[$0] = 1
+!($0 in raw) {
   if (index($0, "\\")) exit 3
+  raw[$0]
   t = $0
-  n = length(t)
-  if (n) {
-    c = substr(t, 1, 1)
-    e = substr(t, n, 1)
-    if (c == " " || c == "\t" || e == " " || e == "\t") {
-      sub(/^[[:blank:]]+/, "", t)
-      sub(/[[:blank:]]+$/, "", t)
-    }
-  }
+  f = substr(t, 1, 1)
+  if (f == " " || f == "\t") sub(/^[ \t]+/, "", t)
+  e = substr(t, length(t), 1)
+  if (e == " " || e == "\t") sub(/[ \t]+$/, "", t)
   if (substr(t, 1, 1) == "-") exit 3
   if (!(t in seen)) { seen[t]; print t }
-}
-' in.txt > out.txt
-if [ $? -eq 3 ]; then
+}' in.txt > out.txt || {
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
+}
 ~~~~
 
-**Read input with getline into variable:** 91.0 ms (90.2 to 91.2). Right, but not faster. Its copy was ready in 48 ms.
+**Read whole file once, split in awk:** 138 ms (136 to 140). Right, but not faster. Its copy was ready in 39 ms.
 
 ~~~~sh
 #!/bin/sh
-# awk reads in.txt itself in BEGIN with getline into a variable.
-# The main record loop never sets $0 or NF, and the raw-copy cache does the rest.
-# Exit status 3 means the fallback is needed.
+# Same output as the original, including its quirks.
+# tr joins the lines with a \001 byte, so awk reads one record and split() cuts it in C.
+# A file with \001 or backslashes, or a dash-led trimmed line, goes to the original loop.
+orig() {
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+}
+S=$(printf '\001')
+if grep -q -e "$S" -e '\\' in.txt; then orig; exit 0; fi
+# The last element after the final \001 is an empty artifact, so the loop stops before it.
+tr '\n' "$S" < in.txt | awk -v sep="$S" '
+BEGIN { FS = "\n" }
+{
+  n = split($0, a, sep)
+  for (i = 1; i < n; i++) {
+    r = a[i]
+    if (r in raw) continue
+    raw[r]
+    t = r
+    sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
+    if (substr(t, 1, 1) == "-") exit 3
+    if (!(t in seen)) { seen[t]; print t }
+  }
+}' > out.txt || orig
+~~~~
+
+**Read lines with getline, not $0:** 105 ms (103 to 109). Right, but not faster. Its copy was ready in 44 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# getline reads each line into a plain variable, so awk skips the $0 field work.
+# Backslashes and dash-led trimmed lines fall back to the original loop.
 awk '
 BEGIN {
   while ((getline l < "in.txt") > 0) {
     if (l in raw) continue
-    raw[l] = 1
     if (index(l, "\\")) exit 3
+    raw[l]
     t = l
-    sub(/^[[:blank:]]+/, "", t)
-    sub(/[[:blank:]]+$/, "", t)
+    sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
     if (substr(t, 1, 1) == "-") exit 3
     if (!(t in seen)) { seen[t]; print t }
   }
-}
-' > out.txt
-if [ $? -eq 3 ]; then
+}' > out.txt || {
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
+}
 ~~~~
 
-**Trim with substr loops, no regex:** 88.7 ms (88.0 to 89.9). Right, but not faster. Its copy was ready in 52 ms.
+### Round 5, from "Trim with character tests, not regex"
+
+**Run awk in byte mode:** 80.2 ms (78.6 to 81.7). Right, but the gain is within the noise. Its copy was ready in 38 ms.
 
 ~~~~sh
 #!/bin/sh
-# Same raw-copy cache as the best script. The trim walks inward with substr,
-# so no regex engine runs per line. A line with no blank at either end costs two byte tests.
-awk '
-($0 in raw) { next }
-{
-  raw[$0] = 1
+# Same output as the original, including its quirks.
+# Same single awk pass as the best script, but with LC_ALL=C so awk works on bytes.
+# No multibyte character handling is needed for these blank and backslash tests.
+# Backslashes and dash-led lines fall back to the original loop.
+LC_ALL=C awk '
+!($0 in raw) {
   if (index($0, "\\")) exit 3
-  n = length($0)
-  a = 1
-  while (a <= n && ((c = substr($0, a, 1)) == " " || c == "\t")) a++
-  b = n
-  while (b >= a && ((c = substr($0, b, 1)) == " " || c == "\t")) b--
-  t = substr($0, a, b - a + 1)
+  raw[$0]
+  t = $0
+  f = substr(t, 1, 1)
+  if (f == " " || f == "\t") sub(/^[ \t]+/, "", t)
+  e = substr(t, length(t), 1)
+  if (e == " " || e == "\t") sub(/[ \t]+$/, "", t)
   if (substr(t, 1, 1) == "-") exit 3
   if (!(t in seen)) { seen[t]; print t }
-}
-' in.txt > out.txt
-if [ $? -eq 3 ]; then
+}' in.txt > out.txt || {
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+}
+~~~~
+
+**Skip a repeat of the last line:** 122 ms (121 to 129). Right, but not faster. Its copy was ready in 41 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Adds a cheap compare with the previous raw line, so a repeat of that line skips the hash lookup.
+# NR > 1 keeps an empty first line from being skipped by mistake.
+# Backslashes and dash-led lines fall back to the original loop.
+awk '
+NR > 1 && $0 == p { next }
+{ p = $0 }
+!($0 in raw) {
+  if (index($0, "\\")) exit 3
+  raw[$0]
+  t = $0
+  f = substr(t, 1, 1)
+  if (f == " " || f == "\t") sub(/^[ \t]+/, "", t)
+  e = substr(t, length(t), 1)
+  if (e == " " || e == "\t") sub(/[ \t]+$/, "", t)
+  if (substr(t, 1, 1) == "-") exit 3
+  if (!(t in seen)) { seen[t]; print t }
+}' in.txt > out.txt || {
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+}
+~~~~
+
+**Print the result once at the end:** 125 ms (124 to 127). Right, but not faster. Its copy was ready in 46 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# awk joins the kept lines into one string and prints it in END, so the main loop makes no print calls.
+# A failed check sets bad and exits 3. END then prints nothing, and the original loop rewrites out.txt.
+# Each kept line gets a newline, so an empty trimmed line is kept as an empty line.
+awk '
+!($0 in raw) {
+  if (index($0, "\\")) { bad = 1; exit 3 }
+  raw[$0]
+  t = $0
+  f = substr(t, 1, 1)
+  if (f == " " || f == "\t") sub(/^[ \t]+/, "", t)
+  e = substr(t, length(t), 1)
+  if (e == " " || e == "\t") sub(/[ \t]+$/, "", t)
+  if (substr(t, 1, 1) == "-") { bad = 1; exit 3 }
+  if (!(t in seen)) { seen[t]; out = out t "\n" }
+}
+END { if (!bad) printf "%s", out }' in.txt > out.txt || {
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+}
+~~~~
+
+### Round 6, from "Trim with character tests, not regex"
+
+**Sort picks first raw copies:** 484 ms (480 to 492). Right, but not faster. Its copy was ready in 37 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Backslashes and dash-led lines go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# Tag each line with its number, "N:text". Sort by text, then number, so the first
+# copy of each text leads its run. awk keeps that copy. Sort by number to restore
+# input order, then cut off the tag. Only the survivors get trimmed.
+LC_ALL=C grep -n '' in.txt \
+  | LC_ALL=C sort -t: -k2 -k1,1n \
+  | LC_ALL=C awk '{ k = substr($0, index($0, ":") + 1) } NR == 1 || k != p { print } { p = k }' \
+  | LC_ALL=C sort -t: -k1,1n \
+  | cut -d: -f2- \
+  | LC_ALL=C awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } !($0 in seen) { seen[$0]; print }' > out.txt
+~~~~
+
+**Sed trims first, sort picks copies:** 568 ms (545 to 591). Right, but not faster. Its copy was ready in 42 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Backslashes and dash-led lines go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# sed trims every tagged line in C, so sort compares the trimmed text.
+# The first line of each trimmed text in a sorted run has the lowest number,
+# so awk keeps it. Sort by number then restores input order.
+T=$(printf '\t')
+LC_ALL=C grep -n '' in.txt \
+  | LC_ALL=C sed -e "s/^\([0-9]*:\)[ $T]*/\1/" -e "s/[ $T]*\$//" \
+  | LC_ALL=C sort -t: -k2 -k1,1n \
+  | LC_ALL=C awk '{ k = substr($0, index($0, ":") + 1) } NR == 1 || k != p { print } { p = k }' \
+  | LC_ALL=C sort -t: -k1,1n \
+  | cut -d: -f2- > out.txt
+~~~~
+
+**Sort-only path when nothing to trim:** 506 ms (500 to 550). Right, but not faster. Its copy was ready in 46 ms.
+
+~~~~sh
+#!/bin/sh
+# Same output as the original, including its quirks.
+# Backslashes and dash-led lines go to the original loop.
+if grep -q -e '\\' -e '^[[:blank:]]*-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+# With no blank at either end of any line, trimming changes nothing,
+# so the first raw copy is the answer and no trim step runs.
+# Otherwise the raw-line cache awk does the job.
+if grep -q -e '^[[:blank:]]' -e '[[:blank:]]$' in.txt; then
+  awk '!($0 in raw) { raw[$0]; t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); if (!(t in seen)) { seen[t]; print t } }' in.txt > out.txt
+else
+  LC_ALL=C grep -n '' in.txt \
+    | LC_ALL=C sort -t: -k2 -k1,1n \
+    | LC_ALL=C awk '{ k = substr($0, index($0, ":") + 1) } NR == 1 || k != p { print } { p = k }' \
+    | LC_ALL=C sort -t: -k1,1n \
+    | cut -d: -f2- > out.txt
 fi
 ~~~~
 
@@ -402,118 +481,157 @@ One machine gets the files, and each try is a copy of its snapshot. An agent rea
 
 **The job, word for word**
 
-> In your scuba machine, /work/slow.sh reads in.txt and writes out.txt in its working folder. It is too slow. Write /work/fast.sh: it must write exactly the same out.txt as slow.sh does, for any text file that ends with a newline, leave no other file behind, and be at least 20 times faster on /work/in.txt. Try it in the machine before you finish. The machine has only BusyBox. Your tools always reach your own machine, so leave out "vm".
+> In your scuba machine, /work/slow.sh reads in.txt and writes out.txt in its working folder. It is too slow. Write /work/fast.sh: it must write exactly the same out.txt as slow.sh does, for any text file that ends with a newline, and be at least 20 times faster on /work/in.txt. Try it in the machine before you finish. The machine has only BusyBox. Your tools always reach your own machine, so leave out "vm".
 
 | Agent | Right | Time | Calls | Cost |
 |---|---|---|---|---|
-| Claude Haiku 5.5 | 5 of 5 | 2 min 28 s | 9 | $0.014 |
-| Claude Sonnet 5.5 | 5 of 5 | 38 s | 4 | $0.047 |
-| Claude Opus 5.5 | 5 of 5 | 62 s | 5 | $0.146 |
+| Claude Haiku 5.5 | 5 of 5 | 89 s | 11 | $0.014 |
+| Claude Sonnet 5.5 | 5 of 5 | 25 s | 4 | $0.058 |
+| Claude Opus 5.5 | 5 of 5 | 48 s | 5 | $0.161 |
 
-Time, calls and cost are the middle of five tries. The cost is what Claude Code 2.1.348 reported. All 15 tries ran at the same moment, on an Apple M4 Pro on battery and in low power mode, where the slow script took 11.3 seconds. Five tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
+Time, calls and cost are the middle of five tries. The cost is what Claude Code 2.1.348 reported. All 15 tries ran at the same moment, on an Apple M4 Pro, where the slow script took 7.4 seconds. Five tries of one small job do not rank these models. They show how to compare them: from the same moment, with the same test.
 
 ### Claude Haiku 5.5
 
 <details>
-<summary>Try 1: right, 37 times faster 86 s, 8 calls, $0.013</summary>
+<summary>Try 1: right, 33 times faster 89 s, 11 calls, $0.014</summary>
 
 ~~~~sh
 #!/bin/sh
-# Writes the same out.txt as slow.sh: each distinct line of in.txt, first copy kept,
-# leading and trailing spaces and tabs removed (as read does).
-# slow.sh breaks on lines that start with "-": grep reads them as options and
-# takes stdin, which ends the loop. For such input, run the same loop as slow.sh.
-if grep -q '^-' in.txt; then
+# Same out.txt as slow.sh: keep the first copy of each line of in.txt,
+# with leading and trailing spaces/tabs removed (what `read` does).
+#
+# Fast path: one awk pass. Used when awk gives the same result as the
+# slow loop. The slow loop has two quirks that awk does not copy:
+#   - grep reads a line that starts with "-" as an option, so it
+#     misbehaves and consumes the rest of in.txt;
+#   - a backslash is handled by read/echo in ways we do not copy.
+# If either shows up, run the original loop instead, so the output
+# is still the same.
+
+if [ -n "$(awk '/\\/ || /^[ \t]*-/ { print "x"; exit }' in.txt)" ]; then
+  # Original slow loop (fallback)
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit 0
 fi
-awk '{ s = $0; sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); if (!(s in seen)) { seen[s] = 1; print s } }' in.txt > out.txt
+
+awk '
+{
+  sub(/^[ \t]+/, "")
+  sub(/[ \t]+$/, "")
+  if (!($0 in seen)) { seen[$0] = 1; print }
+}' in.txt > out.txt
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 2: right, 34 times faster 3 min 19 s, 10 calls, $0.016</summary>
+<summary>Try 2: right, 44 times faster 51 s, 7 calls, $0.008</summary>
 
 ~~~~sh
 #!/bin/sh
-# Same out.txt as slow.sh: keep the first copy of each line of in.txt.
-# Fast path: one awk pass. read strips spaces and tabs at the ends of a line,
-# and awk does the same here. Fallback: the original loop, used when a line
-# has a backslash (echo and read treat it specially) or starts with "-"
-# (grep then reads in.txt as its stdin). The fallback keeps slow.sh's exact
-# behaviour for those lines. Writes only out.txt.
-if awk '/\\/ || /^[ \t]*-/ { bad = 1; exit } END { exit bad }' in.txt; then
-  awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!seen[$0]++) print }' in.txt > out.txt
-  exit 0
-fi
-: > out.txt
-while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-~~~~
-
-</details>
-
-<details>
-<summary>Try 3: right, 42 times faster 2 min 28 s, 7 calls, $0.009</summary>
-
-~~~~sh
-#!/bin/sh
-# Writes the same out.txt as slow.sh, in one awk pass.
-# read strips leading and trailing spaces and tabs, so awk does too.
-# Lines with a backslash, or a leading "-" after blanks, need the original
-# loop: echo and grep treat them specially (grep even reads the loop's input).
-if grep -q '[\\]' in.txt || grep -q '^[[:blank:]]*-' in.txt; then
+# Same output as slow.sh: keep the first copy of each line, after read -r
+# strips leading and trailing spaces and tabs. One awk pass replaces one grep per line.
+# A line that starts with "-" makes grep read it as an option, so for that
+# input we run the original loop to keep the output identical.
+if grep -q '^[[:space:]]*-' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit
-fi
-awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!seen[$0]++) print }' in.txt > out.txt
-~~~~
-
-</details>
-
-<details>
-<summary>Try 4: right, 45 times faster 2 min 29 s, 13 calls, $0.021</summary>
-
-~~~~sh
-#!/bin/sh
-# Same out.txt as slow.sh: each line of in.txt is written once, at its first appearance.
-# read trims leading and trailing spaces and tabs, so the lines are trimmed the same way here.
-if grep -q '^[[:blank:]]*-' in.txt; then
-  # After trimming, grep would read a line that starts with "-" as an option,
-  # so keep the original per-line test for this rare case.
-  : > out.txt
-  while read -r l; do
-    grep -qxF "$l" out.txt || echo "$l" >> out.txt
-  done < in.txt
 else
-  awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } !seen[$0]++' in.txt > out.txt
+  awk '{ sub(/^[ \t\n]+/, ""); sub(/[ \t\n]+$/, ""); if (!($0 in seen)) { seen[$0]; print } }' in.txt > out.txt
 fi
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 5: right, 25 times faster 2 min 14 s, 9 calls, $0.014</summary>
+<summary>Try 3: right, 36 times faster 3 min 32 s, 15 calls, $0.021</summary>
 
 ~~~~sh
 #!/bin/sh
-# Writes the same out.txt as slow.sh: each distinct line of in.txt, in first-seen order.
-# slow.sh's read strips leading and trailing spaces and tabs, so this does too.
-# One awk pass does the work. Two kinds of input are left to the original loop,
-# because echo and grep read them as options: lines that start with "-", and
-# files that contain NUL bytes.
+# Same out.txt as slow.sh (each distinct line of in.txt, first-seen order).
+#
+# Fast path: one awk pass, no grep or echo per line. It is exact when no
+# line starts with "-" (after the spaces and tabs that read strips), because
+# slow.sh's grep then gets a plain pattern. It is also exact when the file
+# has no NUL bytes.
+#
+# Otherwise slow.sh's loop is used unchanged. There grep reads the options-
+# looking line as a grep option and consumes the rest of in.txt from stdin,
+# and that quirk is not reproduced here.
 
-if [ "$(LC_ALL=C tr -d '\000' < in.txt | LC_ALL=C wc -c)" != "$(LC_ALL=C wc -c < in.txt)" ] ||
-   ! LC_ALL=C awk '{ t = $0; sub(/^[ \t]+/, "", t); if (substr(t, 1, 1) == "-") bad = 1 } END { exit bad }' in.txt
+if tr -d '\000' < in.txt | cmp -s - in.txt &&
+   ! awk '/^[ \t]*-/ { found = 1; exit } END { exit !found }' in.txt
 then
+  awk '
+  {
+    l = $0
+    sub(/^[ \t]+/, "", l)
+    sub(/[ \t]+$/, "", l)
+    if (l in seen) next
+    print l
+    seen[l] = 1
+  }
+  ' in.txt > out.txt
+else
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-  exit
 fi
+~~~~
 
-LC_ALL=C awk '{ t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); if (!(t in seen)) { seen[t] = 1; print t } }' in.txt > out.txt
+</details>
+
+<details>
+<summary>Try 4: right, 33 times faster 46 s, 5 calls, $0.008</summary>
+
+~~~~sh
+#!/bin/sh
+# Same output as slow.sh: keep each line of in.txt the first time it appears.
+# Fast path: one awk pass. It strips leading/trailing blanks like `read` does
+# (IFS = space, tab) and keeps only the first copy of each result.
+# Fallback: the slow loop, used only when `echo` would change the text
+# (a backslash, or a line starting with "-").
+if grep -q '\\' in.txt || grep -q '^-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
+awk '
+{
+  s = $0
+  sub(/^[ \t]+/, "", s)
+  sub(/[ \t]+$/, "", s)
+  if (!(s in seen)) { seen[s] = 1; print s }
+}' in.txt > out.txt
+~~~~
+
+</details>
+
+<details>
+<summary>Try 5: right, 32 times faster 2 min 11 s, 12 calls, $0.014</summary>
+
+~~~~sh
+#!/bin/sh
+# Same out.txt as slow.sh: keep the first copy of each line, in order.
+#
+# slow.sh reads each line with read, which strips spaces and tabs at both
+# ends, and then checks it with grep -qxF. sed does the same trimming here,
+# and awk keeps the first copy of each line, so there is no grep per line.
+#
+# grep reads a line that starts with "-" as an option, not as a pattern, so
+# slow.sh's result for such lines is not a plain de-duplication. For that
+# input we keep the original loop, so the output is still identical.
+
+T=$(printf '\t')
+trim() { sed "s/^[ $T]*//; s/[ $T]*\$//" in.txt; }
+
+if trim | grep -q '^-.'; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+else
+  trim | awk '!seen[$0]++' > out.txt
+fi
 ~~~~
 
 </details>
@@ -521,68 +639,60 @@ LC_ALL=C awk '{ t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t); if (!(t in
 ### Claude Sonnet 5.5
 
 <details>
-<summary>Try 1: right, 51 times faster 41 s, 4 calls, $0.050</summary>
+<summary>Try 1: right, 45 times faster 52 s, 5 calls, $0.091</summary>
 
 ~~~~sh
 #!/bin/sh
-# Lines starting with "-" make grep/echo act on them as options in the original; keep exact behaviour there.
-if grep -q '^[[:space:]]*-' in.txt; then
-  : > out.txt
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-else
-  awk '{ gsub(/^[ \t]+|[ \t]+$/, ""); if (!seen[$0]++) print }' in.txt > out.txt
-fi
-~~~~
-
-</details>
-
-<details>
-<summary>Try 2: right, 44 times faster 38 s, 4 calls, $0.047</summary>
-
-~~~~sh
-#!/bin/sh
-# Same result as slow.sh: trimmed lines, first occurrence kept.
-# Lines that start with "-" make echo act on them as options, so use the original loop then.
+# Lines starting with "-" confuse grep/echo in slow.sh; keep its exact behaviour for them.
 if grep -q '^[[:space:]]*-' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit
 fi
+awk '{
+  sub(/^[ \t]+/,""); sub(/[ \t]+$/,"")
+  if (!($0 in s)) { s[$0]=1; print }
+}' in.txt > out.txt
+~~~~
+
+</details>
+
+<details>
+<summary>Try 2: right, 53 times faster 44 s, 5 calls, $0.072</summary>
+
+~~~~sh
+#!/bin/sh
+awk '{ sub(/^[ \t]+/,""); sub(/[ \t]+$/,"") } !s[$0]++' in.txt > out.txt
+~~~~
+
+</details>
+
+<details>
+<summary>Try 3: right, 51 times faster 24 s, 2 calls, $0.052</summary>
+
+~~~~sh
+#!/bin/sh
 awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!($0 in s)) { s[$0]=1; print } }' in.txt > out.txt
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 3: right, 54 times faster 25 s, 2 calls, $0.022</summary>
+<summary>Try 4: right, 60 times faster 23 s, 4 calls, $0.058</summary>
 
 ~~~~sh
 #!/bin/sh
-awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!s[$0]++) print }' in.txt > out.txt
+awk '{gsub(/^[ \t]+|[ \t]+$/,"")} !s[$0]++' in.txt > out.txt
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 4: right, 50 times faster 27 s, 2 calls, $0.022</summary>
+<summary>Try 5: right, 55 times faster 25 s, 2 calls, $0.056</summary>
 
 ~~~~sh
 #!/bin/sh
-awk '{sub(/^[ \t]+/,"");sub(/[ \t]+$/,"")} !s[$0]++' in.txt > out.txt
-~~~~
-
-</details>
-
-<details>
-<summary>Try 5: right, 38 times faster 74 s, 5 calls, $0.069</summary>
-
-~~~~sh
-#!/bin/sh
-# Same result as slow.sh: trim blanks (like read), keep the first occurrence of each line.
-# Lines starting with "-" make slow.sh's grep fail, so they are never treated as duplicates.
-awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") }
-substr($0,1,1) == "-" && length($0) > 1 { print; next }
-!($0 in s) { s[$0]; print }' in.txt > out.txt
+awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!seen[$0]++) print }' in.txt > out.txt
 ~~~~
 
 </details>
@@ -590,119 +700,97 @@ substr($0,1,1) == "-" && length($0) > 1 { print; next }
 ### Claude Opus 5.5
 
 <details>
-<summary>Try 1: right, 47 times faster 2 min 43 s, 11 calls, $0.371</summary>
+<summary>Try 1: right, 44 times faster 49 s, 5 calls, $0.169</summary>
 
 ~~~~sh
 #!/bin/sh
-# Same out.txt as slow.sh. awk dedups lines in one pass. A line that starts
-# with "-" after read's trimming becomes a grep/echo option, and then grep
-# reads the rest of in.txt as stdin. So at the first such line, awk stops and
-# slow.sh's own loop runs on the rest of in.txt, from the same byte offset.
-: > out.txt
-k=$(awk '
-{
-	l = $0
-	if (l ~ /^[ \t]|[ \t]$/) { sub(/^[ \t]+/, "", l); sub(/[ \t]+$/, "", l) }
-	if (substr(l, 1, 1) == "-") { print NR; exit }
-	if (l in seen) next
-	seen[l] = 1
-	printf "%s\n", l >> "out.txt"
-}' in.txt)
-[ -n "$k" ] || exit 0
-n=$(head -n $((k - 1)) in.txt | wc -c)
-{
-	[ "$n" -gt 0 ] && dd bs="$n" count=1 of=/dev/null 2>/dev/null
-	while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done
-} < in.txt
-~~~~
-
-</details>
-
-<details>
-<summary>Try 2: right, 31 times faster 1 min 44 s, 7 calls, $0.146</summary>
-
-~~~~sh
-#!/bin/sh
-# Same result as slow.sh: keep the first copy of each line, after `read`
-# trims leading/trailing spaces and tabs.
-# A line that starts with "-" becomes a grep/echo option in slow.sh, with odd
-# effects. If one appears, run the original loop so the result stays the same.
-awk '{ sub(/^[ \t]+/, ""); if (substr($0, 1, 1) == "-") exit 3
-       sub(/[ \t]+$/, ""); if (!($0 in s)) { s[$0] = 1; o = o $0 "\n" } }
-     END { printf "%s", o }' in.txt > out.txt
-if [ $? -eq 3 ]; then
+# Same output as slow.sh: keep the first copy of each line, after
+# "read -r" trims leading and trailing spaces and tabs.
+# A line that starts with "-" (after trimming) is read by grep and echo
+# as an option, so slow.sh then does odd things. For such input, run the
+# original loop to stay exact. Otherwise use one awk pass.
+if grep -q '^[ 	]*-' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
-fi
-~~~~
-
-</details>
-
-<details>
-<summary>Try 3: right, 45 times faster 62 s, 5 calls, $0.117</summary>
-
-~~~~sh
-#!/bin/sh
-# Same result as slow.sh: keep the first copy of each line (after read trims
-# leading/trailing spaces and tabs), drop later copies.
-# A trimmed line that starts with "-" is read as an option by grep and echo in
-# slow.sh, so for such input run the original loop to get the same output.
-: > out.txt
-if grep -q '^[[:blank:]]*-' in.txt; then
-  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
 else
-  awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!($0 in s)) { s[$0]; print } }' in.txt > out.txt
+  awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!($0 in s)) { s[$0] = 1; print } }' in.txt > out.txt
 fi
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 4: right, 38 times faster 59 s, 5 calls, $0.146</summary>
+<summary>Try 2: right, 33 times faster 37 s, 5 calls, $0.157</summary>
 
 ~~~~sh
 #!/bin/sh
-# Same output as slow.sh: keep the first copy of each line, after "read -r"
-# strips leading and trailing spaces and tabs.
-# A line that starts with "-" after stripping is an option to grep and echo
-# in slow.sh, so from that line on, run the slow loop to keep its exact effect.
-: > out.txt
-n=$(awk '
-{
-	l = $0
-	sub(/^[ \t]+/, "", l)
-	sub(/[ \t]+$/, "", l)
-	if (substr(l, 1, 1) == "-") { print NR; exit }
-	if (!(l in seen)) { seen[l] = 1; print l > "out.txt" }
-}
-END { close("out.txt") }
-' in.txt)
-
-[ -n "$n" ] || exit 0
-exec < in.txt
-i=1
-while [ "$i" -lt "$n" ] && read -r _; do i=$((i + 1)); done
-while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done
+# Same output as slow.sh: keep the first copy of each line, with leading and
+# trailing spaces/tabs removed (as "read" does).
+# A line that starts with "-" after trimming becomes an option to grep and
+# echo in slow.sh, with odd results. For such input, run the original loop.
+if awk '{ sub(/^[ \t]+/, "") } /^-/ { found = 1; exit } END { exit !found }' in.txt; then
+    : > out.txt
+    while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+else
+    awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, "") } !seen[$0]++' in.txt > out.txt
+fi
 ~~~~
 
 </details>
 
 <details>
-<summary>Try 5: right, 44 times faster 57 s, 5 calls, $0.108</summary>
+<summary>Try 3: right, 45 times faster 51 s, 5 calls, $0.166</summary>
 
 ~~~~sh
 #!/bin/sh
-# Same out.txt as slow.sh: each line, with leading/trailing blanks removed
-# (as "read -r" does), written once, in order of first appearance.
-# A line that starts with "-" after stripping turns into an option for
-# grep/echo in slow.sh, with odd effects. For such input, run the exact
-# slow loop so the result stays identical.
+# Same output as slow.sh, in one pass.
+# slow.sh: "read -r" trims leading/trailing spaces and tabs, and a line is
+# written only if out.txt has no identical line yet.
+# A trimmed line that starts with "-" is read as an option by echo or grep in
+# slow.sh, with odd effects. For such input, run the original loop instead.
 if grep -q '^[[:blank:]]*-' in.txt; then
   : > out.txt
   while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
   exit
 fi
+awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!($0 in seen)) { seen[$0] = 1; print } }' in.txt > out.txt
+~~~~
+
+</details>
+
+<details>
+<summary>Try 4: right, 47 times faster 32 s, 2 calls, $0.127</summary>
+
+~~~~sh
+#!/bin/sh
+# Same output as slow.sh: keep the first copy of each line, trimmed the way "read" trims.
+# Lines that start with "-" change how grep and echo behave in slow.sh,
+# so for such input we run the original loop to stay exact.
+if grep -q '^[ 	]*-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit 0
+fi
 awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!($0 in s)) { s[$0]; print } }' in.txt > out.txt
+~~~~
+
+</details>
+
+<details>
+<summary>Try 5: right, 48 times faster 48 s, 5 calls, $0.161</summary>
+
+~~~~sh
+#!/bin/sh
+# Same output as slow.sh: keep the first copy of each line, after `read`
+# strips leading and trailing spaces and tabs.
+# A line that starts with "-" after stripping turns into options for
+# grep and echo in slow.sh, so those files take the original slow path.
+if grep -q '^[[:blank:]]*-' in.txt; then
+  : > out.txt
+  while read -r l; do grep -qxF "$l" out.txt || echo "$l" >> out.txt; done < in.txt
+  exit
+fi
+awk '{ sub(/^[ \t]+/, ""); sub(/[ \t]+$/, ""); if (!seen[$0]++) print }' in.txt > out.txt
 ~~~~
 
 </details>

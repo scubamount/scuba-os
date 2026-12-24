@@ -23,7 +23,7 @@ const named = (id: string) => { const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id
 const slow = mid(climb.start.again), up = (ms: number) => slow / ms, times = (ms: number) => n0(up(ms));
 /** Each round times the best script again, and so does the end. A script that was kept has the speed of its last measurement, so its step and the result agree. */
 const latest = (t: Try) => (t.verdict !== 'kept' ? t.ms : t.title === climb.end.title ? climb.end.ms : climb.generations.findLast((g) => g.from === t.title)?.best ?? t.ms);
-const SAYS: Record<Try['verdict'], (t: Try) => string> = { kept: (t) => `${times(mid(latest(t)))} times faster. Kept.`, faster: (t) => `${times(mid(t.ms))} times faster, and not the best.`, 'not faster': (t) => `${times(mid(t.ms))} times faster. No gain.`, wrong: (t) => t.why };
+const SAYS: Record<Try['verdict'], (t: Try) => string> = { kept: (t) => `${times(mid(latest(t)))} times faster. Kept.`, faster: (t) => `${times(mid(t.ms))} times faster, and not the best.`, 'not faster': (t) => `${times(mid(t.ms))} times faster. ${t.why.includes('noise') ? 'Too close to call.' : 'No gain.'}`, wrong: (t) => t.why };
 /** The best speed after each round. It goes up in steps, on a scale where ten times more is always the same height. The numbers stand on the steps, and the build gives them their places. */
 const HIGH = Math.max(2, Math.log10(climb.end.times) + 0.32), level = (v: number) => 4 + (Math.log10(Math.max(1, v)) / HIGH) * 92, COLUMNS = climb.generations.length + 1, middleOf = (i: number) => ((i + 0.5) / COLUMNS) * 100;
 const wins = climb.generations.flatMap((g, i) => g.tries.filter((t) => t.verdict === 'kept').map((t) => ({ round: i + 1, up: up(mid(latest(t))) })));
