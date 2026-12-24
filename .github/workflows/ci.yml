@@ -111,13 +111,13 @@ jobs:
         with: { name: "scuba-${{ matrix.os }}", path: native/target/release/scuba, retention-days: 7, if-no-files-found: error }
 
   browsers:
-    name: Page in ${{ matrix.browser }}
+    name: Page in ${{ matrix.browser }}, part ${{ matrix.part }}
     needs: native
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { browser: [chromium, firefox, webkit] }
+      matrix: { browser: [chromium, firefox, webkit], part: [1, 2] }  # two machines for each browser, because they draw without a graphics card
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -133,7 +133,7 @@ jobs:
         run: npx playwright install --with-deps ${{ matrix.browser }}
         env: { PLAYWRIGHT_BROWSERS_PATH: build/browsers }
       - name: Test
-        run: npm run test:e2e -- --project ${{ matrix.browser }}
+        run: npm run test:e2e -- --project ${{ matrix.browser }} --shard ${{ matrix.part }}/2
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: "traces-${{ matrix.browser }}", path: test-results, retention-days: 7 }
+        with: { name: "traces-${{ matrix.browser }}-${{ matrix.part }}", path: test-results, retention-days: 7 }
