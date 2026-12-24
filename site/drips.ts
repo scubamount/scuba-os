@@ -37,7 +37,7 @@ export function melting(slot: HTMLElement, below: HTMLElement, calm: () => boole
   const measure = () => { const s = slot.getBoundingClientRect(), gap = below.getBoundingClientRect().top - s.bottom, near = Math.min(gap - 28, ...[...slot.closest('section')!.querySelectorAll('button, .result')].map((e) => e.getBoundingClientRect()).filter((b) => b.top > s.bottom - 2 && b.left < s.right && b.right > s.left).map((b) => b.top - s.bottom - 4)), tail = Math.min(900, gap + (innerWidth < 700 ? 330 : 420)), one = cells(layer, 1, 1).cell, w = 2 * Math.ceil(s.width / one / 2), { cell: c, width, height } = cells(to, w * one, s.height + tail), h = Math.ceil(s.height / c); size = { w, h, width, height, drop: tail / c, short: Math.max(0, Math.min(230, near)) / c }; };  // a line is two cells wide, so the width is even
   const take = (vm: Sandbox) => { measure(); kept = shown(vm, size.w, size.h) ?? kept; };
   const paint = () => {
-    const ink = kept && (going || hang || played) ? pen() : null, { w, h, width, height } = size, all = { width, height, size: [w, h] as [number, number], tone: 1 as const }; to.hidden = !ink; if (!ink || !kept) return;
+    const ink = kept && (going || hang || played || now.open) ? pen() : null, { w, h, width, height } = size, all = { width, height, size: [w, h] as [number, number], tone: 1 as const }; to.hidden = !ink; if (!ink || !kept) return;
     if (to.width !== width || to.height !== height) { to.width = width; to.height = height; } const x = to.getContext('2d')!; x.clearRect(0, 0, width, height);
     if (hang) { ink.draw(layer, kept, { ...all, only: 2, drop: size.short, rest: hang, fall: loose, bleed: 0.75 }); x.drawImage(layer, 0, 0); if (!now.open && !now.reach) x.clearRect(0, 0, width, h); }  // at rest they start at the frame, and not on the screen
     if (now.open || now.reach) { ink.draw(layer, kept, { ...all, ...now, drop: size.drop, rest: 0, bleed: 0.6, cover: 0.9, heat: 0.22, seed: 3 }); x.drawImage(layer, 0, 0); }
@@ -61,7 +61,7 @@ export function melting(slot: HTMLElement, below: HTMLElement, calm: () => boole
       if (!kept || (!hang && !going) || plain() || (going && now.open === 1 && !now.fall)) return;  // while the print is whole, it hides the screen already
       cancelAnimationFrame(frame); frame = 0; going = ''; Object.assign(now, whole); paint(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 120))]);
     },
-    gather(vm) { if (!hang && !going) return; if (!going) Object.assign(now, whole); hang = 0; take(vm); go('gather'); },
+    gather(vm) { if (!hang && !going && !now.open) return; if (!going) Object.assign(now, whole); hang = 0; take(vm); go('gather'); },
     clear() { if (hang || now.open || going === 'run') go('clear'); },
     play(out, take) {
       if (going || hang || (!out && !played)) return; if (!out) { played = 0; Object.assign(now, { open: 0, slip: 0, melt: 0, reach: 0, fall: 0 }); slot.removeAttribute('data-away'); paint(); return; }

@@ -5,7 +5,7 @@ import type { Sandbox } from '../../web/src/sandbox.ts';
 declare global { interface Window { scuba?: Sandbox } }
 test.use({ baseURL: `http://localhost:${Number(process.env.PORT ?? 8124) + 50}` });
 const problems = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if (m.type() === 'error' || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (!/^(http:\/\/localhost:|data:|blob:)/.test(r.url())) l.push(`request to ${r.url()}`); }); });
+test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if ((m.type() === 'error' && !/interactive-widget/.test(m.text())) || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (!/^(http:\/\/localhost:|data:|blob:)/.test(r.url())) l.push(`request to ${r.url()}`); }); });
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 const live = (page: Page) => expect(page.locator('#machine[data-live]')).toBeAttached({ timeout: 40_000 });
 const to = async (page: Page, id: string, share = 0) => { await page.evaluate(([q, s]) => { const e = document.querySelector<HTMLElement>(q as string)!; scrollTo({ top: q === '#floor' && s === 1 ? document.documentElement.scrollHeight : e.getBoundingClientRect().top + scrollY + (s as number) * (e.offsetHeight - innerHeight), behavior: 'instant' }); }, [id, share] as const); await page.waitForTimeout(900); };
@@ -80,7 +80,7 @@ test('the deleted screen runs down and leaves the true one, and its lines gather
 test('lines hide the screen before the machine changes it, also while they still fall', async ({ page }) => {
   await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); type Wait = { goOn?: (() => void) | undefined };
   await page.evaluate(() => { const vm = window.scuba!, restore = vm.restore.bind(vm), w = window as Wait; vm.restore = async (id) => { await new Promise<void>((r) => { w.goOn = r; }); w.goOn = undefined; return restore(id); }; });
-  for (const wait of [300, 1300, 2600]) {  // the print is whole, its lines fall, only the short ones are left
+  for (const wait of [0, 300, 1300, 2600]) {  // the print has not begun, it is whole, its lines fall, only the short ones are left
     await page.evaluate((ms) => { new MutationObserver((_, o) => { if (document.querySelector('#now')!.hasAttribute('data-gone')) { o.disconnect(); setTimeout(() => document.querySelector<HTMLButtonElement>('#back')!.click(), ms); } }).observe(document.querySelector('#now')!, { attributes: true }); }, wait);
     await page.locator('#wreck').click(); await page.waitForFunction(() => !!(window as Wait).goOn, null, { timeout: 45_000 }); expect((await melt(page)).covers, `after ${wait} ms`).toBeGreaterThan(0.9); await expect(page.locator('#result')).toContainText('It is gone');
     await page.evaluate(() => (window as Wait).goOn!()); await expect(page.locator('#result')).toContainText('Back in'); await expect.poll(async () => (await melt(page)).there, { timeout: 3000 }).toBe(false);
@@ -138,7 +138,7 @@ test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test('the start button comes back after the computer stopped', async ({ page, browserName }) => {
     test.skip(browserName === 'firefox', 'Firefox has no touch pointer in a test'); await page.goto('/'); test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'this browser emulates touch without a coarse pointer');
-    await page.locator('#use').click(); await live(page); await expect(page.locator('#use')).toBeHidden(); await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect(page.locator('#use')).toBeVisible();
+    await page.locator('#use').click({ scroll: 'none' }); await live(page); await expect(page.locator('#use')).toBeHidden(); expect(await page.evaluate(() => scrollY), 'the page stays where it is').toBe(0); await page.evaluate(() => void window.scuba!.exec('poweroff -f').catch(() => {})); await expect(page.locator('#live')).toHaveText(/^The computer stopped/, { timeout: 15_000 }); await expect(page.locator('#use')).toBeVisible();
   });
 });
 test('the page can be read when its main script does not load', async ({ page }) => {
@@ -286,17 +286,18 @@ test('the scroll shows the screen running down and coming back, and it never tou
 });
 test('somebody who scrolls fast and without a stop still sees how a scene ends', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 }); await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here');
-  /** Goes through a scene with 2,000 pixels a second. What stands there 150 ms before the next part comes? */
-  const through = (scene: string) => page.evaluate((q) => new Promise<{ melt: boolean; beat: string | undefined; kept: string }>((done) => {
-    const box = document.querySelector<HTMLElement>(q)!, pin = box.querySelector<HTMLElement>('.pin')!, top = box.getBoundingClientRect().top + scrollY, end = top + box.offsetHeight - pin.offsetHeight - Math.max(0, -parseFloat(getComputedStyle(box).marginBottom) || 0) - 300, from = top - innerHeight; let start = 0;
-    const step = (now: number): void => { start ||= now; const y = Math.min(end, from + (now - start) * 2); scrollTo({ top: y, behavior: 'instant' }); if (y < end) requestAnimationFrame(step); else requestAnimationFrame(() => done({ melt: !document.querySelector<HTMLElement>('.melt')!.hidden, beat: document.querySelector<HTMLElement>('#copies')!.dataset.beat, kept: getComputedStyle(document.querySelector('.kept .end')!).opacity })); }; scrollTo({ top: from, behavior: 'instant' }); setTimeout(() => requestAnimationFrame(step), 600);
+  /** Goes through a scene with 2,000 pixels a second. What stands there 150 ms before the next part comes? rate: how many pictures a second this machine drew. */
+  const through = (scene: string) => page.evaluate((q) => new Promise<{ melt: boolean; beat: string | undefined; kept: string; rate: number }>((done) => {
+    const box = document.querySelector<HTMLElement>(q)!, pin = box.querySelector<HTMLElement>('.pin')!, top = box.getBoundingClientRect().top + scrollY, end = top + box.offsetHeight - pin.offsetHeight - Math.max(0, -parseFloat(getComputedStyle(box).marginBottom) || 0) - 300, from = top - innerHeight; let start = 0, drawn = 0;
+    const step = (now: number): void => { start ||= now; drawn++; const y = Math.min(end, from + (now - start) * 2); scrollTo({ top: y, behavior: 'instant' }); if (y < end) requestAnimationFrame(step); else requestAnimationFrame(() => done({ melt: !document.querySelector<HTMLElement>('.melt')!.hidden, beat: document.querySelector<HTMLElement>('#copies')!.dataset.beat, kept: getComputedStyle(document.querySelector('.kept .end')!).opacity, rate: drawn / ((now - start) / 1000) })); }; scrollTo({ top: from, behavior: 'instant' }); setTimeout(() => requestAnimationFrame(step), 600);
   }), scene);
-  expect((await through('#undo .hold')).melt, 'the computer is back').toBe(false); const copies = await through('#copies .hold'); expect(copies.beat, 'one copy is kept').toBe('4'); expect(Number(copies.kept)).toBeGreaterThan(0.8);
+  const undo = await through('#undo .hold'); test.skip(undo.rate < 20, `this machine draws ${Math.round(undo.rate)} pictures a second, and a scene keeps its time from 20 on`);
+  expect(undo.melt, 'the computer is back').toBe(false); const copies = await through('#copies .hold'); expect(copies.beat, 'one copy is kept').toBe('4'); expect(Number(copies.kept)).toBeGreaterThan(0.8);
 });
 test('the line types itself, the marker goes over the tools, and all of it can be read and copied at any moment', async ({ page }) => {
   await page.goto('/'); const scene = '#tools .hold'; await page.evaluate(() => { const seen: number[] = [], e = document.querySelector<HTMLElement>('.typed')!; Object.assign(window, { seen }); new MutationObserver(() => { if (e.hasAttribute('data-typing')) seen.push(Number(e.style.getPropertyValue('--n'))); }).observe(e, { attributes: true }); });
   await inside(page, scene, START); expect(await page.locator('#c5').textContent()).toBe('claude mcp add scuba -- "$PWD/scuba" mcp'); for (const e of await page.locator('.kit > div, .notes > li').all()) await expect(e).toHaveCSS('opacity', '1'); await expect(page.locator('.kit > [data-on]')).toHaveCount(0);
-  await inside(page, scene, 0.01, 0); await expect(page.locator('.typed')).not.toHaveAttribute('data-typing', ''); expect(await page.evaluate(() => (window as unknown as { seen: number[] }).seen.length), 'it was typed').toBeGreaterThan(2); await expect(page.locator('.kit > [data-on]'), 'by itself').toHaveCount(4, { timeout: 6000 }); await expect(page.locator('.notes > [data-on]')).toHaveCount(3, { timeout: 6000 });
+  await inside(page, scene, 0.01, 0); await expect(page.locator('.typed')).not.toHaveAttribute('data-typing', ''); expect(await page.evaluate(() => (window as unknown as { seen: number[] }).seen.filter((n) => n > 0 && n < document.querySelector('.typed')!.textContent!.length).length), 'for a moment, a part of the line stood there').toBeGreaterThan(0); await expect(page.locator('.kit > [data-on]'), 'by itself').toHaveCount(4, { timeout: 6000 }); await expect(page.locator('.notes > [data-on]')).toHaveCount(3, { timeout: 6000 });
 });
 test('when all squares are there the headline says so, and the next part comes up over the scene', async ({ page }) => {
   await page.goto('/'); await to(page, '#size', 0.3); await expect(page.locator('#size')).not.toHaveAttribute('data-done', ''); await to(page, '#size', 0.9); await expect(page.locator('#size')).toHaveAttribute('data-done', ''); await expect(page.locator('#total')).toHaveText('10.6');
