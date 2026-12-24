@@ -1,7 +1,7 @@
-Licenses of the programs in the guest image of scuba-os 0.1.1
+Licenses of the programs in the guest image of scuba-os 0.1.2
 
-The complete source of the GPL and LGPL parts is in scuba-os-0.1.1-source.tar, at
-https://github.com/scubamount/scuba-os/releases/tag/v0.1.1
+The complete source of the GPL and LGPL parts is in scuba-os-0.1.2-source.tar, at
+https://github.com/scubamount/scuba-os/releases/tag/v0.1.2
 
 ==============================================================================
 brotli-libs 1.2.1-r0
