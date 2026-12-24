@@ -324,7 +324,9 @@ html:not(.js) { scrollbar-width: auto; }
 @media (min-width: 1041px) and (max-width: 1180px) { .bar .live span { display: none; } }
 /* Small and wide: the text ends before the plates begin. */
 @media (min-width: 761px) and (max-width: 1040px) and (min-aspect-ratio: 1/1) { .parts { width: 19.5vw; } .parts h2 { font-size: min(57 * var(--u), 3.55vw); } .parts p { font-size: .9375rem; line-height: 1.5; } }
+@media (min-width: 761px) and (max-width: 1365px) { .ran { min-height: 4.4em; } }  /* the end of the page stays where it is when the counter starts */
 @media (max-width: 1080px) {
+  .floor ul { grid-template-columns: repeat(2, auto); }  /* so that the counter beside it has room for its words */
   .won { grid-template-columns: minmax(0, 1fr); } .rounds { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rounds > li { padding: 20px 14px 24px 0; border: 0; border-top: 1px solid var(--sc-rule); } .rounds > li:nth-child(-n+2) { border-top: 0; } .table li { grid-template-columns: repeat(4, minmax(0, 1fr)); } .tries { grid-column: 2 / -1; margin: 0 13px; } .minutes { grid-template-columns: repeat(4, minmax(0, 1fr)); } .axis { grid-column: 2 / -1; margin: 0 13px; } .clock { background: none; } .race[data-running] .tries::after { content: ""; position: absolute; left: var(--now); top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--sc-text); }
   .head { grid-template-columns: minmax(0, 1fr); } .undo .wrap, .uses .wrap, .job, .ask:has(pre), .ways li { grid-template-columns: minmax(0, 1fr); } .ask pre { grid-area: auto; margin-top: 14px; } .job { grid-template-rows: none; } .calls li { max-height: none; } .kit { grid-template-columns: 1fr 1fr; } .uses .say { position: static; } .undo .slot { justify-self: start; } .ask { order: -2; } .job .seen { order: -1; border-left: 0; border-bottom: 1px solid var(--sc-rule); } .figures { grid-template-columns: 1fr 1fr; }
 }

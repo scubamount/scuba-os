@@ -77,6 +77,16 @@
       ]
     },
     {
+      "id": "scuba-research",
+      "name": "Scuba Research",
+      "meaning": "Magnifier",
+      "geometry": "M9 4h9l5 5v9l-5 5H9l-5-5V9zM21 21l7 7",
+      "headline": [
+        "KNOWS WHEN",
+        "TO STOP."
+      ]
+    },
+    {
       "id": "scuba-cite",
       "name": "Scuba Cite",
       "meaning": "Quotation marks",
