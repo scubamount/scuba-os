@@ -28,15 +28,16 @@ export interface Melt {
   /** Lines hide the screen before the machine changes it, so that nobody sees the restored one too early. */ cover(): Promise<void>;
   /** The lines go back into the picture of now. */ gather(vm: Sandbox): void;
   /** The lines let go, because the picture does not come back. */ clear(): void;
+  /** The scroll shows what the two buttons do: 0 is the whole screen, and 1 the empty one. It never touches the machine, and `take` gives it the picture. */ play(out: number, take: (width: number, height: number) => HTMLCanvasElement | undefined): void;
 }
-/** The screen of the section where the visitor deletes the system. `below` is the first text under it, and the lines that stay end above that. `calm` is true for people who asked for less motion. */
+/** The screen of the section where the visitor deletes the system. `below` is the first text of the next section. The lines that stay end above that, and above the buttons and the words of this section where those stand under the screen. `calm` is true for people who asked for less motion. */
 export function melting(slot: HTMLElement, below: HTMLElement, calm: () => boolean): Melt {
   const LASTS = { run: 1750, gather: 440, clear: 450 }, to = sheet('melt'), layer = document.createElement('canvas'), now = { open: 0, slip: 0, melt: 0, reach: 0, fall: 0, run: 0 }; slot.append(to);
-  let kept: HTMLCanvasElement | undefined, going: keyof typeof LASTS | '' = '', hang = 0, loose = 0, began = 0, from = { ...now }, frame = 0, size = { w: 0, h: 0, width: 0, height: 0, drop: 0, short: 0 };  // hang and loose: how long the short lines are, and how far they have let go
-  const measure = () => { const s = slot.getBoundingClientRect(), gap = below.getBoundingClientRect().top - s.bottom, tail = Math.min(900, gap + (innerWidth < 700 ? 330 : 420)), one = cells(layer, 1, 1).cell, w = 2 * Math.ceil(s.width / one / 2), { cell: c, width, height } = cells(to, w * one, s.height + tail), h = Math.ceil(s.height / c); size = { w, h, width, height, drop: tail / c, short: Math.min(230, gap - 28) / c }; };  // a line is two cells wide, so the width is even
+  let played = 0, kept: HTMLCanvasElement | undefined, going: keyof typeof LASTS | '' = '', hang = 0, loose = 0, began = 0, from = { ...now }, frame = 0, size = { w: 0, h: 0, width: 0, height: 0, drop: 0, short: 0 };  // hang and loose: how long the short lines are, and how far they have let go
+  const measure = () => { const s = slot.getBoundingClientRect(), gap = below.getBoundingClientRect().top - s.bottom, near = Math.min(gap - 28, ...[...slot.closest('section')!.querySelectorAll('button, .result')].map((e) => e.getBoundingClientRect()).filter((b) => b.top > s.bottom - 2 && b.left < s.right && b.right > s.left).map((b) => b.top - s.bottom - 4)), tail = Math.min(900, gap + (innerWidth < 700 ? 330 : 420)), one = cells(layer, 1, 1).cell, w = 2 * Math.ceil(s.width / one / 2), { cell: c, width, height } = cells(to, w * one, s.height + tail), h = Math.ceil(s.height / c); size = { w, h, width, height, drop: tail / c, short: Math.max(0, Math.min(230, near)) / c }; };  // a line is two cells wide, so the width is even
   const take = (vm: Sandbox) => { measure(); kept = shown(vm, size.w, size.h) ?? kept; };
   const paint = () => {
-    const ink = kept && (going || hang) ? pen() : null, { w, h, width, height } = size, all = { width, height, size: [w, h] as [number, number], tone: 1 as const }; to.hidden = !ink; if (!ink || !kept) return;
+    const ink = kept && (going || hang || played) ? pen() : null, { w, h, width, height } = size, all = { width, height, size: [w, h] as [number, number], tone: 1 as const }; to.hidden = !ink; if (!ink || !kept) return;
     if (to.width !== width || to.height !== height) { to.width = width; to.height = height; } const x = to.getContext('2d')!; x.clearRect(0, 0, width, height);
     if (hang) { ink.draw(layer, kept, { ...all, only: 2, drop: size.short, rest: hang, fall: loose, bleed: 0.75 }); x.drawImage(layer, 0, 0); if (!now.open && !now.reach) x.clearRect(0, 0, width, h); }  // at rest they start at the frame, and not on the screen
     if (now.open || now.reach) { ink.draw(layer, kept, { ...all, ...now, drop: size.drop, rest: 0, bleed: 0.6, cover: 0.9, heat: 0.22, seed: 3 }); x.drawImage(layer, 0, 0); }
@@ -55,12 +56,17 @@ export function melting(slot: HTMLElement, below: HTMLElement, calm: () => boole
   const plain = () => { const s = slot.getBoundingClientRect(); return calm() || document.hidden || s.bottom < 0 || s.top > innerHeight || !pen(); }, go = (what: keyof typeof LASTS) => { going = what; from = { ...now }; began = 0; if (plain()) rest(); else frame ||= requestAnimationFrame(tick); paint(); }, whole = { open: 1, slip: 0, melt: 1, reach: 0.5, fall: 0, run: 250 };
   new ResizeObserver(() => { if (hang && !going) { measure(); paint(); } }).observe(slot);
   return {
-    hold: take, run() { if (kept) { measure(); go('run'); } },
+    hold(vm) { this.play(0, () => undefined); take(vm); }, run() { if (kept) { measure(); go('run'); } },
     async cover() {
       if (!kept || (!hang && !going) || plain() || (going && now.open === 1 && !now.fall)) return;  // while the print is whole, it hides the screen already
       cancelAnimationFrame(frame); frame = 0; going = ''; Object.assign(now, whole); paint(); await Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 120))]);
     },
     gather(vm) { if (!hang && !going) return; if (!going) Object.assign(now, whole); hang = 0; take(vm); go('gather'); },
     clear() { if (hang || now.open || going === 'run') go('clear'); },
+    play(out, take) {
+      if (going || hang || (!out && !played)) return; if (!out) { played = 0; Object.assign(now, { open: 0, slip: 0, melt: 0, reach: 0, fall: 0 }); slot.removeAttribute('data-away'); paint(); return; }
+      if (!played) { const s = slot.getBoundingClientRect(), { cell: c, height } = (measure(), cells(to, size.w * cells(layer, 1, 1).cell, innerHeight - s.top + 60)); size.height = height; size.drop = height - size.h; kept = take(size.w, size.h); size.short = c; } if (!kept || !pen()) return; played = out;
+      now.open = part(out, 0, 0.12); now.slip = 1 - part(out, 0, 0.3); now.melt = smooth(part(out, 0.1, 0.72)); now.reach = smooth(part(out, 0.12, 0.8)); now.fall = part(out, 0.6, 1) ** 1.6; now.run = out * 250; slot.toggleAttribute('data-away', now.open === 1); paint();
+    },
   };
 }

@@ -32,9 +32,9 @@ node tools/scripts/climb.ts
 
 Each round asks a model for three new scripts, copies the best machine once for each of them, tests the copies, keeps the fastest right one and deletes the rest. The next round starts from the winner. The model has no tools: it writes scripts, and it hears what happened to them. Claude Haiku 5.5 wrote these.
 
-The climb always ends. The limits of this run: 6 rounds, 15 minutes, 1 dollar, 30 seconds for a script, 128 MB for a machine, no network, and two rounds in a row without a gain.
+The climb always ends. The limits of this run: 6 rounds, 15 minutes, 1 dollar, 30 seconds for a script, 128 MB for a machine, and no network. It also ends when two rounds find nothing faster.
 
-**The result:** from 7,414 ms (7,388 to 7,440) to 81.5 ms (81.2 to 88.0), 91 times faster, in 6 rounds and 10 min 11 s. It used 20 machines and 6 cents. Two rounds in a row brought nothing faster. The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an Apple M4 Pro.
+**The result:** from 7,414 ms (7,388 to 7,440) to 81.5 ms (81.2 to 88.0), 91 times faster, in 6 rounds and 10 min 11 s. It used 20 machines and 6 cents. The last two rounds found nothing faster. The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an Apple M4 Pro.
 
 ~~~~sh
 #!/bin/sh

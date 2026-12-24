@@ -42,20 +42,20 @@ claude mcp add scuba -- "$PWD/scuba" mcp
 
 </details>
 
-This is Claude Code with a real request. The calls, the pictures and the times are from the recording.
+This is Claude Code with a real request. The steps, the pictures and the times are from the recording.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/agent-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/agent-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/agent-phone.webp">
-  <img src="docs/media/agent.webp" width="100%" alt="The request: with only the mouse and the keyboard, write a shopping list in the text editor and save it. Six calls follow: create a machine, look at the screen, three times use the mouse and the keyboard, and check the file with a command. The answer: the list is saved, and a command shows that the file is right.">
+  <img src="docs/media/agent.webp" width="100%" alt="The request: with only the mouse and the keyboard, write a shopping list in the text editor and save it. Five steps follow: start a desktop, open the text editor with a click, type milk, bread and eggs, save the file, and check it with a command. The answer: the list is saved, and a command shows that the file is right.">
 </picture>
 
 **One call copies a running machine.** An agent can try two fixes from the same moment and keep the better one. Here it made a slow script faster:
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/copies-phone.webp">
-  <img src="docs/media/copies.webp" width="100%" alt="The slow script takes 7.52 seconds. After a snapshot there are two copies. The first copy uses awk, takes 0.06 seconds, and is kept. The second copy uses sort, takes 0.40 seconds, and is deleted.">
+  <img src="docs/media/copies.webp" width="100%" alt="The slow script drops the repeated lines of a list and takes 7.5 seconds. Two copies of the computer try two ideas. The first copy remembers each line, takes 0.06 seconds, and is kept. The second copy sorts the list, takes 0.40 seconds, and is deleted.">
 </picture>
 
 A machine has no network until you name a host with `--allow <host>`. [The guide for agents](docs/MCP.md) has the tools, the setup and the limits, and [every call of six sessions](docs/agent-sessions.md) is there to read.
@@ -90,13 +90,13 @@ A snapshot holds the memory and the disk. This is `rm -rf /*` on the live comput
 
 ## From nothing to a desktop
 
-Each bar runs for its measured time. White is Linux up to its shell, and gray is the desktop.
+Each bar takes its real time. White: the command line is ready. Gray: the desktop is open.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/speed-phone-still.webp">
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/speed-still.webp">
   <source media="(max-width: 600px)" srcset="docs/media/speed-phone.webp">
-  <img src="docs/media/speed.webp" width="100%" alt="Time to a desktop. The scuba program: 300 ms. WebKit: 388 ms. Chromium: 422 ms. Firefox: 452 ms.">
+  <img src="docs/media/speed.webp" width="100%" alt="Time to a desktop. On your computer, without a browser: 300 ms. In WebKit: 388 ms. In Chromium: 422 ms. In Firefox: 452 ms.">
 </picture>
 
 Middle of three runs on an Apple M4 Pro, with the files already there. Other computers give other numbers. A first visit also downloads about 7 MB. [Every result, with its range and its method](docs/BENCHMARKS.md).
@@ -113,7 +113,7 @@ Middle of three runs on an Apple M4 Pro, with the files already there. Other com
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/size-phone.webp">
-  <img src="docs/media/size.webp" width="100%" alt="10,629 squares, one for each kilobyte: processor 22.9 KB, page and scripts 24.7 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,717 KB. Together 10.6 MB.">
+  <img src="docs/media/size.webp" width="100%" alt="10,629 squares, one for each kilobyte: processor 22.9 KB, page and scripts 25.0 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,717 KB. Together 10.6 MB.">
 </picture>
 
 ## Put it in your page
@@ -129,7 +129,7 @@ await vm.exec('rm -rf /usr');
 await vm.restore(before.id);
 ```
 
-It is good for tutorials, demos, bug reports and tests that need a clean Linux. The page needs two HTTP headers, COOP and COEP. [docs/DEPLOY.md](docs/DEPLOY.md) has the settings for each host.
+It is good for tutorials, demos, bug reports and tests that need a clean Linux. With the option `onLoaded`, `launch` gets all files first and then waits for you, so the start has no download in it. The page needs two HTTP headers, COOP and COEP. [docs/DEPLOY.md](docs/DEPLOY.md) has the settings for each host.
 
 ## Limits
 

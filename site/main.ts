@@ -1,15 +1,19 @@
 /** The page around the machine: it takes the computer apart as you scroll, and lets you use it, break it and put it back. */
 import { attachInput, createScreen, launch, mac, missingFeatures, type Sandbox } from '../web/src/browser.ts';
+import { chase, glow, hold as holding, stay as staying } from './brand/scene.js';
 import { climbing } from './climb.ts';
 import { type Dots, dots, type Face } from './dots.ts';
 import { hanging, melting } from './drips.ts';
-import { type Place, type Prints, prints } from './print.ts';
+import { copied, part, type Place, type Prints, prints, shown, smooth } from './print.ts';
 import { racing } from './race.ts';
 import { compose, SIZE } from './scene.ts';
+import { adding, dripping, pouring, trying, weighing } from './scenes.ts';
+import { sessions } from './sessions.ts';
 declare const SCALE: number;  // milliseconds across the bars, set by the build
 declare global { interface Window { scuba?: Sandbox } }
 const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector<T>(q)!, $$ = <T extends Element = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];
 const root = document.documentElement; root.classList.add('js'); root.dataset.main = '';
+if (!root.classList.contains('still')) { addEventListener('beforeprint', () => { root.classList.add('still'); $('#chart').classList.remove('wait'); }); addEventListener('afterprint', () => root.classList.remove('still')); }  // on paper nothing holds, and each scene stands there at its end
 const still = root.classList.contains('still'), phone = matchMedia('(max-width: 760px), (max-aspect-ratio: 1/1)'), touch = matchMedia('(pointer: coarse)');
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), win = (p: number, a: number, b: number) => clamp((p - a) / (b - a)), sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const across = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2), mix = (a: number, b: number, t: number) => a + (b - a) * t, count = (n: number) => Math.round(n).toLocaleString('en-US'), short = (ms: number) => (ms < 10 ? ms.toFixed(1) : count(ms));
@@ -20,19 +24,25 @@ const machine = $('#machine'), live = $('#live'), use = $<HTMLButtonElement>('#u
 let vm: Sandbox | undefined, starting: Promise<Sandbox> | undefined, entering: Promise<void> | undefined, detach: (() => void) | undefined, playing: Promise<void> | undefined, canvas: HTMLCanvasElement | undefined;
 let jobs = 0, mine = false, gone = false, onStage = true;  // work of the page in the machine; the visitor has used it; its system is deleted
 const status = (t: string, on = false) => { live.textContent = t; live.toggleAttribute('data-on', on); };
+/** The words beside the closed computer, at the end of the stage. */
+const beside = (text: string, title = 'The comp<span class="sc-open">u</span>ter is back together') => { $('#whole').innerHTML = title; whole.textContent = text; };
 /** A button that is off keeps the keyboard focus, so nobody loses their place. */
 const off = (b: HTMLElement, v: boolean) => { if (v) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); }, isOff = (b: HTMLElement) => b.hasAttribute('aria-disabled');
 /** Gives the keyboard focus to the start button, or to the machine when the button cannot be seen. */
 const seat = () => (use.hidden || getComputedStyle(use).visibility === 'hidden' ? machine : use).focus({ preventScroll: true }); machine.tabIndex = -1;
+/** The machine starts when all its files are here and the page has nothing else to do. */
+const idle = () => new Promise<void>((r) => { if ('requestIdleCallback' in window) requestIdleCallback(() => r(), { timeout: 900 }); else setTimeout(r, 60); });
 /** One machine at a time. After a failure or a stop, the next call starts a new one. */
 function start(): Promise<Sandbox> {
   return starting ??= (async () => {
     const lacks = missingFeatures(); if (lacks.length) { status('This browser cannot run it here'); throw new Error(`This browser lacks ${lacks.join(', ')}.`); }
-    status('Starting Linux'); const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { leave(); machine.removeAttribute('data-live'); runs(false); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; melt.clear(); use.hidden = false; off(back, true); off(wreck, false); };
+    status('Loading Linux'); beside(`It is starting. Then ${touch.matches ? 'it is yours' : 'click it and type'}.`); $('#yours').hidden = false; const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { if (!tries) $('#yours').hidden = true; leave(); machine.removeAttribute('data-live'); runs(false); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; melt.clear(); use.hidden = false; off(back, true); off(wreck, false); beside(`${touch.matches ? 'Tap' : 'Click'} it to start it again.`); };
     try {
-      const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v) }), ms = m.boot_.bootMs; status(`Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: ', in this tab' })); yours(ms);
+      const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v), onLoaded: () => { status('Starting Linux'); return idle(); } }), ms = m.boot_.bootMs, slow = ms > 2 * SCALE; status('Opening its programs'); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
-      await compose(m).catch(() => {}); machine.setAttribute('data-live', ''); runs(true); vm = window.scuba = m; $('#whole').innerHTML = 'It n<span class="sc-open">e</span>ver <span class="sc-open">s</span>topped'; whole.textContent = `The computer kept running while it was in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`; void play(); return m;
+      await compose(m).catch(() => {}); if (!c.isConnected) throw new Error('It stopped.');
+      status(slow ? 'Running' : `Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: slow ? ' in this tab' : ', in this tab' })); machine.setAttribute('data-live', ''); runs(true); vm = window.scuba = m;  // the header, the picture and the text change in one moment
+      beside(`It ran the whole time, even in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`, 'The comp<span class="sc-open">u</span>ter is <span class="sc-open">s</span>till running'); place(); void again(); void play(); return m;
     } catch (e) { drop(); status('The computer did not start. Try again.'); throw e; }
   })();
 }
@@ -65,15 +75,15 @@ machine.addEventListener('click', () => { if (!detach && machine.closest('#slot-
 if (touch.matches) use.textContent = 'Start the computer';
 // The first screen paints first. Then a computer with room for it gets the machine without a click.
 const saves = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-if (!touch.matches && !saves) addEventListener('load', () => setTimeout(() => void start().catch(() => {}), 900));
-else status('Ready to start');
+if (!touch.matches && !saves) addEventListener('load', () => setTimeout(() => void start().catch(() => {}), 250));
+else { status('Ready to start'); beside(`${touch.matches ? 'Tap' : 'Click'} it to start.`); }
 
 // ---- the stage
 const pin = $('.stage .pin'), rig = $('#rig'), intro = $('#intro'), title = $('#intro h1'), side = $('#intro .side'), ORDER = ['screen', 'linux', 'processor', 'memory', 'disk'], plates = ORDER.map((n) => $(`.plate[data-part=${n}]`)), corners = plates.map((p) => p.querySelector('.corner')!), texts = $$('#parts li');
 const NS = 'http://www.w3.org/2000/svg', leads = ORDER.map((n) => { const g = document.createElementNS(NS, 'g'), li = $(`#parts [data-part=${n}]`); g.innerHTML = '<line/><circle r="4"/><text></text><text class="n"></text>'; g.querySelectorAll('text')[0]!.textContent = li.querySelector('h2')!.textContent!.replace('The ', '').replace(/^./, (c) => c.toUpperCase()); g.querySelectorAll('text')[1]!.textContent = li.querySelector('.fact')!.textContent; $('#leads').append(g); return g; });
 // Dotted lines from plate to plate, at the three corners that can be seen, show that the parts belong together.
 const ties = document.createElementNS(NS, 'path'), posts = plates.map((p) => ['a', 'b', 'c'].map((n) => p.appendChild(Object.assign(document.createElement('b'), { className: `post ${n}` })))); $('#leads').prepend(ties);
-let open_ = 0, at = 0, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = false, spare = 1e9;
+let open_ = 0, at = 0, aim = 0, away = true, flat = 0, px = 0, py = 0, tx = 0, ty = 0, out = still ? 1 : 0, frame = 0, last = 0, seen = true, wet = false, spare = 1e9;
 /** Without a graphics processor the crew would stop the page for two seconds, so it stays a still print there. */
 const slow = () => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return true; let name = String(g.getParameter(g.RENDERER)); if (/^WebKit/.test(name)) { const e = g.getExtension('WEBGL_debug_renderer_info'); if (e) name = String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)); } return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name); };
 /** The lines, the prints and the crew each need WebGL, and to make that takes time. So the first screen comes first, and they are made after it, or when somebody gets to them sooner. */
@@ -85,25 +95,32 @@ function shade(): void {
   upper = dots($('#scene'), (c) => rig.after(c), $('#machine img'), () => calm() || !seen, wake); lower = dots(broken, (c) => broken.append(c), $('#slot-undo > img'), () => { const b = broken.getBoundingClientRect(); return calm() || b.bottom < 0 || b.top > innerHeight; }, lay);
   stage.toggleAttribute('data-dots', !!upper); stage.toggleAttribute('data-ready', !upper); if (vm) runs(true); new ResizeObserver(lay).observe(broken); wake();
 }
-const unit = () => (phone.matches ? innerWidth / 390 : Math.min(innerWidth / 1440, innerHeight / 900, 1.333)), progress = (el: HTMLElement) => clamp(-el.getBoundingClientRect().top / Math.max(1, el.offsetHeight - innerHeight));
-const FIRST = 0.24, STEP = 0.128, LAST = 0.9;
+const unit = () => (phone.matches ? innerWidth / 390 : Math.min(innerWidth / 1440, innerHeight / 900, 1.333));
+/** The way through the stage, in windows: where the first part begins, how long each part stands, where the computer closes again, and the end. The change from one part to the next is short. FLING: so many windows a second at most, so nobody goes past a part without seeing it. */
+const FIRST = 0.8, LONG = 1.35, LAST = FIRST + 5 * LONG, END = LAST + 1.1, FLING = 2.8, CHANGES = [[0.12, FIRST + 0.05], ...[1, 2, 3, 4].map((k) => [FIRST + k * LONG - 0.1, FIRST + k * LONG + 0.05]), [LAST - 0.1, LAST + 0.2]] as Array<[number, number]>;
+/** The next part comes up over the end of the stage, and that is no way of its own. */
+const progress = () => END * clamp(-stage.getBoundingClientRect().top / Math.max(1, stage.offsetHeight - innerHeight + Math.min(0, Number.parseFloat(getComputedStyle(stage).marginBottom) || 0)));
+let rested = false, pause: ReturnType<typeof setTimeout> | undefined;
+/** A change that has begun still ends when the scroll rests in the middle of it. */
+const settled = (p: number): number => { const c = rested ? CHANGES.find(([a, b]) => p > a && p < b) : undefined; return c ? (p < mix(c[0], c[1], 0.3) ? c[0] : c[1]) : p; };
 function pose(now: number): void {
   frame = 0; const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now;
-  const p = still ? 0 : progress(stage), ease = (x: number, to: number, tau: number) => { const v = x + (to - x) * (1 - Math.exp(-dt / tau)); return Math.abs(to - v) < 0.0004 ? to : v; };
-  at = ease(at, p, 0.09); flat = ease(flat, detach ? 1 : 0, 0.07); px = ease(px, tx, 0.18); py = ease(py, ty, 0.18);
-  if (detach && !still && p > 0.05 && p < LAST + 0.04) leave();
-  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.05, 0.22)) * (1 - across(win(at, LAST - 0.02, LAST + 0.06))), ending = win(at, LAST, LAST + 0.05); open_ = o; stage.toggleAttribute('data-open', o > 0.3);
-  const w = ORDER.map((_, k) => { const a = FIRST + k * STEP; return still ? 0 : across(win(at, a - 0.03, a + 0.015)) * (1 - across(win(at, a + STEP - 0.03, a + STEP + 0.015))); });
+  const p = still ? 0 : settled(progress()), ease = (x: number, to: number, tau: number) => { const v = x + (to - x) * (1 - Math.exp(-dt / tau)); return Math.abs(to - v) < 0.0004 ? to : v; };
+  at = away || Math.abs(p - aim) > 1.2 ? p : chase(at, p, dt, 1 / FLING); aim = p; away = !seen;  // a jump to another place is no fling, and shows its place at once
+  flat = ease(flat, detach ? 1 : 0, 0.07); px = ease(px, tx, 0.18); py = ease(py, ty, 0.18);
+  if (detach && !still && p > 0.17 && p < LAST + 0.13) leave();
+  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.17, 0.75)) * (1 - across(win(at, LAST - 0.07, LAST + 0.2))), ending = win(at, LAST, LAST + 0.17); open_ = o; stage.toggleAttribute('data-open', o > 0.3);
+  const w = ORDER.map((_, k) => { const a = FIRST + k * LONG; return still ? 0 : across(win(at, a - 0.1, a + 0.05)) * (1 - across(win(at, a + LONG - 0.1, a + LONG + 0.05))); });
   const gap = mix(small ? 7 : 12, small ? 92 : 172, o), lift = small ? 62 : 120, h = plates[0]!.offsetHeight, aside = small ? 5 * u * w.reduce((a, v, i) => a + v * (4 - i), 0) : 0;  // on a phone, the higher the lit part, the more it comes to the right: the stack makes room for it
   const cx = mix(rig.offsetLeft, small ? innerWidth / 2 - aside : Math.min(innerWidth * 0.565, innerWidth - 190 - 434 * u), o), cy = mix(rig.offsetTop, small ? innerHeight * 0.37 : innerHeight * 0.52, o);
   const under = title.offsetTop + title.offsetHeight - 14 * u, used = Math.min(960 / plates[0]!.offsetWidth, small ? 1 : Math.min(1.07, (innerHeight - under - 8) / (h + 8))), down = small ? 0 : flat * Math.max(0, under + used * (h / 2 + 4) - rig.offsetTop);  // in use, the screen stays between the headline and the end of the window
   const up = ending * (!small ? 46 * u : innerWidth > innerHeight ? rig.offsetTop - h / 2 - 84 : 0);  // at the end, the computer comes up beside its text, and in a low window to the header
   const k = (1 - o) * (1 - flat), scale = mix(mix(small ? 0.9 : 0.88, used, flat), small ? 0.68 * Math.min(1, (innerHeight * 0.64 - 60) / (innerWidth * 1.12)) : 0.6, o);  // on a phone, the parts stay above their text
-  const turned = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + down - up}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -38, o)}deg)`; rig.style.transform = turned;
+  const turned = `perspective(${(small ? 1100 : 2600) * u}px) translate3d(${cx - rig.offsetLeft}px, ${cy - rig.offsetTop + down - up}px, 0) scale(${scale}) rotateX(${mix((small ? 9 : 11) * k - py * 3 * k, 56, o)}deg) rotateY(${((small ? -15 : -19) + px * 5) * k}deg) rotateZ(${mix(0, -41 + 6 * win(at, FIRST, LAST), o)}deg)`; rig.style.transform = turned;
   const thick = mix(small ? 320 : 420, small ? 5 : 12, win(o, 0, 0.3)); plates[0]!.style.setProperty('--thick', String(thick));  // the case of the closed computer draws back first, and then its parts come out behind it
   const places: Place[] = []; plates.forEach((el, i) => { let z = (2 - i) * gap; if (o < 1) z = mix(-i * gap, z, o); let y = 0; w.forEach((v, f) => { z += v * (i < f ? lift : i > f ? -lift * 0.7 : 0) - v * (2 - f) * gap * 0.08; if (i === f) y = v * h * 0.34; }); el.style.transform = `translate3d(0, ${y}px, ${z * u}px)`; el.toggleAttribute('data-now', w[i]! > 0.5); const over = Math.max(0, ...w.map((v, f) => (i < f ? v : 0))); el.style.setProperty('--seen', String(1 - over * 0.72)); places.push({ y, z: z * u, bright: 1 - over * 0.72 }); });
   const lit = o > 0.15 && plates[0]!.offsetWidth * scale > 150 ? Math.max(0, w.findIndex((v) => v > 0.5)) : -1, ink = lit < 0 ? print : press(), slips = lit >= 0 && ink?.draw(new DOMMatrix(turned), places, lit, (small ? 5 : 12) * u, u, win(o, 0.5, 0.9), now); if (ink) { if (lit < 0) ink.hide(); stage.toggleAttribute('data-print', lit >= 0 && slips !== undefined); }
-  const gone = still ? 0 : win(at, 0.035, 0.1); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
+  const gone = still ? 0 : win(at, 0.12, 0.34); intro.style.opacity = String(1 - gone); intro.style.transform = gone ? `translateY(${-gone * 60 * u}px)` : ''; intro.style.visibility = gone >= 1 ? 'hidden' : '';
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
   // The lower edge of the case runs: short lines on the closed computer, and they go in while it opens.
   const hung = wet ? k * (1 - win(o, 0, 0.06)) : 0; out = hung < out ? hung : ease(out, hung, 0.24);
@@ -116,31 +133,51 @@ function pose(now: number): void {
   if (seen && (at !== p || flat !== (detach ? 1 : 0) || px !== tx || py !== ty || out !== hung || slips || turning)) wake();
 }
 function wake(): void { if (!frame) { frame = requestAnimationFrame(pose); } }
-watch(stage, (on) => { seen = onStage = on; place(); if (on) { wake(); if (free()) void play(); } else leave(); });
+watch(stage.appendChild(Object.assign(document.createElement('i'), { className: 'open' })), (on) => { seen = onStage = on; place(); if (on) { wake(); if (free()) void play(); } else leave(); });  // the part of the stage that nothing covers
 /** On a phone, the text under the computer goes down a little when the first screen has room for it, so that the lines can hang. */
 function air(): void { side.style.setProperty('--hang', '0px'); if (phone.matches) side.style.setProperty('--hang', `${clamp(pin.clientHeight - side.offsetTop - side.offsetHeight - 20, 0, 64)}px`); }
-addEventListener('resize', () => { $('.sc-crew').style.removeProperty('--n'); air(); wake(); draw(true); });  // brand/crew.js counts the columns of the crew after the layout, and the styles know them before it
+addEventListener('resize', () => { $('.sc-crew').style.removeProperty('--n'); air(); wake(); });  // brand/crew.js counts the columns of the crew after the layout, and the styles know them before it
 if (!still && matchMedia('(hover: hover)').matches) stage.addEventListener('pointermove', (e) => { tx = (e.clientX / innerWidth) * 2 - 1; ty = (e.clientY / innerHeight) * 2 - 1; if (open_ < 1) wake(); }, { passive: true });
 /** The one screen of the one machine moves to the section that needs it, but not while both sections can be seen. */
 function slot(q: string): void { const s = $(q); if (machine.parentElement !== s) { leave(); s.append(machine); } }
 let undoNear = false;
-function place(top = false): void { if (jobs) return; const here = !!machine.closest('#slot-top'); if (here && !top) { if (undoNear && !seen) slot('#slot-undo'); } else if (top || !undoNear) slot('#slot-top'); }
+/** While both can be seen, the other one shows a copy of the screen, so it is one computer that goes from one to the other. */
+const twin = Object.assign(document.createElement('canvas'), { className: 'twin', hidden: true }); twin.setAttribute('aria-hidden', 'true'); let copying = 0, then = 0;
+function mirror(now = 0): void {
+  copying = 0; const d = vm?.display; twin.hidden = !d || !seen || !undoNear; if (twin.hidden || !d) return; copying = requestAnimationFrame(mirror); if (now && now - then < 80) return; then = now;
+  const s = $(machine.closest('#slot-top') ? '#slot-undo' : '#slot-top'), { width: w, height: h } = d; if (twin.parentElement !== s) s.append(twin); if (twin.width !== w || twin.height !== h) { twin.width = w; twin.height = h; }
+  const x = twin.getContext('2d')!, to = x.createImageData(w, h), px = new Uint32Array(to.data.buffer), from = new Uint32Array(d.memory.buffer, d.offset, w * h); for (let i = 0; i < px.length; i++) { const v = from[i]!; px[i] = 0xff000000 | ((v & 255) << 16) | (v & 0xff00) | ((v >> 16) & 255); } x.putImageData(to, 0, 0);
+}
+function place(top = false): void { if (!copying) mirror(); if (jobs) return; const here = !!machine.closest('#slot-top'); if (here && !top) { if (undoNear && !seen) slot('#slot-undo'); } else if (top || !undoNear) slot('#slot-top'); }
 watch($('#undo'), (on) => { undoNear = on; place(); }, { rootMargin: '40% 0px' });
 void Promise.race([document.fonts.ready, sleep(1200)]).then(() => { air(); pose(performance.now()); root.classList.add('go'); shade(); setTimeout(() => { wet = true; wake(); }, still ? 0 : 1500); setTimeout(() => press()?.ready(), 2200); setTimeout(crew, 3000); });  // one after the other, and none of them while the first screen still moves
 watch($('#floor'), (on) => { if (on) crew(); }, { rootMargin: '150% 0px' });
 
 // ---- speed
 const chart = $('#chart'); let k = 1;
-function run(): void { chart.classList.remove('run'); chart.classList.add('hold'); void chart.offsetWidth; chart.classList.add('run'); chart.classList.remove('hold'); }
-if (!still) { chart.classList.add('hold'); watch(chart, (on) => { if (on && chart.classList.contains('hold')) setTimeout(run, 350); }, { threshold: 0.45 }); }
+function run(): void { chart.classList.remove('run'); chart.classList.add('wait'); void chart.offsetWidth; chart.classList.add('run'); chart.classList.remove('wait'); }
+if (!still) { chart.classList.add('wait'); watch(chart, (on) => { if (on && chart.classList.contains('wait')) setTimeout(run, 350); }, { threshold: 0.75 }); }
 $('#again').onclick = run;
+/** The four figures come up to the chart that stands there. Where both fit into the window, they stand together for a while. */
+const stay = $('.stay'), figures = $('.figures'), fits = () => requestAnimationFrame(() => { const a = chart.offsetHeight, b = figures.offsetHeight; stay.style.setProperty('--chart', `${a}px`); stay.style.setProperty('--figures', `${b}px`); stay.toggleAttribute('data-both', $('.bar').offsetHeight + a + b + 54 <= innerHeight); }); for (const e of [chart, figures]) new ResizeObserver(fits).observe(e); addEventListener('resize', fits);
+/** The chart with its headline holds longer than all other scenes. The scroll goes through the rows with the marker, and it ends at the row of the visitor, or at the fastest one when the computer does not run here. */
+const show = $('.show'), desk = $('.desk'), bar = $('.bar');
+holding(show, (p) => { const rows = $$('.lane:not([hidden])'), end = $('#yours').hidden ? rows[0] : rows.at(-1), now = still || p >= 0.66 ? end : rows[Math.floor(win(p, 0.12, 0.66) * rows.length - (p < 0.12 ? 1 : 0))]; for (const e of $$('.lane')) e.toggleAttribute('data-on', e === now); }, { still, pace: 1.2, need: () => stay.getBoundingClientRect().top - desk.getBoundingClientRect().top + chart.offsetHeight + bar.offsetHeight + 40 - innerHeight });
+/** A start in a busy moment says little about a browser. So long before the chart is in the window, a slow one is repeated, twice at most, with a new machine that goes away at once. The bar shows the best of them, and says so. */
+let best = Infinity, tries = 0, close = false, timing = false;
+async function again(): Promise<void> { if (timing) return; timing = true; while (close && vm && !detach && !jobs && !document.hidden && best > SCALE && tries < 3) { await sleep(300); const m = await launch({ mode: 'desktop', ...SIZE, onLoaded: idle }).catch(() => undefined); if (!m) break; m.kill(); yours(m.boot_.bootMs); } timing = false; }
+watch(chart, (on) => { close = on; if (on) void again(); }, { rootMargin: '900% 0px' });
 /** The visitor's own start gets a bar on the same ruler. A slow start makes the ruler longer. */
-function yours(ms: number): void { const li = $('#yours'), top = Math.ceil(ms / SCALE) * SCALE; k = SCALE / top; chart.style.setProperty('--k', String(k)); li.style.setProperty('--desktop', String(ms / SCALE)); li.style.setProperty('--desktop-ms', `${ms}ms`); li.querySelector('b')!.textContent = `${count(ms)} ms`; li.hidden = false; $$('.ruler span').forEach((s, i, l) => { s.textContent = `${(top / 5) * i}${i === l.length - 1 ? ' ms' : ''}`; }); }
+function yours(now: number): void { tries++; best = Math.min(best, now); const ms = best, li = $('#yours'); if (ms > SCALE && tries < 3) return; if (tries > 1) li.querySelector('.who')!.textContent = `In your browser, best of ${tries} starts`; const top = Math.max(SCALE, Math.ceil(ms / 100) * 100); k = SCALE / top; chart.style.setProperty('--k', String(k)); li.style.setProperty('--desktop', String(ms / SCALE)); li.style.setProperty('--desktop-ms', `${ms}ms`); li.querySelector('b mark')!.textContent = `${count(ms)} ms`; li.hidden = false; $$('.ruler span').forEach((s, i, l) => { s.textContent = `${(top / 5) * i}${i === l.length - 1 ? ' ms' : ''}`; }); }
 
 // ---- undo
 const wreck = $<HTMLButtonElement>('#wreck'), back = $<HTMLButtonElement>('#back'), result = $('#result'); let saved = ''; off(back, true); back.disabled = false;
-const melt = melting($('#slot-undo'), $('#speed h2'), calm);
+const melt = melting($('#slot-undo'), $('#uses h2'), calm);
 const heading = () => $('#now').toggleAttribute('data-gone', gone);  // the headline marks the half that can be done now
+const word = $('#slot-undo .word'); let intact: number | boolean = false;  // true, or a place of the scroll: the visitor has just put the system back, and it stays whole until the scroll goes on
+/** While the scene holds, the scroll shows both halves on a print of the screen: it runs down, and it comes back. The computer is back before the hold ends, so a fast scroll sees it too. As soon as the visitor does it, the scene is theirs. */
+const replay = holding($('#undo .hold'), (q) => { if (intact === true) intact = q; else if (intact !== false && Math.abs(q - intact) > 0.02) intact = false; const p = intact === false ? part(q, 0, 0.84) : 1, mine = jobs || gone || saved, back = p > 0.5; melt.play(mine ? 0 : back ? 1 - smooth(part(p, 0.6, 0.84)) : smooth(part(p, 0.1, 0.36)), (w, h) => shown(vm, w, h) ?? copied($<HTMLImageElement>('#slot-undo > img'), w, h)); $('#now').toggleAttribute('data-back', !mine && back && p < 0.93); word.dataset.says = mine || p < 0.24 || p > 0.78 ? '' : back ? 'back' : 'gone'; }, { still, pace: 1, own: 5, stops: [0.385, 0.8] });
+if (!still) { for (const q of ['#undo', '#agents', '#copies', '#climb', '#climb > .hold', '#score', '#tools', '#speed', '#size', '#start', '#floor-edge']) glow($(q)); dripping($('#undo'), '#FF7839', $('#uses .wrap')); }
 /** Opens a terminal of its own: the one on the desktop can be busy with something of the visitor. It covers that one. */
 async function terminal(m: Sandbox): Promise<void> {
   const old = await m.windows(), under = old.find((w) => w.title === 'st'), known = new Set(old.map((w) => w.id)); let w: (typeof old)[number] | undefined;
@@ -150,7 +187,7 @@ async function terminal(m: Sandbox): Promise<void> {
 wreck.onclick = async () => {
   if (isOff(wreck)) return; off(wreck, true); mine = true; leave(); let m: Sandbox | undefined;
   try {
-    if (!vm) result.textContent = 'Starting the computer.'; m = await start(); await playing; slot('#slot-undo'); jobs++;
+    if (!vm) result.textContent = 'Starting the computer.'; m = await start(); await playing; slot('#slot-undo'); jobs++; replay();
     try {
       saved = (await m.snapshot('Before the crash')).id; await terminal(m);
       for (const c of 'rm -rf /*') { await m.type(c); await sleep(still ? 0 : 60); } melt.hold(m); result.textContent = 'Deleting every file.'; await m.type('\n'); await m.waitForIdle({ quietMs: 700, timeoutMs: 30_000 }).catch(() => {}); await m.type('ls\n'); await m.waitForIdle({ quietMs: 200, timeoutMs: 3000 }).catch(() => {});
@@ -162,40 +199,30 @@ wreck.onclick = async () => {
 };
 back.onclick = async () => {
   if (isOff(back)) return; off(back, true); jobs++;
-  try { await melt.cover(); const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
-  jobs--; if (gone && saved && vm) off(back, false); else off(wreck, false); place();  // after a failure, the visitor can try again
+  try { await melt.cover(); const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; intact = true; word.lastElementChild!.textContent = `Back in ${short(r.restoreMs)}\u00a0ms.`; } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
+  jobs--; if (gone && saved && vm) off(back, false); else off(wreck, false); place(); setTimeout(replay, 900);  // after a failure, the visitor can try again. The lines have gathered before the scroll has the scene again
 };
 
 // ---- size
-const size = $('#size'), sheet = $<HTMLCanvasElement>('#squares'), groups = sheet.dataset.squares!.split(' ').map(Number), total = groups.reduce((a, b) => a + b), INK = $$('#bill div').map((d) => getComputedStyle(d).getPropertyValue('--c')), EMPTY = getComputedStyle(size).getPropertyValue('--empty'), WHEN = [[0.02, 0.09], [0.09, 0.16], [0.16, 0.23], [0.25, 0.46], [0.48, 0.86]]; let drawn = -1, near = false;
-function draw(force = false): void {
-  if (!near && !force) return; const p = still ? 1 : clamp((innerHeight * 0.55 - size.getBoundingClientRect().top) / (size.offsetHeight - innerHeight * 0.45)), n = groups.map((g, i) => Math.round(g * win(p, WHEN[i]![0], WHEN[i]![1]))), sum = n.reduce((a, b) => a + b); $$('#bill div').forEach((d, i) => d.toggleAttribute('data-in-now', i < 5 ? p > WHEN[i]![0] || still : sum === total)); if (sum === drawn && !force) return; drawn = sum; $('#total').textContent = (sum / 1000).toFixed(1);
+const size = $('#size'), sheet = $<HTMLCanvasElement>('#squares'), groups = sheet.dataset.squares!.split(' ').map(Number), total = groups.reduce((a, b) => a + b), INK = $$('#bill div').map((d) => getComputedStyle(d).getPropertyValue('--c')), EMPTY = getComputedStyle(size).getPropertyValue('--empty'), WHEN = [[0, 0.05], [0.05, 0.1], [0.1, 0.15], [0.16, 0.3], [0.31, 0.56]], pour = pouring($('.size .pin'), $('.total'), { bleed: 0.62, cover: 0.5 }); let drawn = -1;
+/** p: how far the scene is. The squares come group by group, and the number counts them. Then the headline makes room for two words, and the number runs down over the squares. */
+function fill(p: number): void {
+  const n = groups.map((g, i) => Math.round(g * win(p, WHEN[i]![0]!, WHEN[i]![1]!))), sum = n.reduce((a, b) => a + b); $$('#bill div').forEach((d, i) => d.toggleAttribute('data-in-now', p > WHEN[i]![0]!)); if (!still) { size.toggleAttribute('data-done', p > 0.57); pour(sum === total ? win(p, 0.58, 0.86) : 0, p * 1100); } if (sum === drawn) return; drawn = sum; $('#total').textContent = (sum / 1000).toFixed(1);
   const b = sheet.getBoundingClientRect(), d = Math.min(3, devicePixelRatio), W = Math.round(b.width * d), H = Math.round(b.height * d); if (W < 9 || H < 9) return; if (sheet.width !== W || sheet.height !== H) { sheet.width = W; sheet.height = H; }
   let c = Math.floor(Math.sqrt((W * H) / total)); while (Math.floor(W / c) * Math.floor(H / c) < total) c--; const cols = Math.floor(W / c), g = c > 1 ? Math.max(1, Math.round(c * 0.16)) : 0, x = sheet.getContext('2d')!; x.clearRect(0, 0, W, H);
   let i = 0; const lay = (upto: number, ink: string) => { x.fillStyle = ink; for (; i < upto; i++) x.fillRect((i % cols) * c, Math.floor(i / cols) * c, c - g, c - g); }; let end = 0; groups.forEach((all, j) => { lay(end + n[j]!, INK[j]!); end += all; lay(end, EMPTY); });
 }
-watch(size, (on) => { near = on; draw(true); }, { rootMargin: '50% 0px' });
+const refill = holding(size, fill, { still, pace: 1.8, own: 5, stops: [0.86] }); new ResizeObserver(() => { drawn = -1; refill(); }).observe(sheet);
 
-// ---- agents: one session at a time, one step at a time, and then the next session
-const asked = $$('.job'), tabs = $$<HTMLButtonElement>('.jobs button[aria-pressed]'), pause = $<HTMLButtonElement>('#pause'), session = $('#session'); let job = 0, step = 0, timer = 0, held = false, paused = still, chosen = false;  // chosen: the visitor picked a session, so it stays
-const steps = () => [...asked[job]!.querySelectorAll<HTMLButtonElement>('.calls button')], backs = () => [...asked[job]!.querySelectorAll<HTMLElement>('.back')], ready = (j = job) => { for (const i of asked[j]!.querySelectorAll('img')) i.loading = 'eager'; }, first = () => steps().findIndex((b) => b.hasAttribute('aria-current')); step = first();
-function turn(j: number): void { job = j; tabs.forEach((x, k) => { x.setAttribute('aria-pressed', String(k === j)); }); asked.forEach((x, k) => { x.toggleAttribute('data-on', k === j); }); step = first(); ready(); }
-function show(i: number): void { step = i; steps().forEach((b, j) => { if (i === j) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }); backs().forEach((b, j) => { b.toggleAttribute('data-on', i === j); }); }
-/** After its last step a session makes room for the next one. It repeats when the visitor picked it, or wants less motion. */
-const tick = () => { clearTimeout(timer); const all = steps(), last = step === all.length - 1, next = (job + 1) % asked.length; if (last) ready(next); timer = window.setTimeout(() => { if (!held && !paused && !document.hidden) { if (last && !chosen && !calm() && tabs[0]!.getBoundingClientRect().top > 0) turn(next); show(last ? 0 : step + 1); } tick(); }, last ? 5200 : backs()[step]!.matches('pre') || all[step]!.textContent!.startsWith('act') ? 3000 : 1300); };
-const halt = (v: boolean) => { paused = v; pause.textContent = v ? 'Play' : 'Pause'; }; halt(paused); pause.onclick = () => { halt(!paused); if (!paused) { held = false; chosen = false; show((step + 1) % steps().length); tick(); } };  // the pointer is on the button, and that must not hold the session
-/** The address of the page names the session that the visitor picked, so a link can share it. */
-function pick(id: string): void { chosen = true; turn(asked.findIndex((x) => x.dataset.job === id)); if (!paused) { held = false; show(0); tick(); } history.replaceState(null, '', `#demo-${id}`); }
-function visit(id: string): void { pick(id); session.scrollIntoView(); $(`[data-tab=${id}]`).focus({ preventScroll: true }); held = false; }
-const linked = () => { const id = /^#demo-(\w+)$/.exec(location.hash)?.[1]; if (id && asked.some((x) => x.dataset.job === id)) visit(id); }; addEventListener('hashchange', linked); linked();
-for (const t of tabs) t.onclick = () => pick(t.dataset.tab!);
-for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); visit(a.dataset.job!); });
-asked.forEach((x) => { x.querySelectorAll<HTMLButtonElement>('.calls button').forEach((b, i) => { b.onclick = () => { show(i); halt(true); }; }); });  // a step that the visitor chose stays
-session.addEventListener('pointerenter', () => { held = true; }); session.addEventListener('pointerleave', () => { held = !!session.querySelector(':focus-visible'); }); session.addEventListener('focusin', () => { held = true; }); session.addEventListener('focusout', () => { held = session.matches(':hover'); });  // the pointer and the keyboard each hold it
-watch(session, (on) => { if (on) { ready(); tick(); } else clearTimeout(timer); }, { threshold: 0.3 });
+// ---- agents at work. The address of the page names the session that the visitor picked, so a link can share it.
+const shows = sessions($('#agents'), still), linked = () => { const id = /^#demo-(\w+)$/.exec(location.hash)?.[1]; if (id && shows.has(id) && !history.state?.here) requestAnimationFrame(() => shows.visit(id)); }; addEventListener('hashchange', linked); linked(); staying($$('main > section, main .hold, main .way'));  // an address with the mark was visited before: after a reload and after Back, the browser knows the place
+for (const a of $$<HTMLAnchorElement>('a[data-job]')) a.addEventListener('click', (e) => { e.preventDefault(); shows.visit(a.dataset.job!, true); });
 
-// ---- the climb and the comparison
-climbing($('#climb'), still); racing($('#race'), still);
+// ---- the slow script: two ideas, the climb and the comparison
+trying($('#copies'), still); climbing($('#climb'), still); weighing($('#climb'), still); racing($('#score'), still);
+
+// ---- the tools
+adding($('#tools'), still);
 
 // ---- copy
 for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const code = $(`#${b.dataset.copy}`); try { await navigator.clipboard.writeText(code.textContent!); b.textContent = 'Copied'; } catch { getSelection()!.selectAllChildren(code); b.textContent = 'Selected'; } setTimeout(() => { b.textContent = 'Copy'; }, 1600); };
@@ -204,7 +231,7 @@ for (const b of $$<HTMLButtonElement>('.copy')) b.onclick = async () => { const 
 const command = $('#command'), go = $<HTMLButtonElement>('#run'), answer = $('#answer'), editable = (e: HTMLElement) => { e.setAttribute('contenteditable', 'plaintext-only'); e.spellcheck = false; if (e.contentEditable !== 'plaintext-only') e.contentEditable = 'true'; }; editable(command);
 /** Runs a command and writes its result into a box. Says why when it cannot. */
 async function order(text: string, box: HTMLElement, button: HTMLElement, o: { cwd?: string; first?: (m: Sandbox) => Promise<void> } = {}): Promise<Sandbox | undefined> {
-  off(button, true); box.hidden = false; const why = gone ? 'You deleted the system. Put it back in the section above first.' : jobs ? 'The computer is deleting its files at the moment. Try again when it is done.' : ''; if (why) { box.textContent = why; off(button, false); return undefined; } let began = false; if (!vm) box.textContent = 'Starting the computer.';
+  off(button, true); box.hidden = false; const why = gone ? 'You deleted the system. Put it back first, in the orange part.' : jobs ? 'The computer is deleting its files at the moment. Try again when it is done.' : ''; if (why) { box.textContent = why; off(button, false); return undefined; } let began = false; if (!vm) box.textContent = 'Starting the computer.';
   try { const m = await start(); began = true; await o.first?.(m); const t = performance.now(), r = await m.exec(text, { timeoutMs: 20_000, ...(o.cwd ? { cwd: o.cwd } : {}) }), ms = performance.now() - t, b = document.createElement('b'), out = (r.stdout + r.stderr).trimEnd(); b.textContent = r.timedOut ? 'Stopped after 20 seconds' : `Exit code ${r.exitCode}, in ${short(ms)} ms`; box.replaceChildren(b, out.length > 4000 ? `${out.slice(0, 4000)}\n(cut here)` : out || '(no output)'); return m; }
   catch (e) { box.textContent = vm ? (e as Error).message : began ? 'The computer stopped. Run it again to start a new one.' : 'The computer did not start. Try again.'; return undefined; } finally { off(button, false); }
 }
@@ -221,21 +248,22 @@ lesson.forEach((li, i) => { const b = presses[i]!; b.onclick = async () => {
   } finally { for (const x of presses) off(x, false); }
 }; });
 onEnter(own, () => lesson[2]!.querySelector('button')!.click());
-reset.onclick = async () => { if (isOff(reset) || !origin || presses.some(isOff)) return; if (jobs || gone) { said.hidden = false; said.textContent = 'You deleted the system. Put it back in the section above first.'; return; } off(reset, true); try { if (origin.m !== vm) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
+reset.onclick = async () => { if (isOff(reset) || !origin || presses.some(isOff)) return; if (jobs || gone) { said.hidden = false; said.textContent = 'You deleted the system. Put it back first, in the orange part.'; return; } off(reset, true); try { if (origin.m !== vm) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
 
 // ---- entrances
 if (!still) { const io = new IntersectionObserver((l) => { let i = 0; for (const e of l) if (e.isIntersecting) { (e.target as HTMLElement).style.setProperty('--wait', `${Math.min(4, i++) * 70}ms`); e.target.classList.add('in'); io.unobserve(e.target); } }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 }); for (const el of $$('[data-in]')) io.observe(el); }
 
 // ---- the gauge, and the place in the page
-const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], FLAME = new Set(['undo', 'floor']), links = $$('.nav a, #contents li a'); let pending = 0;
+const gauge = $('#gauge'), rail = $('.gauge .line'), sections = [...$$('main > section'), $('#floor')], FLAME = new Set(['undo', 'floor']), lists = ['.nav a', '#contents li a'].map((q) => $$<HTMLAnchorElement>(q)), STORY = ['copies', 'climb', 'score']; let pending = 0;
 for (const s of sections) if (s.id !== 'top') { const i = document.createElement('i'); i.dataset.for = s.id; rail.prepend(i); }
 function where(): void {
   pending = 0; const max = root.scrollHeight - innerHeight, room = rail.clientHeight - 44; gauge.style.setProperty('--at', `${(scrollY / Math.max(1, max)) * room}px`);
   const middle = sections.findLast((s) => s.getBoundingClientRect().top <= innerHeight / 2) ?? sections[0]!; gauge.style.setProperty('--bar-ink', FLAME.has(middle.id) ? 'var(--sc-on-accent)' : 'var(--sc-text)'); gauge.toggleAttribute('data-end', middle.id === 'floor');  // at the end the weight lies on the crew, so it is white
-  for (const a of links) if (a.getAttribute('href') === `#${middle.id}`) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current');
+  const names = STORY.includes(middle.id) ? ['copies', 'agents'] : [middle.id];  // the slow script is one story, and it belongs to the agents
+  for (const list of lists) { const now = names.map((n) => list.find((a) => a.getAttribute('href') === `#${n}`)).find(Boolean); for (const a of list) if (a === now) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); }
 }
 function marks(): void { const max = Math.max(1, root.scrollHeight - innerHeight), room = rail.clientHeight - 44; for (const i of $$('.gauge .line i[data-for]')) i.style.top = `${22 + Math.min(1, (document.getElementById(i.dataset.for!)!.getBoundingClientRect().top + scrollY) / max) * room}px`; where(); }
-addEventListener('scroll', () => { if (!pending) pending = requestAnimationFrame(() => { where(); draw(); }); if (seen) wake(); }, { passive: true });
+addEventListener('scroll', () => { if (!pending) pending = requestAnimationFrame(where); if (seen) { rested = false; clearTimeout(pause); pause = setTimeout(() => { rested = true; wake(); }, 320); wake(); } }, { passive: true });
 rail.addEventListener('pointerdown', (e) => { const b = rail.getBoundingClientRect(), go = (y: number) => scrollTo({ top: clamp((y - b.top - 22) / (b.height - 44)) * (root.scrollHeight - innerHeight), behavior: 'instant' }); go(e.clientY); rail.setPointerCapture(e.pointerId); const move = (m: PointerEvent) => go(m.clientY); rail.addEventListener('pointermove', move); rail.addEventListener('pointerup', () => rail.removeEventListener('pointermove', move), { once: true }); });
 for (const a of $$('#contents a')) a.addEventListener('click', () => $('#contents').hidePopover());
 new ResizeObserver(marks).observe(document.body);
@@ -243,4 +271,4 @@ new ResizeObserver(marks).observe(document.body);
 // ---- what the machine did
 const ran = $('#ran'), tally = $('#count'); let asking = false, before = 0, latest = 0;  // an undo also takes back the counter of the machine
 async function told(): Promise<void> { if (!vm || asking || document.hidden) return; asking = true; try { const now = (await vm.stats()).instructions; if (now < latest) before += latest - now; latest = now; const n = before + now; tally.textContent = `${count(n)} instructions so far`; ran.innerHTML = `Your computer ran <b>${count(n)}</b> instructions on this visit. Close the tab and it stops.`; } catch { /* it stopped */ } asking = false; }
-let floorSeen = false; watch($('#floor'), (on) => { floorSeen = on; }); setInterval(() => { if (floorSeen || (seen && at > 0.85)) void told(); if (seen && stage.hasAttribute('data-print') && !plates[0]!.hasAttribute('data-now') && print?.fresh()) wake(); }, 400);
+let floorSeen = false; watch($('#floor'), (on) => { floorSeen = on; }); setInterval(() => { if (floorSeen || (seen && at > LAST)) void told(); if (seen && stage.hasAttribute('data-print') && !plates[0]!.hasAttribute('data-now') && print?.fresh()) wake(); }, 400);

@@ -3,7 +3,7 @@
  *   node tools/scripts/climb.ts [--generations 6] [--copies 3] [--dry 2] [--minutes 15] [--usd 1] [--model haiku] [--ideas file.json] [--out site/climb.json]
  * Each generation: ask for new scripts, copy the best machine once for each of them, test the copies with fixed rules, keep the fastest right one, and delete the rest.
  * Each round also times the best script again, next to the new ones, and the end times the slow script again. So a computer that changes its speed cannot make a script look faster.
- * It always ends: after so many generations, minutes or dollars, or when some generations in a row (--dry) bring nothing faster. --ideas takes the scripts from a file and asks no model.
+ * It always ends: after so many generations, minutes or dollars, or when the last few of them (--dry) found nothing faster. --ideas takes the scripts from a file and asks no model.
  * It needs the scuba program, dist/ and, without --ideas, `claude`, signed in. The model gets no tools. It only writes scripts.
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -67,7 +67,7 @@ for (;;) {
   history.push({ from: best.title, best: best.ms, tries, usd: Math.round((usd - paid) * 1e4) / 1e4, seconds: Math.round((performance.now() - t) / 100) / 10 });
   for (const x of tries) if (x !== win) await call('vm_kill', { vm: x.vm }); if (win) { await call('vm_kill', { vm: best.vm }); best = { vm: win.vm, title: win.title, script: win.script, ms: win.ms }; } empty = win ? 0 : empty + 1;
   console.log(`generation ${history.length}: ${tries.map((x) => `${x.title} [${x.verdict}${x.ms.length ? ` ${middle(x.ms)} ms` : ''}] ${x.why}`).join(' | ')}`);
-  if (empty === limits.dry) { why = `${['', 'One generation', 'Two generations', 'Three generations'][empty] ?? `${empty} generations`} in a row brought nothing faster.`; break; }
+  if (empty === limits.dry) { why = `${['', 'The last generation', 'The last two generations', 'The last three generations'][empty] ?? `The last ${empty} generations`} found nothing faster.`; break; }
 }
 
 // ---- the end: the winner in a new machine, with files that no generation has seen

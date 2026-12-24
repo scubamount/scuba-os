@@ -28,7 +28,7 @@ Another MCP client: run the command `scuba mcp` as a local server over standard 
 - Climb: copy the best machine, test new scripts in the copies, keep the winner, repeat. One run made a script {{climbTimes}} times faster in {{climbRounds}} rounds.
 - Test a program with windows, with clicks, keys and pictures.
 - Score agents, or repeat a test, from the same start: {{trialCount}} trials took {{trials}} s.
-- Skip idle time (JavaScript only): a script that sleeps for an hour finished in {{hour}} ms.
+- Skip the waiting: in a machine with `clock: virtual`, a script that sleeps for an hour finished in {{hour}} ms.
 - Do one job in a new machine: `scuba run <command>`.
 - Test a program that was built for 64-bit RISC-V Linux.
 - Put a working Linux in a web page.

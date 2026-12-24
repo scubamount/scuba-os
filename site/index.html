@@ -28,7 +28,7 @@
 <header class="bar">
   <a class="name" href="#top" aria-label="scuba os, to the top">{{badge}}<span>scuba os</span></a>
   <output class="live" id="live">A picture of the computer</output>
-  <nav class="nav" aria-label="Sections"><a href="#uses">Uses</a><a href="#agents">Agents</a><a href="#tools">Tools</a><a href="#undo">Undo</a><a href="#speed">Speed</a><a href="#size">Size</a><a href="#limits">Limits</a></nav>
+  <nav class="nav" aria-label="Sections"><a href="#undo">Undo</a><a href="#uses">Uses</a><a href="#agents">Agents</a><a href="#tools">Tools</a><a href="#speed">Speed</a><a href="#size">Size</a><a href="#limits">Limits</a></nav>
   <a class="act get" href="#start">Get scuba</a>
   <button class="menu" type="button" popovertarget="contents">Menu</button>
 </header>
@@ -38,11 +38,11 @@
   <p>Contents</p>
   <ul>
     <li><a href="#top">Use the computer</a></li>
+    <li><a href="#undo">Break it and undo</a></li>
     <li><a href="#uses">What it is good for</a></li>
     <li><a href="#agents">Agents at work in it</a></li>
-    <li><a href="#copies">Copy a running machine</a></li>
+    <li><a href="#copies">Copy a running computer</a></li>
     <li><a href="#tools">The twelve tools</a></li>
-    <li><a href="#undo">Break it and undo</a></li>
     <li><a href="#speed">How fast it starts</a></li>
     <li><a href="#size">What is in {{all}} MB</a></li>
     <li><a href="#start">Get scuba</a></li>
@@ -76,14 +76,26 @@
     </div>
     <img class="apart" src="assets/apart.webp" width="1440" height="900" alt="The computer taken apart, from top to bottom: screen, Linux, processor, memory and disk." loading="lazy" decoding="async">
     <ol class="parts" id="parts">
-      <li data-part="screen"><h2>The screen</h2><p>960 by 640 pixels. The browser draws it on its own thread, so a busy page cannot slow the computer.</p><p class="fact">960 x 640</p></li>
-      <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. <span class="lit">The plate shows its boot log.</span></p><p class="fact">{{linux}} KB</p></li>
-      <li data-part="processor"><h2>The processor</h2><p>A RISC-V machine in C++, compiled to WebAssembly. <span class="lit">Each dot on the lit plate is one byte you download.</span></p><p class="fact">{{core}} KB</p></li>
-      <li data-part="memory"><h2>The memory</h2><p>128 MB in {{pagesAll}} pages. The bright ones are in use with this desktop open: {{pagesUsed}} of them.</p><p class="fact">128 MB</p></li>
-      <li data-part="disk"><h2>The disk</h2><p>{{diskMb}} MB of programs in {{pieces}} pieces. The browser loads a piece when a program first reads it. The desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB packed</p></li>
-      <li data-part="all"><h2 id="whole">In one piece again</h2><p id="whole-text">Start the computer and type something.</p><p class="fact" id="count"></p></li>
+      <li data-part="screen"><h2>The screen</h2><p>The browser draws it apart from the page, so a busy page cannot slow it down.</p><p class="fact">960 x 640</p></li>
+      <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. <span class="lit">The orange sheet shows how it starts.</span></p><p class="fact">{{linux}} KB</p></li>
+      <li data-part="processor"><h2>The processor</h2><p>A RISC-V processor in C++, compiled to WebAssembly. <span class="lit">Each dot is one byte of it.</span></p><p class="fact">{{core}} KB</p></li>
+      <li data-part="memory"><h2>The memory</h2><p><span class="lit">Each bright square is in use.</span> This desktop needs {{memoryUsed}} of the 128 MB.</p><p class="fact">128 MB</p></li>
+      <li data-part="disk"><h2>The disk</h2><p>All programs, in {{pieces}} pieces. The browser loads a piece when a program first reads it. This desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB</p></li>
+      <li data-part="all"><h2 id="whole">The computer is back together</h2><p id="whole-text">Click it to start.</p><p class="fact" id="count"></p></li>
     </ol>
   </div>
+</section>
+
+<section class="undo" id="undo" data-ask="use">
+  <div class="hold"><div class="pin"><div class="wrap">
+    <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
+    <div class="say">
+      <p class="lead" data-in><span class="shows">Scrolling only shows it. </span>The button deletes the whole system on this computer. Then you put it back.</p><noscript><p class="lead">An agent can delete the whole system, then put it back in {{restore}}&nbsp;ms.</p></noscript>
+      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
+      <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
+    </div>
+    <div class="slot" id="slot-undo" data-moment="undo"><img src="assets/poster.webp" width="960" height="640" alt="" loading="lazy" decoding="async"><p class="word" aria-hidden="true"><span>Gone.</span><span>Back in {{restore}}&nbsp;ms.</span></p></div>
+  </div></div></div>
 </section>
 
 <section class="uses" id="uses" data-ask="use">
@@ -93,18 +105,18 @@
       <p class="lead" data-in>Twelve jobs, for your agent or for you.</p>
     </div>
     <ul>
-      <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in a machine of its own.</p><a href="#agents" data-job="sh">See it test a script</a></li>
-      <li data-in><h3>Break things on purpose</h3><p>Take a snapshot, try <code>rm -rf</code>, and go back in {{restore}}&nbsp;ms.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
-      <li data-in><h3>Keep a bug as it happened</h3><p>Take a snapshot of the broken machine, and fix a copy. The original stays broken.</p><a href="#agents" data-job="bug">See it fix a backup</a></li>
-      <li data-in><h3>Look inside an installer</h3><p>Find each file that a script makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
-      <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two machines, and keep the winner.</p><a href="#copies">See both copies</a></li>
-      <li data-in><h3>Let it climb</h3><p>Keep the best script, copy its machine, and try again until nothing gets faster.</p><a href="#climb">See every round</a></li>
-      <li data-in><h3>Test a program with windows</h3><p>The agent clicks, types and looks at the screen.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
-      <li data-in><h3>Score an agent fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from the same state.</p><a href="#score">See {{scoreAgents}} agents</a></li>
-      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in {{hour}}&nbsp;ms.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See the clock option</a></li>
-      <li data-in><h3>Do one job, then throw it away</h3><p>Ten new machines, all at once, in {{ten}}&nbsp;s.</p><a href="#start">Get the command</a></li>
-      <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in {{riscv}}&nbsp;s, with the start of the machine.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See the two commands</a></li>
-      <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. Visitors install nothing.</p><a href="#lesson">Take the lesson</a></li>
+      <li data-in><h3>Let an agent work freely</h3><p>It runs commands and edits files in <mark>a computer of its own</mark>.</p><a href="#agents" data-job="sh">See it test a script</a></li>
+      <li data-in><h3>Break things on purpose</h3><p>Take a snapshot, try <code>rm -rf</code>, and <mark>go back in {{restore}}&nbsp;ms</mark>.</p><a href="#agents" data-job="risk">See it delete /usr</a></li>
+      <li data-in><h3>Keep a bug as it happened</h3><p>Take a snapshot of the broken computer, and <mark>fix a copy</mark>. The original stays broken.</p><a href="#agents" data-job="bug">See it fix a backup</a></li>
+      <li data-in><h3>Look inside an installer</h3><p>Find <mark>each file</mark> that a script makes, changes or deletes.</p><a href="#agents" data-job="audit">See it find two bad lines</a></li>
+      <li data-in><h3>Compare two fixes</h3><p>Copy one snapshot into two computers, and <mark>keep the winner</mark>.</p><a href="#copies">See both copies</a></li>
+      <li data-in><h3>Make a script faster</h3><p>Try three ideas, <mark>keep the best</mark>, and try again from there.</p><a href="#climb">See every round</a></li>
+      <li data-in><h3>Test a desktop app</h3><p>The agent looks at the screen, <mark>clicks and types</mark>.</p><a href="#agents" data-job="gui">See it use an editor</a></li>
+      <li data-in><h3>Score an agent fairly</h3><p>{{trialCount}} trials in {{trials}}&nbsp;s, and each one starts from <mark>the same state</mark>.</p><a href="#score">See {{scoreAgents}} agents</a></li>
+      <li data-in><h3>Skip the waiting</h3><p>A script that sleeps for an hour is done in <mark>{{hour}}&nbsp;ms</mark>.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#skip-the-waiting">See the clock option</a></li>
+      <li data-in><h3>Do one job, then throw it away</h3><p>Ten new computers start together in <mark>{{ten}}&nbsp;s</mark>.</p><a href="#start">Get the command</a></li>
+      <li data-in><h3>Try a RISC-V build</h3><p>A Go program ran in <mark>{{riscv}}&nbsp;s</mark>. That includes the start of Linux.</p><a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md#try-a-risc-v-build">See the two commands</a></li>
+      <li data-in><h3>Put Linux in a web page</h3><p>For demos, lessons and manuals. <mark>Visitors install nothing.</mark></p><a href="#lesson">Take the lesson</a></li>
     </ul>
   </div>
 </section>
@@ -113,64 +125,72 @@
   <div class="wrap">
     <div class="head">
       <h2 data-in>Give your agent a computer it can break</h2>
-      <p class="lead" data-in>Watch Claude Code work in it, over MCP. These are real sessions, with each call and its time.</p>
-    </div>
-    <div class="session" id="session" data-in>
-      <div class="jobs">{{tabs}}<button type="button" class="link" id="pause">Pause</button></div>
-{{jobs}}
+      <p class="lead" data-in>You ask, and Claude Code does the job in a computer of its own. These are five <mark>real sessions</mark>, with their real times. Long output is shortened. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Read every call</a></p>
     </div>
   </div>
+  <div class="hold" id="session"><div class="pin"><div class="wrap">
+    <div class="jobs" data-leaves>{{tabs}}</div>
+{{jobs}}
+  </div></div></div>
 </section>
 
 <section class="copies" id="copies" data-ask="use">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-in>Try two ideas from the same moment</h2>
-      <p class="lead" data-in>One call copies a running machine. This agent must speed up a slow script, so it tries a different idea in each copy and keeps the faster one.</p>
+  <div class="hold"><div class="pin"><div class="wrap">
+    <div class="turns" data-leaves>
+      <div class="head"><h2>A new job: this script is too slow</h2><p class="lead">It copies a list without the repeats. For each line, it searches everything it has kept so far. 3,000 lines take <mark>{{slowHere}} seconds</mark>.</p></div>
+      <div class="head"><h3 class="h2">Try two ideas at once</h3><p class="lead">The agent saves the running computer and starts <mark>two copies</mark> of it. Each copy tries another idea. The slower one gets deleted.</p></div>
     </div>
-    <div class="split" data-in>
-      <div class="origin"><h3>The slow script</h3><pre>while read -r l; do
+    <div class="split">
+      <div class="origin"><h3>The list</h3>
+        <ol class="list" aria-hidden="true"><li>milk</li><li>bread</li><li data-again>milk</li><li>eggs</li><li data-again>bread</li><li>tea</li><li data-again>milk</li><li data-again>eggs</li><li>rice</li></ol>
+        <p class="time">{{slowHere}} s</p>
+        <h3 class="of-code">The script</h3>
+        <pre class="dim" tabindex="0">while read -r l; do
   grep -qxF "$l" out.txt ||
     echo "$l" &gt;&gt; out.txt
-done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a snapshot, in {{snapTime}}.</p></div>
+done &lt; in.txt</pre></div>
+      <p class="huge" aria-hidden="true"><b data-s="{{slowHere}}">{{slowHere}}</b> s</p>
       <i class="fork" aria-hidden="true"></i>
-      <div class="branch kept"><h3>First copy</h3><p>Running in {{copyA}}</p><pre>awk '!seen[$0]++' in.txt</pre><p class="time">{{timeA}} s</p><p class="end">Same output on this file. Kept.</p></div>
-      <div class="branch lost-one"><h3>Second copy</h3><p>Running in {{copyB}}</p><pre>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</pre><p class="time">{{timeB}} s</p><p class="end">Same output on this file. Deleted.</p></div>
+      <div class="branch kept"><h3>First copy</h3><p class="idea">Remember each line instead of searching.</p><p class="time">{{timeA}} s</p><p class="end">The same answer on this list. Kept.</p><p class="dim">Ready in {{copyA}} <code>awk '!seen[$0]++' in.txt</code></p></div>
+      <div class="branch lost-one"><h3>Second copy</h3><p class="idea">Sort the list, so that repeats stand together.</p><p class="time">{{timeB}} s</p><p class="end">The same answer, but slower. Deleted.</p><p class="dim">Ready in {{copyB}} <code>cat -n in.txt | sort -s -u ... | sort -n | cut -f2-</code></p></div>
     </div>
-    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Read every call of this session, and of the others</a></p>
-  </div>
+    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/agent-sessions.md">Read the whole session</a></p>
+  </div></div></div>
 </section>
 
 <section class="climb" id="climb" data-ask="use">
-  <div class="wrap">
-    <div class="head">
-      <h2 data-in>Keep the winner, go again</h2>
-      <p class="lead" data-in>Each round copies the best machine and tries {{climbCopies}} new scripts, one in each copy. The test stays outside, so no script can change it. Fast but wrong is out.</p>
-    </div>
-  </div>
   <div class="way">
     <div class="pin"><div class="wrap board">
+      <div class="head told">
+        <h2><span>Fast, but wrong.</span> <span>Go again.</span></h2>
+        <p class="h2 sure" aria-hidden="true" hidden><span>Fast, and right.</span> <span>Keep it.</span></p>
+        <p class="lead">The {{timeA}} s script fails a harder test: it gets spaces wrong. So we start again. <span>In each round an AI model writes {{climbCopies}} new scripts. Each runs in <mark>its own copy</mark> of the computer.</span> The fastest right one starts the next round.</p>
+      </div>
+      <p class="rule">{{climbRoundsBig}} rounds. <span>The fastest right script stays.</span></p>
       {{stairs}}
       <ol class="rounds">
-        <li><h3>Start</h3><ul><li><b>The slow script from above</b><span>Its answers are the test.</span></li><li class="out"><b>The quick one from above</b><span>Out. Wrong on a line that starts with a space.</span></li></ul></li>
+        <li><h3>Start</h3><p class="idea">The slow script</p><p class="key" role="list"><span role="listitem" data-end="kept">Kept</span><span role="listitem" data-end="right">Right, not faster</span><span role="listitem" data-end="wrong">Wrong answer</span></p></li>
 {{rounds}}
+        <li class="sum" data-step="2"><h3>The result</h3><p class="idea" data-won>{{climbTimes}}x faster after {{climbWon}} rounds</p><p class="why">{{climbEnd}}</p></li>
       </ol>
     </div></div>
   </div>
-  <div class="wrap">
+  <div class="hold"><div class="pin"><div class="wrap">
     <div class="won">
-      <p class="gain" data-in><b>{{climbTimes}}</b> times faster in {{climbRounds}} rounds, {{climbSeconds}} and {{climbCost}}. {{climbWhy}}</p>
-      <div class="origin" data-in><h3>{{climbTitle}}</h3><pre tabindex="0">{{climbScript}}</pre></div>
+      <div class="was"><h3>Before</h3><p class="time">{{slow}} s</p><canvas data-n="{{climbTimes}}" role="img" aria-label="{{climbTimes}} squares, one for each {{fast}} seconds"></canvas></div>
+      <div class="now"><h3>After</h3><p class="time">{{fast}} s</p><canvas data-n="1" role="img" aria-label="One square"></canvas></div>
+      <p class="gain">The answer is the same. The AI model wrote {{climbTried}} scripts in {{climbMinutes}}, for <mark>{{climbCost}}</mark>.</p>
     </div>
-    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#hill-climb">Read every script, its test and its limits</a></p>
-  </div>
+    <details class="peek"><summary>See the script that won</summary><pre class="dim" tabindex="0">{{climbScript}}</pre></details>
+    <p class="source"><a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#hill-climb">Read every script, the test and its limits</a></p>
+  </div></div></div>
 </section>
 
 <section class="score" id="score" data-ask="use">
-  <div class="wrap">
-    <div class="head">
+  <div class="hold"><div class="pin"><div class="wrap">
+    <div class="head" data-leaves>
       <h2 data-in>Same job, same start</h2>
-      <p class="lead" data-in>Score agents fairly. Each of these {{scoreMachines}} tries got its own copy of one snapshot, and the same test judged its script.</p>
+      <p class="lead" data-in>{{scoreAgentsBig}} AI models get the slow script, {{scoreTries}} times each. Every try starts from <mark>the same snapshot</mark>. One square is one finished try.</p>
     </div>
     <div class="race" id="race" data-last="{{scoreLast}}">
       <ol class="table">
@@ -179,60 +199,50 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
       <div class="minutes" aria-hidden="true"><div class="axis">{{scoreMinutes}}</div></div>
       <div class="clock" aria-hidden="true"><b></b></div>
     </div>
-    <p class="source">Middle of {{scoreTries}} tries. The job: write a script that is at least {{scoreTimes}} times faster and gives exactly the same answer. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#same-job-same-start">Read the job and every script</a></p>
-  </div>
+    <p class="source">The job: at least {{scoreTimes}} times faster, with exactly the same answer. Time, calls and cost are the middle of {{scoreTries}} tries. That is too few to rank the models. It shows how to compare them. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/experiments.md#same-job-same-start">Read the job and every script</a></p>
+  </div></div></div>
 </section>
 
 <section class="tools" id="tools" data-ask="ease">
-  <div class="wrap">
-    <div class="head">
+  <div class="hold"><div class="pin"><div class="wrap">
+    <div class="head" data-leaves>
       <h2 data-in>Twelve tools, one line to add them</h2>
-      <p class="lead" data-in>This line is for Claude Code. Other MCP clients run <code>scuba mcp</code>. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Read the agent guide</a></p>
+      <p class="lead" data-in>First <a href="#start">get the program</a>. Then this line adds it to Claude Code. Other MCP clients run <code>scuba mcp</code>. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/MCP.md">Read the agent guide</a></p>
     </div>
-    <p class="line" data-in><code id="c5">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c5">Copy</button></p>
-    <div class="kit" data-in>
+    <p class="line" data-in><code id="c5"><span class="typed">claude mcp add scuba -- "$PWD/scuba" mcp</span></code><button type="button" class="copy" data-copy="c5">Copy</button></p>
+    <div class="kit">
 {{tools}}
     </div>
-    <ul class="notes" data-in>
-      <li><b>No network</b> until you name the hosts that a machine may reach.</li>
-      <li><b>{{memory}} MB</b> of memory for a machine with its desktop open. There is no browser behind it.</li>
-      <li><b>8 machines</b> at the same time, or more if you allow it.</li>
+    <ul class="notes">
+      <li><b><mark>No network</mark></b> until you name the hosts that a computer may reach.</li>
+      <li><b><mark>{{memory}} MB</mark></b> of memory for a computer with its desktop open. It does not need a browser.</li>
+      <li><b><mark>8 computers</mark></b> at the same time, or more if you allow it.</li>
     </ul>
-  </div>
-</section>
-
-<section class="undo" id="undo" data-ask="use">
-  <div class="wrap">
-    <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
-    <div class="say">
-      <p class="lead" data-in>This is the computer from the top of the page. Delete its whole system, then go back to the moment before.</p>
-      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
-      <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
-    </div>
-    <div class="slot" id="slot-undo" data-moment="undo"><img src="assets/poster.webp" width="960" height="640" alt="" loading="lazy" decoding="async"></div>
-  </div>
+  </div></div></div>
 </section>
 
 <section class="speed" id="speed" data-ask="speed">
   <div class="wrap">
+    <div class="show"><div class="desk pin">
     <div class="head">
       <h2 data-in>From nothing to a desktop, at true speed</h2>
-      <p class="lead" data-in>Each bar runs for its measured time. White is Linux up to its shell, and gray is the desktop.</p>
+      <p class="lead" data-in>How long until Linux is there? White: the command line is ready. Gray: the desktop is open. Each bar takes its real time.</p>
     </div>
-    <div class="chart" id="chart" data-in>
+    <div class="stay"><div class="chart" id="chart" data-in>
       <ol class="lanes">
 {{lanes}}
-        <li class="lane yours" id="yours" hidden><span class="who">Your browser, today</span><span class="track"><i class="to-desktop"></i></span><span class="when"><b></b></span></li>
+        <li class="lane yours" id="yours" hidden><span class="who">In your browser, now</span><span class="track"><i class="to-desktop"></i></span><span class="when"><b><mark>measuring</mark></b></span></li>
       </ol>
       <p class="ruler" aria-hidden="true"><span>0</span><span>100</span><span>200</span><span>300</span><span>400</span><span>500 ms</span></p>
       <p class="acts"><button type="button" class="quiet" id="again">Run the bars again</button></p>
     </div>
-    <dl class="figures" data-in>
+    <dl class="figures">
       <div><dt>Go back to a snapshot</dt><dd>{{restore}} <span>ms</span></dd></div>
       <div><dt>Take a snapshot</dt><dd>{{snapshot}} <span>ms</span></dd></div>
       <div><dt>Key press to letter on screen</dt><dd>{{key}} <span>ms</span></dd></div>
-      <div><dt>First visit, page open to desktop, no network delay</dt><dd>{{open}} <span>ms</span></dd></div>
-    </dl>
+      <div><dt>From opening this page to the desktop, network not counted</dt><dd>{{open}} <span>ms</span></dd></div>
+    </dl></div>
+    </div></div>
     <p class="source">Middle of three runs on an Apple M4 Pro. The four figures are from Chromium. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/BENCHMARKS.md">Every result, with its range</a></p>
   </div>
 </section>
@@ -241,7 +251,8 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="pin">
     <div class="wrap">
       <h2><span>One square for each kilobyte</span> <span>of the computer</span></h2>
-      <p class="total"><b id="total">{{all}}</b> MB</p>
+      <p class="that" id="that" aria-hidden="true"><span>That’s it.</span></p>
+      <p class="total" role="img" aria-label="{{all}} MB"><b id="total">{{all}}</b> MB</p>
       <dl class="bill" id="bill">
         <div data-group="0"><dt>Processor</dt><dd>{{core}} KB</dd></div>
         <div data-group="1"><dt>Page and its scripts</dt><dd>{{page}} KB</dd></div>
@@ -258,13 +269,13 @@ done &lt; in.txt</pre><p class="time">{{slowTime}} s</p><p>3,000 lines. Then a s
   <div class="wrap">
     <h2 data-in>One line to start</h2>
     <ol class="ways">
-      <li data-in><div><h3>Get the program</h3><p>One file, with the guest inside. For macOS on Apple silicon, or Linux on x86-64.</p></div><p class="line"><code id="c1">curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz</code><button type="button" class="copy" data-copy="c1">Copy</button></p></li>
+      <li data-in><div><h3>Get the program</h3><p><mark>One file</mark>. Linux is inside. For macOS on Apple silicon, or Linux on x86-64.</p></div><p class="line"><code id="c1">curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba-$(uname -s)-$(uname -m).tar.gz | tar xz</code><button type="button" class="copy" data-copy="c1">Copy</button></p></li>
       <li data-in><div><h3>Give it to an agent</h3><p>For Claude Code. Other MCP clients run <code>scuba mcp</code>.</p></div><p class="line"><code id="c2">claude mcp add scuba -- "$PWD/scuba" mcp</code><button type="button" class="copy" data-copy="c2">Copy</button></p></li>
-      <li data-in><div><h3>Run one command</h3><p>A fresh machine each time, gone in {{run}} ms.</p></div><p class="line"><code id="c3">./scuba run uname -a</code><button type="button" class="copy" data-copy="c3">Copy</button></p></li>
-      <li data-in><div><h3>Put it in your page</h3><p>The same machine, from JavaScript. Change the command and run it here.</p></div><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
+      <li data-in><div><h3>Run one command</h3><p>A fresh computer each time, <mark>gone in {{run}}&nbsp;ms</mark>.</p></div><p class="line"><code id="c3">./scuba run uname -a</code><button type="button" class="copy" data-copy="c3">Copy</button></p></li>
+      <li data-in><div><h3>Put it in your page</h3><p>The same computer, from JavaScript. Change the command and <mark>run it here</mark>.</p></div><div class="line" id="try" data-moment="run"><code id="c4">const vm = await launch({ mode: 'desktop' });
 createScreen(canvas).attach(vm);
 await vm.exec('<span id="command" role="textbox" aria-label="Command to run in the computer">uname -a</span>');</code><button type="button" class="copy" data-copy="c4">Copy</button><button type="button" class="copy go-run" id="run">Run</button><output class="answer-box" id="answer" hidden></output></div></li>
-      <li data-in id="lesson"><div><h3>Put a lesson around it</h3><p>Your reader tries each step in a real computer. This one is the computer of this page, and a reset takes all of it back to the first step.</p></div><div class="lesson">
+      <li data-in id="lesson"><div><h3>Make a lesson</h3><p>Your reader types into <mark>a real computer</mark>. Try it here. Reset takes you back to step one.</p></div><div class="lesson">
         <ol>
           <li data-in><p>Read a list.</p><div class="line"><code>cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
           <li data-in><p>Change rice to bread.</p><div class="line"><code>sed -i 's/rice/bread/' shop.txt; cat shop.txt</code><button type="button" class="copy go-run">Run</button></div></li>
@@ -273,7 +284,7 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
         <output class="answer-box" id="said" hidden></output>
         <p class="acts"><button type="button" class="quiet" id="reset" disabled>Reset the computer</button></p>
       </div></li>
-      <li data-in><div><h3>Open it in a tab</h3><p>Nothing to install. It runs in this browser.</p></div><p class="line"><a class="quiet" href="computer/">Open the computer</a></p></li>
+      <li data-in><div><h3>Open it in a tab</h3><p><mark>Nothing to install.</mark> It runs in this browser.</p></div><p class="line"><a class="quiet" href="computer/">Open the computer</a></p></li>
     </ol>
   </div>
 </section>
@@ -282,19 +293,19 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
   <div class="wrap">
     <h2 data-in>Limits</h2>
     <dl>
-      <div data-in><dt>Speed</dt><dd>One processor core, about {{mips}} million instructions a second in a shell loop. Right for scripts, tests and small tools. Use your own computer for video and large builds.</dd></div>
-      <div data-in><dt>Network</dt><dd>Off. With the program, you name the hosts that a machine may reach.</dd></div>
-      <div data-in><dt>Files</dt><dd>A machine ends with its tab or its program, so copy out what you want to keep. In a browser, parts of its disk can stay in storage until your next visit.</dd></div>
-      <div data-in><dt>Security</dt><dd>Do not rely on it alone to contain hostile code. The security review of the program is not finished.</dd></div>
-      <div data-in><dt>Browsers</dt><dd>Tested in Chromium, Firefox and WebKit. Not tested in Safari itself.</dd></div>
+      <div data-in><dt>Speed</dt><dd><mark>One processor core</mark>, about {{mips}} million instructions a second in a shell loop. Right for scripts, tests and small tools. Use your own computer for video and large builds.</dd></div>
+      <div data-in><dt>Network</dt><dd><mark>Off.</mark> With the program, you name the hosts that a computer may reach.</dd></div>
+      <div data-in><dt>Files</dt><dd>Close the tab or the program, and the computer is gone. <mark>Copy out</mark> what you want to keep. In a browser, what it wrote to its disk can stay in storage until your next visit.</dd></div>
+      <div data-in><dt>Security</dt><dd><mark>Do not rely on it alone</mark> to contain hostile code. The security review of the program is not finished.</dd></div>
+      <div data-in><dt>Browsers</dt><dd>Tested in Chromium, Firefox and WebKit. <mark>Not tested in Safari</mark> itself.</dd></div>
     </dl>
   </div>
 </section>
 </main>
-
+<div class="edge sc-stop" id="floor-edge" aria-hidden="true"></div>
 <footer class="floor sc-end sc-stop" id="floor">
   <div class="wrap">
-    <p class="ran" id="ran">Close this tab and the computer stops.</p>
+    <p class="ran" id="ran">A whole computer, in one page.</p>
     <ul>
       <li><a href="https://github.com/scubamount/scuba-os">Source on GitHub</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/releases">Releases</a></li>

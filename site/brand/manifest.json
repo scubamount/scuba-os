@@ -117,6 +117,16 @@
       ]
     },
     {
+      "id": "scuba-decide",
+      "name": "Scuba Decide",
+      "meaning": "Fork in the road",
+      "geometry": "M16 28V17L6 7M16 17L26 7M5 14V6h8M27 14V6h-8",
+      "headline": [
+        "YES, NO,",
+        "OR ASK YOU."
+      ]
+    },
+    {
       "id": "scuba-tank",
       "name": "Scuba Tank",
       "meaning": "Air tank",

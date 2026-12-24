@@ -44,7 +44,7 @@ export interface Dots {
 export function dots(host: HTMLElement, put: (print: HTMLCanvasElement) => void, poster: HTMLImageElement, calm: () => boolean, again: () => void): Dots | undefined {
   // Some browsers answer with noise when a page reads a canvas back. An empty canvas reads as zeros, or the picture stays as it is.
   if (blank(8, 8)[1].getImageData(0, 0, 8, 8).data.some(Boolean)) return undefined;
-  const to = sheet('dots'), over = sheet('dots'), x = to.getContext('2d')!, kept = document.createElement('canvas'); put(over); put(to); if (!poster.naturalWidth) poster.addEventListener('load', again, { once: true });
+  const to = sheet('dots'), over = sheet('dots'), x = to.getContext('2d')!, kept = document.createElement('canvas'); put(over); put(to); if (!poster.complete || !poster.naturalWidth) poster.addEventListener('load', again, { once: true });  // a picture that is half there has its size already
   let off = true, since = -1e9, seed = 1, whole = false, of: Samples = { width: 0, height: 0, soft: new Uint8Array(0), sharp: new Uint16Array(0) };
   const spot = (u: number, v: number) => Math.floor(v * of.height) * of.width + Math.floor(u * of.width);
   /** The print falls apart into lines, and behind them is the true screen. */

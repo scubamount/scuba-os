@@ -23,20 +23,36 @@ const named = (id: string) => { const m = /^claude-([a-z]+)-(\d+)-(\d+)/.exec(id
 const slow = mid(climb.start.again), up = (ms: number) => slow / ms, times = (ms: number) => n0(up(ms));
 /** Each round times the best script again, and so does the end. A script that was kept has the speed of its last measurement, so its step and the result agree. */
 const latest = (t: Try) => (t.verdict !== 'kept' ? t.ms : t.title === climb.end.title ? climb.end.ms : climb.generations.findLast((g) => g.from === t.title)?.best ?? t.ms);
+/** What each winner found, in words for people who do not read scripts. The build stops when a winner has none. */
+const FOUND: Record<string, string> = { 'Single awk hash-set pass': 'Remember each line', 'Cache raw lines before trimming': 'Skip repeats sooner', 'Fallback check inside the awk pass': 'Read the file only once', 'Trim with character tests, not regex': 'Tidy only the lines that need it' };
+const found = (g: Climb['generations'][number]): string => { const w = g.tries.find((t) => t.verdict === 'kept'); if (!w) return 'Nothing faster'; if (!FOUND[w.title]) throw new Error(`site/climb.json: no plain words for "${w.title}"`); return FOUND[w.title]!; };
+/** What happens to the scripts of a round, sentence by sentence, for people who see this for the first time. In front stands what the recording says about them, so the build stops when another recording needs other words. */
+const last = (n: number) => climb.generations.slice(0, n).findLastIndex((g) => g.tries.some((t) => t.verdict === 'kept')) + 1, STAYS = '<mark>The third one stays</mark>.';
+const TOLD: Array<[string, (n: number) => string[]]> = [
+  ['kept slower wrong', () => ['One gives a wrong answer. One is right, but slower.', STAYS]],
+  ['kept slower slower', () => ['Three more start from that winner.', 'All are right.', '<mark>The fastest one stays</mark>.']],
+  ['close kept wrong', () => ['Three more.', 'One gives a wrong answer. One is no faster.', STAYS]],
+  ['kept slower slower', () => ['Three more.', 'Two are slower.', STAYS]],
+  ['close slower slower', (n) => ['Three more.', 'Two are slower. One is <mark>too close to call</mark>.', `The script from round ${last(n)} stays.`]],
+  ['far far far', () => ['Three more.', 'All are much slower.', 'So <mark>the climb ends</mark>.']],
+];
+const kind = (t: Try, best: number) => (t.verdict === 'kept' || t.verdict === 'wrong' ? t.verdict : t.why.includes('noise') ? 'close' : mid(t.ms) > 3 * best && t.verdict === 'not faster' ? 'far' : 'slower');
+const why = (g: Climb['generations'][number], i: number): string => { const is = g.tries.map((t) => kind(t, mid(g.best))).sort().join(' '), [want, says] = TOLD[i] ?? ['', () => []]; if (is !== want) throw new Error(`site/climb.json: round ${i + 1} is "${is}", and its words are for "${want}"`); return `<p class="why">${says(i + 1).map((s) => `<span>${s}</span>`).join(' ')}</p>`; };
+const secs = (ms: number) => (ms >= 1000 ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(2));
 const SAYS: Record<Try['verdict'], (t: Try) => string> = { kept: (t) => `${times(mid(latest(t)))} times faster. Kept.`, faster: (t) => `${times(mid(t.ms))} times faster, and not the best.`, 'not faster': (t) => `${times(mid(t.ms))} times faster. ${t.why.includes('noise') ? 'Too close to call.' : 'No gain.'}`, wrong: (t) => t.why };
 /** The best speed after each round. It goes up in steps, on a scale where ten times more is always the same height. The numbers stand on the steps, and the build gives them their places. */
 const HIGH = Math.max(2, Math.log10(climb.end.times) + 0.32), level = (v: number) => 4 + (Math.log10(Math.max(1, v)) / HIGH) * 92, COLUMNS = climb.generations.length + 1, middleOf = (i: number) => ((i + 0.5) / COLUMNS) * 100;
-const wins = climb.generations.flatMap((g, i) => g.tries.filter((t) => t.verdict === 'kept').map((t) => ({ round: i + 1, up: up(mid(latest(t))) })));
+const wins = climb.generations.flatMap((g, i) => g.tries.filter((t) => t.verdict === 'kept').map((t) => ({ round: i + 1, ms: mid(latest(t)), up: up(mid(latest(t))) })));
 function stairs(): string {
   const y = (v: number) => (100 - level(v)).toFixed(2), x = (i: number) => middleOf(i).toFixed(2); let best = 1, d = `M0 ${y(1)}`; const marks: string[] = [];
   climb.generations.forEach((g, i) => { best = wins.find((w) => w.round === i + 1)?.up ?? best; d += `H${x(i + 1)}V${y(best)}`; for (const t of g.tries) if (t.verdict !== 'wrong') marks.push(`<path class="${t.verdict === 'kept' ? 'win' : 'also'}" d="M${t.verdict === 'kept' ? x(i + 1) : (middleOf(i + 1) + 22 / COLUMNS).toFixed(2)} ${y(up(mid(latest(t))))}h0"/>`); });
   const data = climb.generations.map((g) => g.tries.map((t) => [t.verdict === 'wrong' ? 0 : up(mid(latest(t))), t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right']));
-  return `<div class="stairs" aria-hidden="true" data-high="${HIGH.toFixed(4)}" data-rounds='${JSON.stringify(data)}'><p class="height">${n0(climb.end.times)}x</p><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="best" d="${d}H100"/>${marks.join('')}</svg>${wins.map((w) => `<b data-on>${n0(w.up)}x</b>`).join('')}</div>`;
+  return `<div class="stairs" aria-hidden="true" data-high="${HIGH.toFixed(4)}" data-rounds='${JSON.stringify(data)}'><p class="height"><b>${n0(climb.end.times)}x</b><small>faster</small></p><i class="from">${secs(slow)} s</i><svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="best" d="${d}H100"/>${marks.join('')}</svg>${wins.map((w) => `<i class="to" data-on>${secs(w.ms)} s</i>`).join('')}</div>`;
 }
 /** The page allows no styles in its text, so these come into the style sheet. */
-const signs = `${n0(climb.end.times)}x`.length, FIT = signs > 4 ? 4.3 / signs : 1;  // the big number has its size for four signs, such as 103x
-export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS};--fit:${FIT.toFixed(2)}}\n@media (min-height:620px) and (prefers-reduced-motion:no-preference){.js:not(.still) .way{height:${100 + climb.generations.length * 66}svh}}\n${wins.map((w, i) => `.stairs b:nth-of-type(${i + 1}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n`;
-const rounds = () => climb.generations.map((g, i) => `<li><h3>Round ${i + 1}</h3><ul>${g.tries.map((t) => `<li data-end="${t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right'}"><b>${esc(t.title)}</b><span>${esc(SAYS[t.verdict](t))}</span></li>`).join('')}</ul></li>`).join('\n');
+const signs = `${n0(climb.end.times)}x`.length, SIGN = signs > 4 ? 4.3 / signs : 1;  // the big number has its size for four signs, such as 103x
+export const climbStyles = () => `\n/* Made by experiment-story.ts from site/climb.json. */\n.board{--n:${COLUMNS};--sign:${SIGN.toFixed(2)}}\n.way{--rounds:${climb.generations.length}}\n${wins.map((w, i) => `.stairs .to:nth-of-type(${i + 2}){left:${middleOf(w.round).toFixed(2)}%;bottom:${level(w.up).toFixed(2)}%}`).join('\n')}\n.stairs .from{bottom:${level(1).toFixed(2)}%}\n`;
+const rounds = () => climb.generations.map((g, i) => `<li><h3>Round ${i + 1}</h3><p class="idea"${g.tries.some((t) => t.verdict === 'kept') ? ' data-won' : ''}>${esc(found(g))}</p><ul>${g.tries.map((t) => `<li data-end="${t.verdict === 'kept' ? 'kept' : t.verdict === 'wrong' ? 'wrong' : 'right'}"><span>${esc(t.title)}: ${esc(SAYS[t.verdict](t))}</span></li>`).join('')}</ul>${why(g, i)}</li>`).join('\n');
 
 // ---- the same job for each agent
 const seconds = score.agents.flatMap((a) => a.tries.map((t) => t.seconds)), LAST = Math.ceil(Math.max(...seconds) / 20) * 20;
@@ -52,8 +68,8 @@ export const raceStyles = () => `.race{--most:${Math.max(...placed.map(deep))}}\
 const whole = (t: string) => t.replaceAll(' ', '&nbsp;');
 /** The parts of the website. */
 export function experiments(): Record<string, string> {
-  if (climb.end.lastTest !== 'passed') throw new Error('site/climb.json: the winner failed the last test'); const tried = climb.generations.reduce((n, g) => n + g.tries.length, 0), wrong = climb.generations.flatMap((g) => g.tries).filter((t) => t.verdict === 'wrong').length;
-  return { stairs: stairs(), rounds: rounds(), climbScript: esc(climb.end.script.trimEnd()), climbTitle: esc(climb.end.title), climbTimes: n0(climb.end.times), climbRounds: word(climb.generations.length), climbSeconds: whole(clock(climb.end.seconds)), climbCost: whole(cents(climb.end.usd)), climbCopies: word(Number(climb.limits.copies)), climbWhy: climb.end.why.replaceAll('eneration', 'ound').replaceAll('Gound', 'Round').replaceAll('gound', 'round'), climbTried: word(tried), climbWrong: word(wrong), scoreRows: rows(), scoreLast: String(LAST), scoreMinutes: minutes(), scoreTries: word(score.agents[0]!.tries.length), scoreAgents: word(score.agents.length), scoreMachines: String(score.agents.reduce((n, a) => n + a.tries.length, 0)), scoreTimes: String(score.times) };
+  if (climb.end.lastTest !== 'passed') throw new Error('site/climb.json: the winner failed the last test'); const tried = climb.generations.reduce((n, g) => n + g.tries.length, 0); if (secs(score.slowMs) !== secs(slow)) throw new Error('site/score.json and site/climb.json give the slow script two times');
+  return { stairs: stairs(), rounds: rounds(), climbScript: esc(climb.end.script.trimEnd()), climbTimes: n0(climb.end.times), climbRounds: word(climb.generations.length), climbRoundsBig: big(word(climb.generations.length)), climbWon: word(wins.at(-1)!.round), climbEnd: `<span>The script from round ${wins.at(-1)!.round} <mark>passes the harder test</mark>, and the answer is the same.</span>`, climbSeconds: whole(clock(climb.end.seconds)), climbMinutes: whole(`${Math.round(climb.end.seconds / 60)} minutes`), climbCost: whole(cents(climb.end.usd)), climbCopies: word(Number(climb.limits.copies)), climbTried: String(tried), slow: secs(slow), fast: secs(mid(climb.end.ms)), scoreRows: rows(), scoreLast: String(LAST), scoreMinutes: minutes(), scoreTries: word(score.agents[0]!.tries.length), scoreAgents: word(score.agents.length), scoreAgentsBig: big(word(score.agents.length)), scoreTimes: String(score.times) };
 }
 
 // ---- docs/experiments.md
@@ -86,9 +102,9 @@ node tools/scripts/climb.ts
 
 Each round asks a model for ${word(Number(c.limits.copies))} new scripts, copies the best machine once for each of them, tests the copies, keeps the fastest right one and deletes the rest. The next round starts from the winner. The model has no tools: it writes scripts, and it hears what happened to them. ${named(c.made.ideas)} wrote these.
 
-The climb always ends. The limits of this run: ${c.limits.generations} rounds, ${c.limits.minutes} minutes, ${c.limits.usd} dollar${c.limits.usd === 1 ? '' : 's'}, ${c.limits.runSeconds} seconds for a script, ${c.limits.memoryMb} MB for a machine, no network, and ${word(Number(c.limits.dry))} rounds in a row without a gain.
+The climb always ends. The limits of this run: ${c.limits.generations} rounds, ${c.limits.minutes} minutes, ${c.limits.usd} dollar${c.limits.usd === 1 ? '' : 's'}, ${c.limits.runSeconds} seconds for a script, ${c.limits.memoryMb} MB for a machine, and no network. It also ends when ${word(Number(c.limits.dry))} rounds find nothing faster.
 
-**The result:** from ${ms(c.start.again)} to ${ms(c.end.ms)}, ${n0(c.end.times)} times faster, in ${c.generations.length} rounds and ${clock(c.end.seconds)}. It used ${c.end.machines} machines and ${cents(c.end.usd)}. ${c.end.why.replace('generations', 'rounds').replace('generation', 'round')} The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an ${c.made.computer}${power}.
+**The result:** from ${ms(c.start.again)} to ${ms(c.end.ms)}, ${n0(c.end.times)} times faster, in ${c.generations.length} rounds and ${clock(c.end.seconds)}. It used ${c.end.machines} machines and ${cents(c.end.usd)}. ${c.end.why.replace(/^Two generations in a row brought nothing faster/, 'The last two rounds found nothing faster').replace('generations', 'rounds').replace('generation', 'round')} The winner passed the last test in a new machine. Each round times the best script again, and the end times both scripts again. The website shows the last time of each winner. Measured on an ${c.made.computer}${power}.
 
 ${fence(c.end.script)}
 

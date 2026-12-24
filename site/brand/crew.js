@@ -13,7 +13,7 @@ for (const crew of document.querySelectorAll('.sc-crew')) {
   canvas.addEventListener('webglcontextlost', () => crew.classList.remove('live')); canvas.addEventListener('webglcontextrestored', () => crew.classList.add('live'));
   const now = { x: 0, y: 0, on: 0 }, goal = { x: 0, y: 0, on: 0 }, dark = crew.classList.contains('dark'); let size, seen = false, frame = 0, last = 0, places = 0, spot;
   // --n in the style sheet says how many stand in a row at this width. The links get as many columns as there are divers in a row, and a place without a link shows the family.
-  const measure = () => { crew.style.removeProperty('--n'); const css = (name) => parseFloat(getComputedStyle(crew).getPropertyValue(name)), rows = Math.max(1, Math.ceil(links.length / css('--n'))), strip = css('--strip'), print = cells(canvas, crew.clientWidth, crew.clientHeight - (rows > 1 ? 0 : strip)), across = Math.ceil(links.length / rows); crew.style.setProperty('--n', across); if (places !== across * rows) all.sign(Array.from({ length: places = across * rows }, (_, i) => links[i]?.dataset.d)); size = { ...print, rows, crew: across, tail: rows > 1 ? Math.round(strip / print.cell) : 0 }; };
+  const measure = () => { crew.style.removeProperty('--n'); const css = (name) => parseFloat(getComputedStyle(crew).getPropertyValue(name)), rows = Math.max(1, Math.ceil(links.length / css('--n'))), strip = css('--strip'), across = Math.ceil(links.length / rows); crew.style.setProperty('--n', across); const print = cells(canvas, crew.clientWidth, crew.clientHeight - (rows > 1 ? 0 : strip)); if (places !== across * rows) all.sign(Array.from({ length: places = across * rows }, (_, i) => links[i]?.dataset.d)); size = { ...print, rows, crew: across, tail: rows > 1 ? Math.round(strip / print.cell) : 0 }; };
   const paint = () => all.draw({ ...size, look: [now.x, now.y, now.on], paper: dark ? 0 : 1, zoom: 1.36, at: [.5, .54], blocks: 0, run: scrollY / 9 });
   const tick = (t) => { frame = 0; const ms = Math.min(50, t - (last || t)), e = 1 - Math.exp(-ms / 150); last = t; let far = 0; for (const k in goal) { now[k] += (goal[k] - now[k]) * e; far += Math.abs(goal[k] - now[k]); } paint(); if (far > .02) wake(); else last = 0; };
   const wake = () => { if (still.matches) paint(); else frame ||= requestAnimationFrame(tick); };
@@ -24,7 +24,7 @@ for (const crew of document.querySelectorAll('.sc-crew')) {
   crew.addEventListener('focusin', (e) => { const r = e.target.getBoundingClientRect(); if (e.target.matches(':focus-visible') && !still.matches) aim(r.left + r.width / 2, r.top + r.height * .4); });
   addEventListener('scroll', () => { if (!seen || still.matches) return; if (hover.matches) return follow(); const left = document.documentElement.scrollHeight - innerHeight - scrollY; aim(innerWidth * (.5 + .45 * Math.sin(left / 140)), innerHeight * .3); if (left < 60) goal.on = 0; }, { passive: true });
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) follow(); }, { rootMargin: '100px' }).observe(crew);
-  new ResizeObserver(() => { measure(); wake(); }).observe(crew); measure();
+  new ResizeObserver(() => requestAnimationFrame(() => { measure(); wake(); })).observe(crew); measure();  // the crew can get another height from that, so not while the browser measures it
 }
 // Lines run from the feet of the name, and the scroll makes them longer.
 const pour = document.querySelector('.sc-end') && drip();

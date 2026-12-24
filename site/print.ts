@@ -18,6 +18,9 @@ function grey(vm: Sandbox | undefined, width: number, height: number): Uint8Arra
 const picture = (g: Uint8Array, width: number, height: number): HTMLCanvasElement => { const [to, x] = blank(width, height), out = x.createImageData(width, height), px = new Uint32Array(out.data.buffer); g.forEach((v, i) => { px[i] = 0xff000000 | (v << 16) | (v << 8) | v; }); x.putImageData(out, 0, 0); return to; };
 export const shown = (vm: Sandbox | undefined, width: number, height: number): HTMLCanvasElement | undefined => { const g = grey(vm, width, height); return g && picture(g, width, height); };
 
+/** The same from a picture of the page, for a computer that does not run. */
+export const copied = (img: HTMLImageElement, width: number, height: number): HTMLCanvasElement | undefined => { if (!img.complete || !img.naturalWidth) { img.loading = 'eager'; return undefined; } const [, x] = blank(width, height); x.drawImage(img, 0, 0, width, height); const d = x.getImageData(0, 0, width, height).data, g = new Uint8Array(width * height); for (let i = 0; i < g.length; i++) g[i] = Math.round(255 * lifted(light(d[4 * i]!, d[4 * i + 1]!, d[4 * i + 2]!) / 255, Math.floor(i / width), height)); return picture(g, width, height); };
+
 // ---- the parts of the computer
 const VERTEX = '#version 300 es\nin vec4 at; in vec2 uv; out vec2 v; void main(){ v=uv; gl_Position=at; }';
 /** kind 0: a face, from its picture. Bright is white, the middle is carbon, dark is ink. 1: a white line. 2: a side, in carbon and ink. */
