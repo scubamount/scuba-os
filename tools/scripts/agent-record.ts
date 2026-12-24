@@ -1,6 +1,6 @@
 /**
  * Records a real agent, Claude Code, that does real jobs with `scuba mcp`. The website and docs/MCP.md show these sessions.
- *   node tools/scripts/agent-record.ts [fork gui risk sh audit]    records these jobs, then writes site/agents.json and docs/agent-sessions.md
+ *   node tools/scripts/agent-record.ts [fork gui risk sh bug audit]    records these jobs, then writes site/agents.json and docs/agent-sessions.md
  *   node tools/scripts/agent-record.ts --collect                   only writes site/agents.json and the pictures from build/agents
  * It needs `claude`, signed in, and `cwebp`. The agent gets no other tools and none of your own settings.
  * An agent does not do a job the same way twice. build-site.ts stops when a new recording does not fit the words on the page.
@@ -25,6 +25,16 @@ Use scuba. Set it up in one shell machine with an in.txt of 3000 lines that has 
 
 #!/bin/sh
 for i in {1..3}; do echo "file $i"; done`,
+  bug: `Since a power cut, this backup script saves nothing. Use scuba: rebuild the broken machine, take a snapshot of it, and fix the script in a copy. The fixed script must still stop a second backup while one is running. At the end, show that the first machine still fails.
+
+#!/bin/sh
+# /work/backup.sh saves three notes. The power cut left a backup.lock with 4321 in it.
+cd /work
+if [ -e backup.lock ]; then echo "Another backup is running."; exit 1; fi
+echo $$ > backup.lock
+mkdir -p backup && cp -r notes/. backup/
+rm backup.lock
+echo "Saved $(ls backup | wc -l) files."`,
   audit: `I found this install script. Before I run it on my computer, run it in scuba and tell me every file it makes, changes or deletes.
 
 #!/bin/sh

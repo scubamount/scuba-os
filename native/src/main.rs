@@ -16,6 +16,8 @@ Machine options (mcp, run, shell):
                                  *.example.com and * work too. Without it there is no network
   --ram <MiB>                    32 to 512. Default: 128
   --desktop                      run: start the desktop first
+  --clock virtual                run, mcp: skip all waiting. An hour of sleep takes a moment.
+                                 Such a machine has no network
   --put <file>:<path>            run: copy a file into the machine first. Repeatable
   --stdin                        run: pass standard input to the command
   --timeout <seconds>            run: default 600
@@ -40,12 +42,14 @@ fn cli() -> Result<i32, String> {
         match a.as_str() {
             "--allow" => o.allow.push(net::Rule::parse(&val()?)?), "--ram" => o.ram_mib = Some(num("--ram", val()?)?), "--desktop" => o.desktop = true, "--no-os-sandbox" => o.no_os_sandbox = true, "--dist" => dist = Some(val()?),
             "--put" => { let v = val()?; put.push(v.rsplit_once(':').filter(|p| p.1.starts_with('/')).map(|(a, b)| (a.to_owned(), b.to_owned())).ok_or(format!("--put {v:?}: write <file>:</path/in/machine>"))?); }
+            "--clock" => o.virtual_clock = match val()?.as_str() { "wall" => false, "virtual" => true, c => return Err(format!("--clock {c:?}: write wall or virtual")) },
             "--stdin" => stdin = true, "--timeout" => timeout = num("--timeout", val()?)?, "--max-vms" => max_vms = num("--max-vms", val()?)?, "--listen" => listen = val()?, "--origin" => origins.push(val()?),
             "--help" | "-h" => { println!("{HELP}"); return Ok(0); } "--" => { rest.extend(args); break; } _ if a.starts_with('-') => return Err(format!("unknown option {a}. See scuba --help")), _ => { rest.push(a); rest.extend(args); break; }
         }
     }
     if matches!(cmd.as_str(), "" | "help" | "--help" | "-h") { println!("{HELP}"); return Ok(i32::from(cmd.is_empty())); } if cmd == "--version" { println!("scuba {}", env!("CARGO_PKG_VERSION")); return Ok(0); }
     if !matches!(cmd.as_str(), "mcp" | "run" | "shell" | "serve") { return Err(format!("unknown command {cmd:?}. See scuba --help")); }
+    if o.virtual_clock && matches!(cmd.as_str(), "shell" | "serve") { return Err("--clock virtual is for run and mcp".into()); } if o.virtual_clock && cmd == "run" && !o.allow.is_empty() { return Err(mcp::NO_NET.into()); }
     let site = images::Site::find(dist.as_deref())?; o.dist = site.arg().map(|p| p.to_string_lossy().into_owned()); let text = |e: vm::Error| e.to_string();
     match cmd.as_str() {
         "mcp" => mcp::run(mcp::Limits { base: o, max_vms })?,

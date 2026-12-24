@@ -1,10 +1,10 @@
 {
   "name": "scuba-os",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "A real Linux desktop in a browser tab, as an ephemeral sandbox for people and AI agents.",
+  "description": "A real Linux computer for your AI agent. It also runs in a browser tab.",
   "exports": {
     ".": "./web/src/node.ts"
   },

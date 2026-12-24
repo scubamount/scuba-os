@@ -1,0 +1,57 @@
+{
+ "about": "Small files with answers written by hand. The scripts of climb.ts and score.ts run on them, and never see the answers. A name completes the sentence: Wrong on ...",
+ "during": [
+  {
+   "name": "a line that starts with a space",
+   "input": " alpha\nalpha\nbeta\n",
+   "output": "alpha\nbeta\n"
+  },
+  {
+   "name": "a line that ends with a tab",
+   "input": "alpha\nalpha\t\nbeta\n",
+   "output": "alpha\nbeta\n"
+  },
+  {
+   "name": "spaces inside a line",
+   "input": "red  fish\nred fish\nred  fish\n",
+   "output": "red  fish\nred fish\n"
+  },
+  {
+   "name": "an empty line",
+   "input": "alpha\n\nbeta\n\n",
+   "output": "alpha\n\nbeta\n"
+  },
+  {
+   "name": "a line that is part of another line",
+   "input": "alphabet\nalpha\nalphabet\n",
+   "output": "alphabet\nalpha\n"
+  }
+ ],
+ "last": [
+  {
+   "name": "spaces and tabs at both ends",
+   "input": " \tgamma \t\ngamma\n\tdelta\n  delta  \n",
+   "output": "gamma\ndelta\n"
+  },
+  {
+   "name": "a line with only spaces",
+   "input": "alpha\n   \n\nbeta\n",
+   "output": "alpha\n\nbeta\n"
+  },
+  {
+   "name": "signs that mean something to grep",
+   "input": "a.c\nabc\na*c\n[a]\na.c\n",
+   "output": "a.c\nabc\na*c\n[a]\n"
+  },
+  {
+   "name": "numbers that look alike",
+   "input": "1\n01\n1.0\n1\n",
+   "output": "1\n01\n1.0\n"
+  },
+  {
+   "name": "a backslash",
+   "input": "C:\\new\nC:\\table\nC:\\new\n",
+   "output": "C:\\new\nC:\\table\n"
+  }
+ ]
+}

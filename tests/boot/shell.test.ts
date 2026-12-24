@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { zstdDecompressSync } from 'node:zlib';
 import { Core, RUN } from '../../web/src/core.ts';
+import { Machine } from '../../web/src/machine.ts';
 import { DEFAULT_IMAGES, launch, type Sandbox, SandboxError } from '../../web/src/node.ts';
 let vm: Sandbox;
 before(async () => { vm = await launch({ mode: 'shell' }); console.log(`# booted in ${vm.boot_.bootMs.toFixed(0)} ms, ${(vm.boot_.instructions / 1e6).toFixed(1)}M instructions`); });
@@ -79,4 +80,12 @@ test('Linux starts when the host pauses for half a second, at any point', () => 
     if (!out.includes('shell ready')) bad.push(pause);
   }
   assert.deepEqual(bad, []);
+});
+test('a prepared machine starts without reading a file again, and other options load their own', async () => {
+  const read: string[] = [], bytes = (n: string) => new Uint8Array(readFileSync(join(DEFAULT_IMAGES, n))), m = new Machine({ bytes: async (n) => { read.push(n); return bytes(n); }, range: async (n, a, b) => { read.push(n); return bytes(n).subarray(a, b); } }, () => {});
+  try {
+    await m.prepare({ mode: 'desktop' }); const before = read.length; assert.ok(before > 8, 'the disk pieces of a normal start are here too'); await m.boot({ mode: 'desktop' }); assert.deepEqual(read.slice(before).filter((n) => !n.startsWith('root-')), [], 'nothing but single pieces of the disk may still come'); assert.ok(read.length - before < 4, `${read.length - before} reads during the start`);
+    await assert.rejects(m.prepare(), (e: SandboxError) => e.code === 'busy'); m.kill();
+  } finally { m.kill(); }
+  const n = new Machine({ bytes: async (f) => { read.push(f); return bytes(f); }, range: async (f, a, b) => bytes(f).subarray(a, b) }, () => {}); try { await n.prepare({ mode: 'desktop' }); const before = read.length; await n.boot({ mode: 'shell' }); assert.ok(read.length > before, 'a shell does not use what was loaded for a desktop'); } finally { n.kill(); }
 });

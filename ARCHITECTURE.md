@@ -96,7 +96,7 @@ guest read -> virtio-blk -> host_blk(segments) -> overlay hit? -> OPFS log
 
 The framebuffer is linear XRGB8888 in guest RAM. At 1024 pixels wide, one page is one scanline, so page flags are exact dirty rows. The VM worker publishes dirty rows in shared memory. The render worker reads them once per animation frame and uploads only those rows: WebGL2 first, Canvas 2D as the fallback. The frame can tear during a guest draw. The next dirty pass repairs it.
 
-Keyboard: `KeyboardEvent.code` maps to evdev codes. Capture mode uses the Keyboard Lock API where it exists. Focus loss releases all held keys. Pointer: absolute coordinates, 0 to 32767. Clipboard: text only, through the agent port, and only on a user gesture.
+Keyboard: `KeyboardEvent.code` maps to evdev codes. The keys of the keypad that Num Lock changes go by `KeyboardEvent.key`, because the guest has a Num Lock of its own. Capture mode uses the Keyboard Lock API where it exists. Focus loss releases all held keys. Pointer: absolute coordinates, 0 to 32767. Clipboard: text only, through the agent port, and only on a user gesture.
 
 ## 7. Control API
 

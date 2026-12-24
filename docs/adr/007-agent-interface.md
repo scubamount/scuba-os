@@ -25,10 +25,10 @@ Frame: `u32 length, u8 type, u32 request id, payload`. Control payloads are NUL-
 
 ### Two clocks
 - `wall`: guest time follows real time.
-- `virtual`: guest time advances with executed instructions, and an idle hart jumps to its next timer. `sleep 60` returns at once. Runs are similar, but not equal bit for bit, because the arrival of disk data and host messages is not part of the clock. This is the mode for tests and unattended agents.
+- `virtual`: guest time advances with executed instructions, and an idle hart jumps to its next timer. `sleep 60` returns at once. Runs are similar, but not equal bit for bit, because the arrival of disk data and host messages is not part of the clock. This is the mode for tests and unattended agents. On this clock, the MCP server counts the time limit of `exec` in real time, because the guest's own time jumps past any limit. Such a machine has no network: its clock would jump while an answer is still on its way. After a restore, and in a copy, a machine with the `wall` clock gets the present time. The `virtual` clock goes on from the time of the snapshot, so a test of a time limit gives the same result each time.
 
 ### Limits an agent can rely on
-Every call to the guest has a timeout. The download of the images before a start has none. Output of `exec` is capped, with an explicit flag when it was cut. `readFile` refuses a file above 64 MiB, and anything that is not a regular file. Errors are typed (`timeout`, `exited`, `not-found` and others), so an agent can branch on them.
+Every call to the guest has a timeout. The download of the images before a start has none. Output of `exec` is capped, with an explicit flag when it was cut. The MCP server keeps the start and the end of a long output, and a quarter of the room belongs to the errors, because the reason of a failure stands at the end. `readFile` refuses a file above 64 MiB, and anything that is not a regular file. Errors are typed (`timeout`, `exited`, `not-found` and others), so an agent can branch on them.
 
 ## Consequences
 - Guest text reaches a model. The server's instructions say that it is data, not instructions (ADR-006).

@@ -1,4 +1,7 @@
 # Keep the prompt wider than 4 columns. BusyBox asks the terminal for the cursor position at each prompt. It takes the answer
 # for row 1, column 2, 3 or 5 as the start of an arrow key, and then drops what was typed right after it.
 export PS1='\[\e[36m\]scuba:\w\[\e[0m\] # '
+# st sends the usual codes for Delete and Insert only in its keypad mode, ESC =. BusyBox knows no others, and never turns that
+# mode on. So each prompt does. Not on the serial console: it can be open in a person's own terminal.
+case $TERM in st*) PS1='\[\e=\]'$PS1;; esac
 alias ls='ls --color=auto' ll='ls -la'

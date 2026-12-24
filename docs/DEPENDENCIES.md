@@ -22,6 +22,7 @@ Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `gue
 | Zstandard 1.5.7 | BSD-3-Clause | `zstd-*.wasm`, `scuba` |
 | Rust crates | Permissive, listed in `THIRD_PARTY.md` | `scuba` |
 | Host Grotesk, Martian Mono (fonts) | OFL-1.1 | The website, with their license in `assets/fonts-license.txt` |
+| Distance functions of Inigo Quilez, in `site/brand/diver.js` | MIT | The website, with the license in `site/brand/THIRD-PARTY.txt` and in `assets/fonts-license.txt` |
 
 Used only to build and test: TypeScript, esbuild, Playwright (Apache-2.0 and MIT) and the two official MCP clients (MIT).
 

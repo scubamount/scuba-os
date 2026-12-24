@@ -1,0 +1,6 @@
+/* The share card: the first screen of the page, 1200 by 630, with the name, the headline, the three figures and the computer. site-pictures.ts puts this after the styles of the page. */
+.bar { height: auto; left: 56px; top: 28px; padding: 0; border: 0; background: none; } .bar > :not(.name), .gauge, #hold, .side .lead, .side .acts { display: none !important; }
+.name { gap: 13px; min-height: 0; font-size: 27px; } .name svg { width: 58px; }
+:root { --h1: 95.4px; --plate: 535px; } .intro { padding: 86px 0 0 56px; }
+.side { width: 330px; margin-top: 27px; } .proof { margin: 0; } .proof div { display: flex; flex-direction: column-reverse; padding: 13px 0 11px; } .proof dt { order: 0; margin-top: 3px; font-size: 20px; line-height: 1.3; } .proof dd { font-size: 44px; line-height: 1; letter-spacing: -.035em; }
+.rig { left: 838px; top: 412px; }

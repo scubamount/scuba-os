@@ -11,6 +11,8 @@
 
 **Pictures come from the live machine.** `npm run site:capture`, `npm run site` and `npm run site:pictures` make all of them again. They need `cwebp`, `ffmpeg` and Chromium.
 
+**Colours, the mark, the signal flags, the divers and the lines that run down come from Flame Carbon, the design of [Scuba Labs](https://github.com/scubamount/scuba-labs).** `site/brand/flame-carbon.json` lists the files, their version and their hashes. Do not change these files here: a unit test compares them with the list. The two fonts come from npm. The website takes its colours by role from `site/brand/tokens.css`. The computer page has its own short copy, because its size counts.
+
 Record a decision that others will ask about in `docs/adr/`.
 
 Contributions are under the [Apache License 2.0](LICENSE), like the project. Changes in `guest/patches/` have the license of the program that they change.
@@ -33,6 +35,7 @@ You need Docker, Node 26, Rust 1.89 or later, a C++23 compiler (Clang), curl and
 | `npm run test:e2e` | Drives the page in Chromium, Firefox and WebKit. Install them once: `PLAYWRIGHT_BROWSERS_PATH=build/browsers npx playwright install` |
 | `docker run --rm -v "$PWD":/w scuba-os-toolchain:dev bash -c '/w/emulator/build.sh asan && /w/build/core/asan-hostile'` | Attacks the core from a hostile guest |
 | `npm run bench` | Measures. Results are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md) |
+| `node tools/scripts/climb.ts`, `node tools/scripts/score.ts` | A hill climb and a comparison of agents. They need `claude`, signed in, and it costs a little. Results are in [docs/experiments.md](docs/experiments.md) |
 
 ## Folders
 

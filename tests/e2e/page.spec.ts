@@ -20,6 +20,7 @@ const terminal = async (page: Page) => { await click(page, 18, 752); await expec
 test('boots to a desktop, takes mouse and keyboard input, and stays offline', async ({ page }) => {
   await open(page); await expect(page.locator('#cover')).toBeHidden(); expect(await page.evaluate(() => crossOriginIsolated)).toBe(true); expect(await sh(page, 'uname -m')).toBe('riscv64'); expect(await sh(page, 'ls /sys/class/net')).toBe('lo');
   await terminal(page); await type(page, 'echo "Mixed CASE {[~|]} 100%" > /tmp/typed\n'); await expect.poll(() => sh(page, 'cat /tmp/typed 2>/dev/null')).toBe('Mixed CASE {[~|]} 100%');
+  await type(page, 'echo abcXdef > /tmp/del'); for (const k of ['Home', ...Array<string>(8).fill('ArrowRight'), 'Delete']) await page.keyboard.press(k); await type(page, 'YZ'); await page.waitForTimeout(200); await page.keyboard.press('Enter'); await expect.poll(() => sh(page, 'cat /tmp/del 2>/dev/null')).toBe('abcYZdef');
   await type(page, 'sleep 100'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); await page.keyboard.press('Control+c'); await type(page, 'echo $? > /tmp/code\n'); await expect.poll(() => sh(page, 'cat /tmp/code 2>/dev/null')).toBe('130');
   expect(problems.get(page)).toEqual([]);
 });
@@ -39,6 +40,10 @@ test('snapshots: take, go back, undo', async ({ page }) => {
   await open(page); await sh(page, 'echo one > /root/f'); await page.getByRole('button', { name: 'Take snapshot' }).click(); const stop = page.locator('#timeline li button'); await expect(stop).toHaveCount(1);
   await sh(page, 'echo two > /root/f; echo x > /root/later'); await stop.click(); await expect(page.locator('#note')).toContainText('Back at'); expect(await sh(page, 'cat /root/f; ls /root/later 2>&1 | grep -c "No such"')).toBe('one\n1');
   await page.getByRole('button', { name: 'Undo' }).click(); await expect(page.locator('#note')).toContainText('Returned'); expect(await sh(page, 'cat /root/f /root/later')).toBe('two\nx');
+});
+test('many snapshots push neither a button nor the screen out of the window', async ({ page }) => {
+  await open(page); for (let i = 1; i <= 6; i++) { await page.getByRole('button', { name: 'Take snapshot' }).click(); await expect(page.locator('#timeline li')).toHaveCount(i); }
+  for (const width of [1280, 1024, 390]) { await page.setViewportSize({ width, height: 844 }); await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('#snap, .actions button, #screen')].filter((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.left < 0 || b.right > innerWidth + 1); }).map((e) => e.id)), `at ${width}`).toEqual([]); }
 });
 test('restart asks first and then clears everything', async ({ page }) => {
   await open(page); await sh(page, 'echo one > /root/f'); await page.getByRole('button', { name: 'Restart' }).click(); await page.getByRole('button', { name: 'Keep running' }).click(); expect(await sh(page, 'cat /root/f')).toBe('one');
@@ -86,6 +91,13 @@ test('an on-screen keyboard that composes words types each word once', async ({ 
     const t = document.querySelector<HTMLTextAreaElement>('#typing')!, put = (inputType: string, data: string | null) => t.dispatchEvent(new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true }));
     put('insertText', 'echo '); for (const w of ['h', 'he', 'hel', 'help', 'hello']) put('insertCompositionText', w); t.dispatchEvent(new CompositionEvent('compositionend', { data: 'hello' })); put('insertText', ' x'); put('deleteContentBackward', null); put('insertText', '> /tmp/said'); put('insertLineBreak', null);
   }); await expect.poll(() => sh(page, 'cat /tmp/said 2>/dev/null')).toBe('hello');
+});
+test('a keypad key does what the browser says, with Num Lock on and off and with Shift', async ({ page }) => {
+  // Playwright has no Num Lock. Each entry is a key, its meaning when it goes down, and its meaning when it goes up: Shift can change it in between.
+  const pad = (...keys: Array<[code: string, down: string, up?: string]>) => page.evaluate((l) => { for (const [code, down, up = down] of l) for (const [t, key] of [['keydown', down], ['keyup', up]] as const) document.querySelector('#screen')!.dispatchEvent(new KeyboardEvent(t, { code, key, bubbles: true, cancelable: true })); }, keys);
+  await open(page); await terminal(page); await type(page, 'echo abX'); await pad(['Numpad4', 'ArrowLeft'], ['NumpadDecimal', 'Delete'], ['Numpad3', '3'], ['NumpadDecimal', '.', 'Delete'], ['NumpadDecimal', '.'], ['NumpadDecimal', ','], ['Numpad5', '5']);
+  await page.keyboard.press('NumLock'); await pad(['Numpad4', 'ArrowLeft'], ['NumpadDecimal', 'Delete'], ['Numpad6', '6']);
+  await page.keyboard.down('Shift'); await pad(['Numpad4', '4'], ['NumpadDecimal', '.']); await page.keyboard.up('Shift'); await type(page, ' > /tmp/pad\n'); await expect.poll(() => sh(page, 'cat /tmp/pad 2>/dev/null')).toBe('ab3..,64.');
 });
 test('says so when the machine program is missing', async ({ page }) => {
   await page.route('**/app/vm-*.js', (r) => r.fulfill({ status: 404, body: '' })); await page.goto('/?size=1024x768'); await expect(page.locator('#state')).toHaveText('Not started', { timeout: 15_000 }); await expect(page.locator('#cover')).toContainText('Try again');

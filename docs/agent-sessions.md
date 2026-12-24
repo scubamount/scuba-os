@@ -743,6 +743,192 @@ vm: vm-1
 >
 > I've shut the test machine down.
 
+## Keep a bug
+
+**The request**
+
+~~~~text
+Since a power cut, this backup script saves nothing. Use scuba: rebuild the broken machine, take a snapshot of it, and fix the script in a copy. The fixed script must still stop a second backup while one is running. At the end, show that the first machine still fails.
+
+#!/bin/sh
+# /work/backup.sh saves three notes. The power cut left a backup.lock with 4321 in it.
+cd /work
+if [ -e backup.lock ]; then echo "Another backup is running."; exit 1; fi
+echo $$ > backup.lock
+mkdir -p backup && cp -r notes/. backup/
+rm backup.lock
+echo "Saved $(ls backup | wc -l) files."
+~~~~
+
+**1. `vm_create`**, 94 ms
+
+~~~~text
+{"mode":"shell"}
+
+vm: vm-1
+mode: shell
+boot_ms: 93
+network: none
+~~~~
+
+**2. `write_file`**, 0.8 ms
+
+~~~~text
+[vm-1] {"path":"/work/backup.sh","mode":"755"}
+
+bytes: 299
+
+#!/bin/sh
+# /work/backup.sh saves three notes. The power cut left a backup.lock with 4321 in it.
+cd /work
+if [ -e backup.lock ]; then echo "Another backup is running."; exit 1; fi
+echo $$ > backup.lock
+mkdir -p backup && cp -r notes/. backup/
+rm backup.lock
+echo "Saved $(ls backup | wc -l) files."
+~~~~
+
+**3. `exec`**, 24 ms
+
+~~~~text
+[vm-1] $ cd /work && mkdir notes && echo a > notes/one.txt && echo b > notes/two.txt && echo c > notes/three.txt && echo 4321 > backup.lock && kill -0 4321 2>/dev/null && echo "4321 alive" || echo "4321 not running"; ./backup.sh; echo "exit=$?"; ls /work
+
+4321 not running
+Another backup is running.
+exit=1
+backup.lock
+backup.sh
+notes
+exit code 0
+~~~~
+
+**4. `snapshot`**, 14 ms
+
+~~~~text
+[vm-1] {"label":"broken-after-power-cut"}
+
+snapshot: snap-1
+label: broken-after-power-cut
+created_ms: 1798051043436
+took_ms: 13.057917
+~~~~
+
+**5. `vm_fork`**, 53 ms
+
+~~~~text
+[vm-1] {"snapshot":"snap-1"}
+
+vm: vm-2
+mode: shell
+state: running
+boot_ms: 25
+network: none
+copy_of: vm-1
+~~~~
+
+**6. `write_file`**, 2.0 ms
+
+~~~~text
+[vm-2] {"path":"/work/backup.sh","mode":"755"}
+
+bytes: 730
+
+#!/bin/sh
+# /work/backup.sh saves the notes. Only one backup may run at a time.
+cd /work || exit 1
+
+take_lock() {
+  # set -C makes ">" fail if the file exists, so creating the lock is atomic.
+  ( set -C; echo $$ > backup.lock ) 2>/dev/null
+}
+
+if ! take_lock; then
+  pid=$(cat backup.lock 2>/dev/null)
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+    echo "Another backup is running (PID $pid)."
+    exit 1
+  fi
+  echo "Removing stale lock (PID ${pid:-unknown} is not running)."
+  rm -f backup.lock
+  if ! take_lock; then echo "Another backup is running."; exit 1; fi
+fi
+trap 'rm -f backup.lock' EXIT
+trap 'exit 1' INT TERM HUP
+
+mkdir -p backup && cp -r notes/. backup/ || exit 1
+echo "Saved $(ls backup | wc -l) files."
+~~~~
+
+**7. `exec`**, 2,123 ms
+
+~~~~text
+[vm-2] $ cd /work
+echo "== run 1 (stale lock 4321)"; ./backup.sh; echo "exit=$?"; ls backup; ls backup.lock 2>&1
+echo "== run 2 (normal)"; ./backup.sh; echo "exit=$?"
+echo "== concurrent"
+mkdir -p /slow && printf '#!/bin/sh\nsleep 2\nexec /bin/cp "$@"\n' > /slow/cp && chmod +x /slow/cp
+PATH=/slow:$PATH ./backup.sh > /tmp/first.out & 
+sleep 0.5; echo "lock holds: $(cat backup.lock)"
+./backup.sh; echo "second exit=$?"
+wait; echo "first: $(cat /tmp/first.out)"; ls backup.lock 2>&1
+
+== run 1 (stale lock 4321)
+Removing stale lock (PID 4321 is not running).
+Saved 3 files.
+exit=0
+one.txt
+three.txt
+two.txt
+ls: backup.lock: No such file or directory
+== run 2 (normal)
+Saved 3 files.
+exit=0
+== concurrent
+lock holds: 63
+Another backup is running (PID 63).
+second exit=1
+first: Saved 3 files.
+ls: backup.lock: No such file or directory
+exit code 1
+~~~~
+
+**8. `exec`**, 21 ms
+
+~~~~text
+[vm-1] $ cd /work; cat backup.lock; ./backup.sh; echo "exit=$?"; ls backup 2>&1
+
+4321
+Another backup is running.
+exit=1
+ls: backup: No such file or directory
+exit code 1
+~~~~
+
+**The answer**
+
+> The fixed script works on a copy, and the first machine still fails.
+>
+> **Why it broke:** the script took any `backup.lock` as proof that a backup was running. The power cut stopped the script after it wrote the lock and before it deleted it. So every later run saw the old lock and quit without saving anything. PID 4321 wasn't running.
+>
+> **What I did**
+> 1. **Rebuilt the broken machine (vm-1):** the script, three notes, and a `backup.lock` with `4321` in it. Running the script gave "Another backup is running." with exit code 1, and no `backup/` folder was made.
+> 2. **Took a snapshot:** `snap-1`, labelled "broken-after-power-cut".
+> 3. **Fixed the script in a copy:** I made vm-2 from `snap-1` and changed `/work/backup.sh` there only:
+>    - **Atomic lock:** `( set -C; echo $$ > backup.lock )` fails if the file already exists. Checking for the lock and creating it is now one step, so two backups can't both get through.
+>    - **Old locks are removed:** if the lock exists, the script reads the PID in it and checks it with `kill -0`. If that process is alive, the script says "Another backup is running (PID n)." and exits with code 1. If not, it removes the old lock and tries once more.
+>    - **The lock is always cleaned up:** `trap 'rm -f backup.lock' EXIT` deletes it on any exit, including when `cp` fails or the script is killed. Before, a failed `cp` also left the lock behind. A sudden power loss can still leave a lock, but the PID check now handles that.
+>
+> **Test results on vm-2**
+> | Test | Result |
+> |---|---|
+> | Old lock from 4321 | "Removing stale lock (PID 4321 is not running)." then "Saved 3 files.", exit 0, lock gone |
+> | Normal run | "Saved 3 files.", exit 0 |
+> | Second backup while one runs (first one slowed by 2 s) | Second: "Another backup is running (PID 63).", exit 1. First: "Saved 3 files.", lock removed after |
+>
+> **First machine (vm-1) at the end:** the lock still holds `4321`. The script prints "Another backup is running." with exit code 1, and there is still no `backup/` folder.
+>
+> Both machines are still running if you want to look around. `snap-1` lets you go back to the broken state.
+
 ## Vet an installer
 
 **The request**

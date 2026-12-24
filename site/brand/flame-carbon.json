@@ -1,0 +1,40 @@
+{
+  "design": "Scuba Labs / Flame Carbon 1.1.0",
+  "source": "https://github.com/scubamount/scuba-labs",
+  "commit": "7fb21ed8e1d85fc08fc3169337acd7305f3bdee5",
+  "project": "scuba-os",
+  "files": {
+    "site/brand/tokens.css": "tokens.css",
+    "site/brand/badge-dark.svg": "icons/scuba-os/badge-dark.svg",
+    "site/brand/tile.svg": "icons/scuba-os/tile.svg",
+    "site/assets/icon.svg": "icons/scuba-os/favicon.svg",
+    "docs/media/header.png": "templates/scuba-os/github-header.png",
+    "site/brand/flags.json": "flags.json",
+    "site/brand/manifest.json": "manifest.json",
+    "site/brand/drip.js": "drip.js",
+    "site/brand/diver.js": "diver.js",
+    "site/brand/crew.js": "crew.js",
+    "site/brand/crew.css": "crew.css",
+    "site/assets/crew.png": "crew.png",
+    "site/brand/THIRD-PARTY.txt": "THIRD-PARTY.txt",
+    "site/brand/scene.js": "scene.js",
+    "site/brand/scene.css": "scene.css"
+  },
+  "sha256": {
+    "site/brand/tokens.css": "d0d6723a16479225ef18d196921505a6bc130d6a7ea10c35938626eda3f526e7",
+    "site/brand/badge-dark.svg": "ddcf0253bf1849f07ccc26ab47981c5096c0239408872b29d78873fb9636bc06",
+    "site/brand/tile.svg": "b630d730cbbe7b72148be373c7408599b0e45ee2e047896b7cbaa9028d3b92ff",
+    "site/assets/icon.svg": "ae7dc1e65858e0741a0b5c20869e6fa8fc80c21919308cd5d5fe1239cf27ce56",
+    "docs/media/header.png": "224242967513abcdbdf344968591e2be6732bfaed8d6b7a4396047a3e6a0a165",
+    "site/brand/flags.json": "db643d3c14d5ac3e6c20688edcd9d0f494baa0b241d8252b73762e2601655def",
+    "site/brand/manifest.json": "8113f22c2e7c6d704763a5b7dcd4e13c43b9fa79d57b05188ea27197f6c34d97",
+    "site/brand/drip.js": "f388c9fb0102ba977b72bd756582fa3f1f054cd11c14347d0262bae883a94a4a",
+    "site/brand/diver.js": "182c41a408dfbdb46132eb439bde24f10fbbc2cd66b797aaf4b9b947fd313a69",
+    "site/brand/crew.js": "93fffbda5a137429522fec08bad69c8d0c48837b4a13c12728522d65aa95e0f3",
+    "site/brand/crew.css": "295e8bf39f89821945b4e0ca4ba1cb4c0e8383ac6977d20f11397d63d0560c03",
+    "site/assets/crew.png": "fedd94eeb3b2d08717938086a6e97bc61a8b9defa8078507dba43b3f9c89a514",
+    "site/brand/THIRD-PARTY.txt": "f7895527f796e600e34c49a79a6764c66cfa6aa8117c389fe5123b32f115a2ed",
+    "site/brand/scene.js": "7f6a16b3693ca048c44cec7ba9f5129ebf9550cce9da41fcc3da4e49a5caa2f0",
+    "site/brand/scene.css": "ae86ab0b455c1c91f5b632eef27bb51ca536e103078023be9b4fa13c0311ab8b"
+  }
+}
