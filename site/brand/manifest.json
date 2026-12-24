@@ -5,6 +5,14 @@
   "stroke": 2.5,
   "cap": "square",
   "join": "miter",
+  "crew": [
+    "scuba-os",
+    "scubadive",
+    "agent-inflight",
+    "scuba-replay",
+    "scuba-filter",
+    "model-mesh"
+  ],
   "projects": [
     {
       "id": "scuba-labs",
@@ -49,33 +57,73 @@
       ]
     },
     {
-      "id": "sco-core",
-      "name": "SCO Core",
-      "meaning": "Core / contract",
-      "geometry": "M4 4h24v24H4zM11 11h10v10H11zM16 4v7M16 21v7M4 16h7M21 16h7",
+      "id": "scuba-replay",
+      "name": "Scuba Replay",
+      "meaning": "Checked box",
+      "geometry": "M5 5h22v22H5zM10 16l5 5 9-10",
       "headline": [
-        "AN SDK FOR",
-        "OFFLINE MODS."
+        "EVERY FIX",
+        "IS REPLAYED."
       ]
     },
     {
-      "id": "sc-offline",
-      "name": "SC Offline",
-      "meaning": "Stack / layers",
-      "geometry": "M16 4 29 11 16 18 3 11zM3 17l13 7 13-7M3 23l13 7 13-7",
+      "id": "scuba-filter",
+      "name": "Scuba Filter",
+      "meaning": "Funnel",
+      "geometry": "M4 5h24L19 16v7l-6 5V16z",
       "headline": [
-        "AN OFFLINE MOD",
-        "AND LAUNCHER."
+        "YOUR KEYS",
+        "STAY OUT OF IT."
       ]
     },
     {
-      "id": "scuba-sc",
-      "name": "Scuba-SC",
-      "meaning": "Network / collection",
-      "geometry": "M4 4h7v7H4zM21 4h7v7h-7zM4 21h7v7H4zM21 21h7v7h-7zM12 12h8v8h-8zM11 11l2 2M21 11l-2 2M11 21l2-2M21 21l-2-2",
+      "id": "scuba-cite",
+      "name": "Scuba Cite",
+      "meaning": "Quotation marks",
+      "geometry": "M5 7h9v10l-4 8H6l3-8H5zM18 7h9v10l-4 8h-4l3-8h-4z",
       "headline": [
-        "GAME MODS",
-        "AND THEIR SDK."
+        "SOURCES THAT",
+        "SAY SO."
+      ]
+    },
+    {
+      "id": "model-mesh",
+      "name": "Model Mesh",
+      "meaning": "Three models, one net",
+      "geometry": "M4 4h7v7H4zM21 4h7v7h-7zM12.5 21h7v7h-7zM11 7.5h10M9 11l5 10M23 11l-5 10",
+      "headline": [
+        "ONE ADDRESS.",
+        "MANY MODELS."
+      ]
+    },
+    {
+      "id": "scuba-talk",
+      "name": "Scuba Talk",
+      "meaning": "Sound",
+      "geometry": "M4 13v6M10 8v16M16 4v24M22 9v14M28 13v6",
+      "headline": [
+        "A VOICE FOR",
+        "YOUR AGENT."
+      ]
+    },
+    {
+      "id": "scuba-listen",
+      "name": "Scuba Listen",
+      "meaning": "Microphone",
+      "geometry": "M12 4h8v13h-8zM7 13v8h18v-8M16 21v7M10 28h12",
+      "headline": [
+        "EARS FOR",
+        "YOUR AGENT."
+      ]
+    },
+    {
+      "id": "scuba-tank",
+      "name": "Scuba Tank",
+      "meaning": "Air tank",
+      "geometry": "M10 10h12v18H10zM16 10V5M11 5h10M10 16h12",
+      "headline": [
+        "GAMES GET",
+        "THE GPU BACK."
       ]
     },
     {
@@ -87,6 +135,17 @@
       "headline": [
         "KEEPS DLSS",
         "UP TO DATE."
+      ],
+      "short": "DLSS Toolkit"
+    },
+    {
+      "id": "graphics-card",
+      "name": "Graphics Card",
+      "meaning": "Graphics card",
+      "geometry": "M3 8h26v15H3zM8 12h6v7H8zM18 12h6v7h-6zM7 23v5M12 23v5",
+      "headline": [
+        "TAKE A GPU",
+        "APART."
       ]
     }
   ],
