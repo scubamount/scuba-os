@@ -5,7 +5,7 @@ import type { Sandbox } from '../../web/src/sandbox.ts';
 declare global { interface Window { scuba?: Sandbox } }
 test.use({ baseURL: `http://localhost:${Number(process.env.PORT ?? 8124) + 50}` });
 const problems = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if ((m.type() === 'error' && !/interactive-widget/.test(m.text())) || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (!/^(http:\/\/localhost:|data:|blob:)/.test(r.url())) l.push(`request to ${r.url()}`); }); });
+test.beforeEach(({ page }) => { const l: string[] = []; problems.set(page, l); page.on('console', (m) => { if ((m.type() === 'error' && !/interactive-widget|chrome:\/\/juggler\//.test(m.text())) || /Content.Security/i.test(m.text())) l.push(m.text()); }); page.on('pageerror', (e) => l.push(String(e))); page.on('request', (r) => { if (!/^(http:\/\/localhost:|data:|blob:)/.test(r.url())) l.push(`request to ${r.url()}`); }); });  // chrome://juggler is the part of Playwright that drives Firefox
 test.afterEach(({ page }) => { expect(problems.get(page)).toEqual([]); });
 const live = (page: Page) => expect(page.locator('#machine[data-live]')).toBeAttached({ timeout: 40_000 });
 /** Waits until the scenes have had this much time. A scene counts at most 50 ms for each picture that it draws, so this takes longer on a machine that draws only a few of them. */
