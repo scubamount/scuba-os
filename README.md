@@ -137,11 +137,11 @@ It is good for tutorials, demos, bug reports and tests that need a clean Linux. 
 - **Speed:** one emulated processor core, and 32 to 512 MiB of memory. That is right for a desktop, scripts and tests. Use your own computer for compilers and large programs.
 - **Programs:** built for riscv64, static or with musl.
 - **Snapshots:** they live in memory, and end with the page or the program.
-- **Tested on:** macOS on arm64, Linux on x86-64 and arm64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
+- **Tested on:** macOS on arm64, Linux on x86-64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
 
 ## The emulator
 
-The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are 22.9 KB of C++. That computer starts Linux 6.18 with programs from Alpine Linux.
+The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are written in C++. As compressed WebAssembly, they are 22.9 KB. That computer starts Linux 6.18 with programs from Alpine Linux.
 
 ## Documentation
 
