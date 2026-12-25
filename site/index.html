@@ -80,7 +80,7 @@
       <li data-part="linux"><h2>Linux</h2><p>Kernel 6.18 for 64-bit RISC-V, with programs from Alpine 3.25. <span class="lit">The orange sheet shows how it starts.</span></p><p class="fact">{{linux}} KB</p></li>
       <li data-part="processor"><h2>The processor</h2><p>A RISC-V processor in C++, compiled to WebAssembly. <span class="lit">Each dot is one byte of it.</span></p><p class="fact">{{core}} KB</p></li>
       <li data-part="memory"><h2>The memory</h2><p><span class="lit">Each bright square is in use.</span> This desktop needs {{memoryUsed}} of the 128 MB.</p><p class="fact">128 MB</p></li>
-      <li data-part="disk"><h2>The disk</h2><p>All programs, in {{pieces}} pieces. The browser loads a piece when a program first reads it. This desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB</p></li>
+      <li data-part="disk"><h2>The disk</h2><p>All programs, in {{pieces}} pieces. This desktop needs {{piecesRead}}.</p><p class="fact">{{disk}} KB</p></li>
       <li data-part="all"><h2 id="whole">The computer is back together</h2><p id="whole-text">Click it to start.</p><p class="fact" id="count"></p></li>
     </ol>
   </div>
@@ -240,7 +240,7 @@ done &lt; in.txt</pre></div>
       <div><dt>Go back to a snapshot</dt><dd>{{restore}} <span>ms</span></dd></div>
       <div><dt>Take a snapshot</dt><dd>{{snapshot}} <span>ms</span></dd></div>
       <div><dt>Key press to letter on screen</dt><dd>{{key}} <span>ms</span></dd></div>
-      <div><dt>From opening this page to the desktop, network not counted</dt><dd>{{open}} <span>ms</span></dd></div>
+      <div><dt>Opening the computer in a tab, network not counted</dt><dd>{{open}} <span>ms</span></dd></div>
     </dl></div>
     </div></div>
     <p class="source">Middle of three runs on an Apple M4 Pro. The four figures are from Chromium. <a href="https://github.com/scubamount/scuba-os/blob/main/docs/BENCHMARKS.md">Every result, with its range</a></p>

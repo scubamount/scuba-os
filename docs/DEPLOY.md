@@ -107,7 +107,7 @@ curl -sI https://sandbox.example.com/ | grep -iE 'cross-origin|content-security|
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Range: bytes=0-99' "https://sandbox.example.com/images/$(curl -s https://sandbox.example.com/images/manifest.json | grep -oE 'root-[0-9a-f]+\.json' | xargs -I{} curl -s https://sandbox.example.com/images/{} | grep -oE 'root-[0-9a-f]+\.scz')"
 ```
 
-The first command must show the two COOP and COEP lines. The second must print `206`. Then open the page. **Details** shows how much was downloaded.
+The first command must show the two COOP and COEP lines. The second prints `206` when the host answers `Range` requests. With `200`, the page works, and downloads the whole root image first. Then open the page. **Details** shows how much of the disk the page has asked for.
 
 ## The website
 

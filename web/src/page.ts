@@ -20,7 +20,7 @@ function choose(): typeof size { const m = /^(\d+)x(\d+)$/.exec(q.get('size') ??
 async function start(): Promise<void> {
   const lacks = missingFeatures(); if (lacks.length) { state('Not started'); show('This browser cannot run the machine', `It lacks ${lacks.join(', ')}. Current Chrome, Edge, Firefox and Safari have all of these when the page is served with the right headers.`); return; }
   size = choose(); fit(); addEventListener('resize', fit); enable(false); list.replaceChildren(); taken = 0; state('Starting');
-  const steps = { download: ['Loading the computer', 'About 7 MB the first time. Your browser keeps it for the next visit.'], linux: ['Starting Linux', 'The kernel is booting on an emulated RISC-V processor.'], desktop: ['Starting the desktop', 'Linux is up. The window system comes next.'] } as const; show(steps.download[0], steps.download[1]);
+  const steps = { download: ['Loading the computer', 'Up to 11 MB the first time. Your browser keeps it for the next visit.'], linux: ['Starting Linux', 'The kernel is booting on an emulated RISC-V processor.'], desktop: ['Starting the desktop', 'Linux is up. The window system comes next.'] } as const; show(steps.download[0], steps.download[1]);
   try {
     screen_ ??= createScreen(canvas, { report: q.has('report'), force2d: q.has('2d') }); window.scubaScreen = screen_;
     vm = undefined; const m = await launch({ mode: 'desktop', ...size, ramMib: Number(q.get('ram') ?? 128), networkProxy: q.has('proxy') ? new URL(q.get('proxy')!, location.href).href.replace(/^http/, 'ws') : undefined, onCreate: (v) => { screen_!.attach(v); v.on((e) => { if (e.type === 'stage') show(steps[e.stage][0], steps[e.stage][1]); if (e.type === 'exit' && v === vm) stopped(e.reason, e.message); }); } });

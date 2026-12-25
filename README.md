@@ -99,7 +99,7 @@ Each bar takes its real time. White: the command line is ready. Gray: the deskto
   <img src="docs/media/speed.webp" width="100%" alt="Time to a desktop. On your computer, without a browser: 300 ms. In WebKit: 388 ms. In Chromium: 422 ms. In Firefox: 452 ms.">
 </picture>
 
-Middle of three runs on an Apple M4 Pro, with the files already there. Other computers give other numbers. A first visit also downloads about 7 MB. [Every result, with its range and its method](docs/BENCHMARKS.md).
+Middle of three runs on an Apple M4 Pro, with the files already there. Other computers give other numbers. A first visit to the public page also downloads all 10.6 MB. On a web host that answers `Range` requests, it is about 7 MB. [Every result, with its range and its method](docs/BENCHMARKS.md).
 
 | | `scuba` program | Chromium | Firefox | WebKit |
 |---|---|---|---|---|
@@ -137,11 +137,11 @@ It is good for tutorials, demos, bug reports and tests that need a clean Linux. 
 - **Speed:** one emulated processor core, and 32 to 512 MiB of memory. That is right for a desktop, scripts and tests. Use your own computer for compilers and large programs.
 - **Programs:** built for riscv64, static or with musl.
 - **Snapshots:** they live in memory, and end with the page or the program.
-- **Tested on:** macOS on arm64, Linux on x86-64 and arm64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
+- **Tested on:** macOS on arm64, Linux on x86-64, and the Chromium, Firefox and WebKit builds of Playwright. Safari itself and phone keyboards are not in the tests.
 
 ## The emulator
 
-The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are 22.9 KB of C++. That computer starts Linux 6.18 with programs from Alpine Linux.
+The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are written in C++. As compressed WebAssembly, they are 22.9 KB. That computer starts Linux 6.18 with programs from Alpine Linux.
 
 ## Documentation
 
