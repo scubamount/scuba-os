@@ -99,7 +99,7 @@ Each bar takes its real time. White: the command line is ready. Gray: the deskto
   <img src="docs/media/speed.webp" width="100%" alt="Time to a desktop. On your computer, without a browser: 300 ms. In WebKit: 388 ms. In Chromium: 422 ms. In Firefox: 452 ms.">
 </picture>
 
-Middle of three runs on an Apple M4 Pro, with the files already there. Other computers give other numbers. A first visit also downloads about 7 MB. [Every result, with its range and its method](docs/BENCHMARKS.md).
+Middle of three runs on an Apple M4 Pro, with the files already there. Other computers give other numbers. A first visit to the public page also downloads all 10.6 MB. On a web host that answers `Range` requests, it is about 7 MB. [Every result, with its range and its method](docs/BENCHMARKS.md).
 
 | | `scuba` program | Chromium | Firefox | WebKit |
 |---|---|---|---|---|

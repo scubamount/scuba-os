@@ -45,7 +45,7 @@ A bold number is the median. The numbers in brackets are the lowest and the high
 
 ## How to read the table
 
-- **The page is served from the same computer.** "Page open to desktop" has no network delay. On a real network, add the time to download about 7 MB before the desktop appears. The rest loads when a program needs it.
+- **The page is served from the same computer.** "Page open to desktop" has no network delay. On a real network, add the time to download the files. A host that answers `Range` requests sends about 7 MB before the desktop appears, and the rest when a program needs it. Other hosts send all 10.6 MB first. The public page, https://scubaos.pages.dev/, is on such a host.
 - **Boot times** start when the machine starts and end when the shell or the window manager is ready. They include decompression.
 - **Instructions per second** divide exact guest instruction counts by the guest's own run time. The `scuba` binary does not report a count, so its rate uses the count from Node for the same command.
 - **Pointer event to drawn frame** starts at the input call and ends when the render worker has sent the frame to the browser. It does not include the display. Browsers ran without a window.
