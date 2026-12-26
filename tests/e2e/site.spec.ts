@@ -410,6 +410,10 @@ test('the picture of the link preview is named by its content, so a new picture 
   await page.goto('/'); const at = (await page.locator('meta[property="og:image"]').getAttribute('content'))!; expect(at).toMatch(/^assets\/share-[0-9a-f]{12}\.png$/);
   expect(at).toContain(createHash('sha256').update(await (await page.request.get(`/${at}`)).body()).digest('hex').slice(0, 12));
 });
+test('a link to the computer page has the preview of the front page', async ({ request }) => {
+  const tags = async (path: string) => (await (await request.get(path)).text()).match(/<meta (?:property="og:|name="twitter:)[^>]*>/g) ?? [];
+  const front = await tags('/'); expect(front.join('')).toContain('og:image'); expect(await tags('/computer/')).toEqual(front);
+});
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });
   test('every section can be read', async ({ page }) => { await page.goto('/'); for (const h of ['A real Linux computer', 'From nothing to a', 'Break it', 'One square for each kilobyte', 'Give your agent', 'This script is too slow', 'Fast, but wrong', 'Same job', 'Twelve tools', 'One line to start', 'Limits']) await expect(page.locator('h1, h2').filter({ hasText: h })).toBeVisible(); await expect(page.locator('#parts li:visible')).toHaveCount(5); await expect(page.locator('#use')).toBeHidden(); expect(await page.locator('#parts').innerText()).not.toMatch(/one byte|boot log/); });  // the still picture has no plate that is lit
