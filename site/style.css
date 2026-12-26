@@ -121,6 +121,8 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 /* One Flame edge goes through the computer. It is the side of the whole block, and then the side of the part that the text is about. */
 .plate[data-now], .stage:not(:has(.plate[data-now])) .plate[data-part=screen] { --rim: var(--sc-accent); --lit: var(--sc-accent); --low: var(--flame-low); }
 .stage:not([data-open]) .plate { --lip: calc(3 * var(--u) + 1px); --thick: var(--block); --over: 2px; --tuck: 1px; } .stage:not([data-open]) .plate:not([data-part=screen]) { outline: 0; } .stage:not([data-open]) .plate:not([data-part=screen]) .left, .stage:not([data-open]) .plate:not([data-part=screen])::before, .stage:not([data-open]) .plate:not([data-part=screen])::after { display: none; } .stage:not([data-open]) .plate:not([data-part=screen]) .face { inset: 2%; }
+/* In the closed computer nobody can see the parts behind the screen. To put five turned layers together in each picture is slow without a strong graphics chip. */
+.stage[data-shut] .plate:not([data-part=screen]) { visibility: hidden; }
 /* The name in signal flags, on the side of the closed computer. */
 .stage:not([data-open]) .plate[data-part=screen]::after { background: url("HOIST") 0 0 / 100% 100% no-repeat, var(--lit); }
 .corner { position: absolute; right: calc(-1 * var(--lip)); bottom: calc(-1 * var(--lip)); width: 1px; height: 1px; } .post { position: absolute; left: calc(-1 * var(--lip)); bottom: calc(-1 * var(--lip)); } .post.a { bottom: auto; top: calc(-1 * var(--lip)); } .post.c { left: auto; right: calc(-1 * var(--lip)); }

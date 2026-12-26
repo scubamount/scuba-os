@@ -110,7 +110,7 @@ function pose(now: number): void {
   flat = ease(flat, detach ? 1 : 0, 0.07); px = ease(px, tx, 0.18); py = ease(py, ty, 0.18);
   if (detach && !still && p > 0.17 && p < LAST + 0.13) leave();
   const base: Seat = { W: plates[0]!.offsetWidth / 2, H: plates[0]!.offsetHeight / 2, x: rig.offsetLeft, y: rig.offsetTop, wide: scene.clientWidth, high: scene.clientHeight }, below = title.offsetTop + title.offsetHeight, sideAt = side.offsetTop, lastAt = texts[5]!.offsetTop;  // all that this needs to know about the layout, before it writes anything
-  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.17, 0.75)) * (1 - across(win(at, LAST - 0.07, LAST + 0.2))), ending = win(at, LAST, LAST + 0.17); open_ = o; stage.toggleAttribute('data-open', o > 0.3);
+  const u = unit(), small = phone.matches, o = still ? 0 : across(win(at, 0.17, 0.75)) * (1 - across(win(at, LAST - 0.07, LAST + 0.2))), ending = win(at, LAST, LAST + 0.17); open_ = o; stage.toggleAttribute('data-open', o > 0.3); stage.toggleAttribute('data-shut', !o);
   const w = ORDER.map((_, k) => { const a = FIRST + k * LONG; return still ? 0 : across(win(at, a - 0.1, a + 0.05)) * (1 - across(win(at, a + LONG - 0.1, a + LONG + 0.05))); });
   const gap = mix(small ? 7 : 12, small ? 92 : 172, o), lift = small ? 62 : 120, h = 2 * base.H, aside = small ? 5 * u * w.reduce((a, v, i) => a + v * (4 - i), 0) : 0;  // on a phone, the higher the lit part, the more it comes to the right: the stack makes room for it
   const cx = mix(base.x, small ? innerWidth / 2 - aside : Math.min(innerWidth * 0.565, innerWidth - 190 - 434 * u), o), cy = mix(base.y, small ? innerHeight * 0.37 : innerHeight * 0.52, o);
