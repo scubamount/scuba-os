@@ -1,4 +1,5 @@
 /** The website: a live machine that can be used, broken and put back, and a page that reads without any of it. */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, type Page, test } from '@playwright/test';
 import type { Sandbox } from '../../web/src/sandbox.ts';
@@ -404,6 +405,10 @@ test.describe('without motion', () => {
 });
 test('less motion that somebody asks for during the visit counts at once', async ({ page }) => {
   await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await inside(page, '.way', 0.3); await page.emulateMedia({ reducedMotion: 'reduce' }); await showsAll(page); await to(page, '#undo'); await page.locator('#wreck').click(HERE); await expect(page.locator('#result')).toContainText('It is gone', { timeout: 40_000 }); const a = await melt(page); expect(a.there && a.hangs && a.covers < 0.03).toBe(true);
+});
+test('the picture of the link preview is named by its content, so a new picture has a new address', async ({ page }) => {
+  await page.goto('/'); const at = (await page.locator('meta[property="og:image"]').getAttribute('content'))!; expect(at).toMatch(/^assets\/share-[0-9a-f]{12}\.png$/);
+  expect(at).toContain(createHash('sha256').update(await (await page.request.get(`/${at}`)).body()).digest('hex').slice(0, 12));
 });
 test.describe('without scripts', () => {
   test.use({ javaScriptEnabled: false });

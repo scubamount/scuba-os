@@ -37,6 +37,7 @@ const crew = Object.entries(CREW).map(([id, href]) => { const m = marks.find((x)
 const url = process.env.SITE_URL ?? ''; if (url && !/^https:\/\/[^/]+\/(.*\/)?$/.test(url)) throw new Error('SITE_URL must be like https://example.com/'); if (!url) console.log('SITE_URL is not set: link previews of the published site will have no picture');
 const values: Record<string, string> = {
   url,
+  share: put('assets', 'share', 'png', readFileSync(`${site}assets/share.png`)),  // whoever shows a link preview keeps the picture by its address, so a new picture has a new one
   core: kb(core), page: kb(page), zstd: kb(zstd), linux: kb(linux), disk: kb(disk), allKb: n0(all / 1000), all: (all / 1e6).toFixed(1), squares: squares.join(' '),
   pieces: String(pieces.total), piecesRead: String(pieces.read.length), memoryUsed: `${Math.round(pages.used / 256)} MB`,
   start: ms(desktop.chromium), open: ms(row('Page open').chromium), restore: ms(row('Restore').chromium), restoreNative: ms(row('Restore').scuba), snapshot: ms(row('Snapshot').chromium), snapshotNative: ms(row('Snapshot').scuba), shellNative: ms(shell.scuba), shellChromium: ms(shell.chromium), desktopNative: ms(desktop.scuba), key: ms(row('Key to').chromium), run: ms(row('`scuba run').scuba), mips: n0(row('Shell loop').chromium), memory: n0(row('Memory').scuba), slowest: ms(Math.max(...LANES.map(([, h]) => desktop[h]))),
