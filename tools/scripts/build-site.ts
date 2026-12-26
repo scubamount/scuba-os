@@ -97,8 +97,9 @@ writeFileSync(`${out}404.html`, open(`<!doctype html>
 </body>
 </html>
 `));
-// The computer page has the font only here. In dist/ it uses the font of the system, so the program and the measured size stay small.
-writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/').replace('</head>', `<link rel="preload" href="../${fonts.host}" as="font" type="font/woff2" crossorigin>\n<link rel="stylesheet" href="../${sans}">\n</head>`));
+// The computer page has the font only here. In dist/ it uses the font of the system, so the program and the measured size stay small. A link to it has the preview of the front page.
+const preview = /<meta property="og:type".*<meta name="twitter:card"[^>]*>\n/s.exec(text(`${out}index.html`))?.[0]; if (!preview) throw new Error('site/index.html has no tags for the link preview');
+writeFileSync(`${out}computer/index.html`, text(`${dist}index.html`).replaceAll('="app/', '="../app/').replace('</head>', () => `${preview}<link rel="preload" href="../${fonts.host}" as="font" type="font/woff2" crossorigin>\n<link rel="stylesheet" href="../${sans}">\n</head>`));
 const headers = text(`${root}web/public/_headers`).replace("img-src 'self' data:;", "img-src 'self' data:; font-src 'self'; manifest-src 'self';"); if (!headers.includes('font-src')) throw new Error('web/public/_headers changed: no img-src to extend');
 writeFileSync(`${out}licenses.txt`, text(`${root}guest/NOTICES.txt`));  // whoever serves the guest also gives its licenses
 // The names of the styles and fonts hold a hash of their content. The pictures keep their names, so a browser asks again after a day.
