@@ -1,8 +1,8 @@
 /** The hill climb, told by the scroll. The best machine splits into copies, the copies that lose run down, and the line of the best speed goes up to the winner. It is the same forward and backward. With less motion, or in a low window, the whole climb stands there. Without scripts the page has a drawing of it. */
 import { cells } from './brand/diver.js';
-import { pen } from './drips.ts';
+import { inked, pen } from './drips.ts';
 import { hold, MOVES } from './brand/scene.js';
-import { part, sheet, smooth } from './print.ts';
+import { part, say, sheet, smooth } from './print.ts';
 
 type End = 'kept' | 'right' | 'wrong';
 /** The steps of a round, as shares of its way: the copies are out, they are tested, the losers are down, and the line is up. */
@@ -55,7 +55,7 @@ export function climbing(section: HTMLElement, still: boolean): void {
     x.clearRect(0, 0, w, h); const ink = tip ? pen() : null;  // no graphics start before there is a line
     if (ink) { ink.draw(layer, picture, { width: w, height: h, live: true, only: 2, drop: h * 0.92, rest: 0.1, reach: 0.25 + 0.75 * p, bleed: 0.6, cover: 0.4, run: p * 300, stop: 1 }); x.drawImage(layer, 0, 0);
       for (let c = 0; c < w; c += 2) { const edge = low[c]!; if (edge >= 0) x.clearRect(c, edge + (edge > h * 0.9 ? 0 : Math.max(0, tip - c) * 1.5), 2, h); } }  // a line is as long as the climb has left it behind, and none hang from the ground
-    x.drawImage(picture, 0, 0); for (const f of later) f(); number.textContent = `${Math.round(v).toLocaleString('en-US')}x`; height.toggleAttribute('data-on', v >= 1.5);  // "1x faster" says nothing
+    x.drawImage(picture, 0, 0); for (const f of later) f(); say(number, `${Math.round(v).toLocaleString('en-US')}x`); height.toggleAttribute('data-on', v >= 1.5);  // "1x faster" says nothing
   };
   /** The best machine becomes one copy for each script. The best copy waits for the line, and the others let go. */
   const split = (tries: Array<[number, End]>, q: number, x0: number, y0: number, x1: number, Y: (v: number) => number, v0: number): void => {
@@ -69,5 +69,5 @@ export function climbing(section: HTMLElement, still: boolean): void {
     }
   };
   const again = hold(way, (p, enter) => { if (w) paint(p, enter); }, { still, pace: 2.4, own: 15, need: lay, stops: [[0, READ / ALL], (READ + GLIDE + SEEN / 2) / ALL, ...rounds.map((_, i) => HEAD + (i + 1) * span), 1 - TAIL * 0.4] });  // nobody loses the first text while reading it
-  new ResizeObserver(() => { const s = cells(to, stairs.clientWidth, stairs.clientHeight); w = s.width; h = s.height; for (const c of [to, picture]) { c.width = w; c.height = h; } again(); }).observe(stairs); void document.fonts.ready.then(again);
+  new ResizeObserver(() => { const s = cells(to, stairs.clientWidth, stairs.clientHeight); w = s.width; h = s.height; for (const c of [to, picture]) { c.width = w; c.height = h; } again(); }).observe(stairs); void document.fonts.ready.then(again); inked(again);
 }
