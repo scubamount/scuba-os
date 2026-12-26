@@ -1,7 +1,7 @@
 /** The closed computer in dots: its screen while it does not run, and its lower side. The first screen needs this before anything else, so the print is made without WebGL. Only the lines into which it falls apart need that. Nothing here is announced, and the pointer goes through it. */
 import { cells } from './brand/diver.js';
-import { pen } from './drips.ts';
-import { blank, lifted, light, part, sheet, smooth } from './print.ts';
+import { inked, pen, soon } from './drips.ts';
+import { blank, hide, lifted, light, part, sheet, smooth } from './print.ts';
 
 /** Three corners of a flat face: upper left, upper right and lower left. Each is x and y in CSS pixels, times w, and w. */
 export type Face = [number[], number[], number[]];
@@ -37,7 +37,7 @@ function samples(from: HTMLImageElement, width: number, height: number): Samples
 
 export interface Dots {
   /** The computer is ready, so the print goes and the true screen stands there. Or it has stopped, and the print comes back. */ turn(runs: boolean): void;
-  /** `under` is the lower side, `share` how much of the print is left while the computer opens, and `room` how far lines can fall under the screen. Without room the print opens in blocks. True while something still moves. */ draw(screen: Face, now: number, under?: Face, share?: number, room?: number): boolean;
+  /** `under` is the lower side, `share` how much of the print is left while the computer opens, and `room` how far lines can fall under the screen. Without room the print opens in blocks. `wide` and `high` are the size of the host, if the caller knows it. True while something still moves. */ draw(screen: Face, now: number, under?: Face, share?: number, room?: number, wide?: number, high?: number): boolean;
   /** The print covers the whole screen. */ whole(): boolean;
 }
 /** `poster` is the picture that prints. `put` places a picture on the page, `calm` says that nobody can or wants to see the change, and `again` asks for the next picture. */
@@ -45,7 +45,7 @@ export function dots(host: HTMLElement, put: (print: HTMLCanvasElement) => void,
   // Some browsers answer with noise when a page reads a canvas back. An empty canvas reads as zeros, or the picture stays as it is.
   if (blank(8, 8)[1].getImageData(0, 0, 8, 8).data.some(Boolean)) return undefined;
   const to = sheet('dots'), over = sheet('dots'), x = to.getContext('2d')!, kept = document.createElement('canvas'); put(over); put(to); if (!poster.complete || !poster.naturalWidth) poster.addEventListener('load', again, { once: true });  // a picture that is half there has its size already
-  let off = true, since = -1e9, seed = 1, whole = false, of: Samples = { width: 0, height: 0, soft: new Uint8Array(0), sharp: new Uint16Array(0) };
+  let off = true, waits = false, since = -1e9, seed = 1, whole = false, of: Samples = { width: 0, height: 0, soft: new Uint8Array(0), sharp: new Uint16Array(0) };
   const spot = (u: number, v: number) => Math.floor(v * of.height) * of.width + Math.floor(u * of.width);
   /** The print falls apart into lines, and behind them is the true screen. */
   const fall = (ink: NonNullable<ReturnType<typeof pen>>, f: Flat, ms: number, c: number, width: number, height: number, share: number, room: number) => {
@@ -53,12 +53,14 @@ export function dots(host: HTMLElement, put: (print: HTMLCanvasElement) => void,
     const end = Math.min(height, Math.ceil(Math.max(...f.y) + room / c)); cells(over, width * c, end * c); ink.draw(over, kept, { width, height: end, at: [p.x, p.y], size: [kept.width, kept.height], live: true, tone: 1, heat: 0.22, slip: Math.max(0, 1 - ms / 280), seed: 3, melt: smooth(part(ms, 60, 760)), reach: smooth(part(ms, 60, 900)), fall: Math.max(1 - share, part(ms, 520, 1300) ** 1.6), run: ms / 7, drop: room / c, rest: 0, bleed: 0.6, cover: 0.9 });
     const o = over.getContext('2d')!, [x0, x1, x2, x3] = f.x as [number, number, number, number], [y0, y1, y2, y3] = f.y as [number, number, number, number], top = (i: number) => (i < x0 ? y0 + ((y2 - y0) * (x0 - i)) / (x0 - x2) : i > x1 ? y1 + ((y3 - y1) * (i - x1)) / (x3 - x1) : y0 + ((y1 - y0) * (i - x0)) / (x1 - x0)); for (let i = Math.floor(Math.min(...f.x)); i < Math.max(...f.x); i++) o.clearRect(i, 0, 1, Math.max(0, Math.ceil(top(i))));  // no line starts above the screen
   };
+  /** The print stays whole until the lines can be drawn, but no longer than a moment. */
+  const begin = () => { if (!waits) return; waits = false; since = calm() ? -1e9 : performance.now(); again(); }; inked(begin);
   return {
-    turn(runs) { if (off === !runs) return; off = !runs; since = calm() ? -1e9 : performance.now(); seed += 1.7; again(); }, whole: () => whole,
-    draw(screen, now, under, share = 1, room = 0) {
-      const ms = now - since, more = ms < (room > 0 ? 1300 : 450), ink = !off && room > 0 && more ? pen() : null, left = Math.min(share, off ? part(ms, 0, 170) : ink ? 1 : 1 - part(ms, 280, 450)), shows = left > 0 && poster.complete && poster.naturalWidth > 0;
-      whole = off && shows && left === 1; over.hidden = !ink || !shows; to.hidden = !shows && !under; if (to.hidden) return more;
-      const { cell: c, width, height } = cells(to, host.clientWidth, host.clientHeight), f = flat(screen, c), w = Math.round(f.wide), h = Math.round(f.high), faces: Array<[Flat, Tone]> = []; if (shows && w && h && (Math.abs(w - of.width) > w / 12 || Math.abs(h - of.height) > h / 12)) of = samples(poster, w, h);
+    turn(runs) { if (off === !runs) return; off = !runs; seed += 1.7; waits = runs && !calm() && soon(); if (waits) { setTimeout(begin, 600); return; } since = calm() ? -1e9 : performance.now(); again(); }, whole: () => whole,
+    draw(screen, now, under, share = 1, room = 0, wide = host.clientWidth, high = host.clientHeight) {
+      const ms = now - since, rests = off || waits, more = ms < (room > 0 ? 1300 : 450), ink = !rests && room > 0 && more ? pen() : null, left = Math.min(share, rests ? part(ms, 0, 170) : ink ? 1 : 1 - part(ms, 280, 450)), shows = left > 0 && poster.complete && poster.naturalWidth > 0;
+      whole = rests && shows && left === 1; hide(over, !ink || !shows); hide(to, !shows && !under); if (to.hidden) return more;
+      const { cell: c, width, height } = cells(to, wide, high), f = flat(screen, c), w = Math.round(f.wide), h = Math.round(f.high), faces: Array<[Flat, Tone]> = []; if (shows && w && h && (Math.abs(w - of.width) > w / 12 || Math.abs(h - of.height) > h / 12)) of = samples(poster, w, h);
       if (shows && !ink) {  // rows of the picture slip once, and blocks of it open
         const slip = Math.max(0, 1 - ms / 280); let last = -1, move = 1; faces.push([f, (u, v, order, i, j) => { if (left < 1 && hash(Math.floor(i / 24) + 3, Math.floor(j / 24) + 3) > left) return 0; if (j !== last) { const row = Math.floor(j / 13); last = j; move = slip && hash(row, seed) > 0.45 ? 1 + (hash(seed, row) - 0.5) * slip * 0.27 : 1; } const s = of.sharp[spot((u + move) % 1, v)]!; return s > 255 ? (s > 456 ? WHITE : FLAME) : s > order ? WHITE : INK; }]);
       }

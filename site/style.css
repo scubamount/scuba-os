@@ -76,7 +76,7 @@ mark { padding: .16em .2em .18em; margin: 0 -.04em 0 -.13em; white-space: nowrap
 .gauge .line { position: absolute; inset: 12px 0 12px auto; width: 20px; cursor: grab; touch-action: none; }
 .gauge .line::before { content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: currentColor; opacity: .3; }
 .gauge .line i { position: absolute; left: 5px; width: 10px; height: 2px; background: currentColor; }
-.gauge .line .weight { top: 0; height: 44px; translate: 0 var(--at, 0px); } .gauge[data-end] .weight { background: var(--sc-text); outline: 2px solid var(--sc-canvas); }
+.gauge .line .weight { top: 0; height: 44px; translate: 0 var(--at, 0px); } @supports (animation-timeline: scroll()) { @keyframes weigh { to { translate: 0 var(--room, 0px); } } .gauge .line .weight { translate: none; animation: weigh 1ms linear both; animation-timeline: scroll(root); } }  /* the browser moves it with the scroll, so the page has nothing to do for it */ .gauge[data-end] .weight { background: var(--sc-text); outline: 2px solid var(--sc-canvas); }
 .gauge .line:active { cursor: grabbing; }
 #contents { position: fixed; inset: calc(var(--bar) + 8px) 28px auto auto; width: min(360px, 100vw - 40px); max-height: calc(100svh - var(--bar) - 16px); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; padding: 18px 24px 24px; border: 1px solid var(--line); background: var(--sc-surface); color: var(--sc-text); opacity: 0; translate: 0 -16px; transition: opacity 280ms var(--arrive), translate 280ms var(--arrive), display 280ms allow-discrete, overlay 280ms allow-discrete; }
 #contents:popover-open { opacity: 1; translate: 0 0; }
@@ -121,6 +121,8 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 /* One Flame edge goes through the computer. It is the side of the whole block, and then the side of the part that the text is about. */
 .plate[data-now], .stage:not(:has(.plate[data-now])) .plate[data-part=screen] { --rim: var(--sc-accent); --lit: var(--sc-accent); --low: var(--flame-low); }
 .stage:not([data-open]) .plate { --lip: calc(3 * var(--u) + 1px); --thick: var(--block); --over: 2px; --tuck: 1px; } .stage:not([data-open]) .plate:not([data-part=screen]) { outline: 0; } .stage:not([data-open]) .plate:not([data-part=screen]) .left, .stage:not([data-open]) .plate:not([data-part=screen])::before, .stage:not([data-open]) .plate:not([data-part=screen])::after { display: none; } .stage:not([data-open]) .plate:not([data-part=screen]) .face { inset: 2%; }
+/* In the closed computer nobody can see the parts behind the screen. To put five turned layers together in each picture is slow without a strong graphics chip. */
+.stage[data-shut] .plate:not([data-part=screen]) { visibility: hidden; }
 /* The name in signal flags, on the side of the closed computer. */
 .stage:not([data-open]) .plate[data-part=screen]::after { background: url("HOIST") 0 0 / 100% 100% no-repeat, var(--lit); }
 .corner { position: absolute; right: calc(-1 * var(--lip)); bottom: calc(-1 * var(--lip)); width: 1px; height: 1px; } .post { position: absolute; left: calc(-1 * var(--lip)); bottom: calc(-1 * var(--lip)); } .post.a { bottom: auto; top: calc(-1 * var(--lip)); } .post.c { left: auto; right: calc(-1 * var(--lip)); }
