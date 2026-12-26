@@ -1,6 +1,6 @@
 # scuba-os
 
-> A real Linux computer for AI agents. One program, `scuba`, is an MCP server with 12 tools: an agent makes a machine, runs commands, uses programs with windows, breaks it, and goes back to a snapshot. The same computer runs in a browser tab with no server.
+> A real Linux computer for AI agents. One program, `scuba`, is an MCP server with 12 tools: an agent makes a machine, runs commands, uses programs with windows, breaks it, and restores guest memory and disk from a snapshot. A restore cannot undo external changes. The same computer runs in a browser tab with no server.
 
 ## Give it to an agent
 
