@@ -19,7 +19,7 @@
       "name": "Scuba Labs",
       "meaning": "Prompt / foundation",
       "geometry": "M5 8l8 8-8 8M17 24h10",
-      "label": "open source tools to empower agents",
+      "label": "Independent research in AI and software security.",
       "headline": [
         "SCUBA",
         "LABS."
@@ -62,8 +62,8 @@
       "meaning": "Checked box",
       "geometry": "M5 5h22v22H5zM10 16l5 5 9-10",
       "headline": [
-        "EVERY FIX",
-        "IS REPLAYED."
+        "RERUN THE TEST.",
+        "CHECK THE FIX."
       ]
     },
     {
@@ -72,8 +72,8 @@
       "meaning": "Funnel",
       "geometry": "M4 5h24L19 16v7l-6 5V16z",
       "headline": [
-        "KEYS GO.",
-        "TEXT STAYS."
+        "MASK MATCHING",
+        "API KEYS."
       ]
     },
     {
@@ -82,8 +82,8 @@
       "meaning": "Magnifier",
       "geometry": "M9 4h9l5 5v9l-5 5H9l-5-5V9zM21 21l7 7",
       "headline": [
-        "KNOWS WHEN",
-        "TO STOP."
+        "FIND PAPERS.",
+        "SAVE SOURCES."
       ]
     },
     {
@@ -92,8 +92,8 @@
       "meaning": "Quotation marks",
       "geometry": "M5 7h9v10l-4 8H6l3-8H5zM18 7h9v10l-4 8h-4l3-8h-4z",
       "headline": [
-        "SOURCES THAT",
-        "SAY SO."
+        "DOES THE",
+        "SOURCE AGREE?"
       ]
     },
     {
@@ -132,8 +132,8 @@
       "meaning": "Air tank",
       "geometry": "M10 10h12v18H10zM16 10V5M11 5h10M10 16h12",
       "headline": [
-        "GAMES GET",
-        "THE GPU BACK."
+        "LOCAL MODELS",
+        "ON DEMAND."
       ]
     },
     {

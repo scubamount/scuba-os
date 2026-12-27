@@ -200,6 +200,22 @@ h1 > span { display: block; overflow: clip; padding-bottom: .16em; margin-bottom
 .undo h2 { grid-column: 1 / -1; --h2: clamp(min(3rem, 12.2vw), 7.3vw, 7.2rem); display: flex; flex-wrap: wrap; gap: .12em .28em; }
 #now > span { position: relative; padding-bottom: .13em; } #now > span::after { content: ""; position: absolute; left: .054em; right: -.021em; bottom: 0; height: .075em; background: var(--mark); transform: scaleX(0); transform-origin: 100% 50%; transition: transform 420ms var(--across); }
 .js #now:not([data-gone], [data-back]) > span:first-child::after, .js #now:is([data-gone], [data-back]) > span:last-child::after { transform: scaleX(1); transform-origin: 0 50%; }
+.checkpoint { display: none; }
+.js .checkpoint { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 24px; font: 550 .75rem/1.4 var(--sc-font-mono); }
+.checkpoint span { position: relative; padding: 9px 0 0; border-top: 1px solid; }
+.checkpoint span::before { content: ""; position: absolute; inset: -2px 0 auto; height: 4px; background: currentColor; transform-origin: left; transform: scaleX(0); }
+.checkpoint span:last-child::before { transform-origin: right; }
+.checkpoint [data-current]::before { transform: scaleX(.18); }
+.checkpoint [data-complete]::before { transform: scaleX(1); }
+.checkpoint [data-complete]::after { content: " ✓"; }
+@media (prefers-reduced-motion: no-preference) { .checkpoint span::before { transition: transform .32s ease-out; } }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .js .undo .checkpoint { order: 2; margin: 6px 0 0; }
+  .undo .lead, .undo .result { font-size: 1rem; line-height: 1.4; }
+  .undo .result b { font-size: 1.65rem; }
+  .undo .acts button { min-height: 44px; }
+}
+@media (max-width: 360px) { .js .undo .acts button { padding-inline: 10px; font-size: .875rem; } }
 /* The solid button is the one that can be used now. */
 .undo #wreck[aria-disabled] { background: none; color: inherit; box-shadow: inset 0 0 0 1px var(--line); opacity: .55; } .undo #back:not([aria-disabled]) { background: var(--mark); color: var(--on-mark); }
 .undo .slot { position: relative; aspect-ratio: 3 / 2; background: var(--sc-canvas); outline: clamp(5px, .7vw, 10px) solid var(--sc-canvas); margin: clamp(5px, .7vw, 10px); max-height: calc(100svh - var(--bar) - 9vw - 100px); justify-self: end; width: calc(100% - 2 * clamp(5px, .7vw, 10px)); max-width: calc(1.5 * (100svh - var(--bar) - 9vw - 100px)); }

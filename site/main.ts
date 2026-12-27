@@ -36,11 +36,17 @@ const idle = () => new Promise<void>((r) => { if ('requestIdleCallback' in windo
 function start(): Promise<Sandbox> {
   return starting ??= (async () => {
     const lacks = missingFeatures(); if (lacks.length) { status('This browser cannot run it here'); throw new Error(`This browser lacks ${lacks.join(', ')}.`); }
-    status('Loading Linux'); beside(`It is starting. Then ${touch.matches ? 'it is yours' : 'click it and type'}.`); $('#yours').hidden = false; const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => { if (!tries) $('#yours').hidden = true; leave(); machine.removeAttribute('data-live'); runs(false); screen.close(); c.remove(); vm = undefined; starting = undefined; gone = false; melt.clear(); use.hidden = false; off(back, true); off(wreck, false); beside(`${touch.matches ? 'Tap' : 'Click'} it to start it again.`); };
+    status('Loading Linux'); beside(`It is starting. Then ${touch.matches ? 'it is yours' : 'click it and type'}.`); $('#yours').hidden = false; const c = canvas = document.createElement('canvas'); c.setAttribute('aria-label', `The screen of the computer. ${mac ? 'Control Option Q' : 'Control Alt Q'} leaves it.`); c.setAttribute('role', 'application'); machine.append(c); const screen = createScreen(c), drop = () => {
+      if (!tries) $('#yours').hidden = true;
+      leave(); machine.removeAttribute('data-live'); runs(false); screen.close(); c.remove(); vm = undefined; starting = undefined;
+      gone = false; saved = ''; heading(); melt.clear(); use.hidden = false; off(back, true); off(wreck, false);
+      resetCheckpoint(); result.textContent = 'The guest stopped. Start again with a new guest.';
+      beside(`${touch.matches ? 'Tap' : 'Click'} it to start it again.`);
+    };
     try {
       const m = await launch({ mode: 'desktop', ...SIZE, onCreate: (v) => screen.attach(v), onLoaded: () => { status('Starting Linux'); return idle(); } }), ms = m.boot_.bootMs, slow = ms > 2 * SCALE; status('Opening its programs'); yours(ms);
       m.on((e) => { if (e.type === 'exit' && e.reason !== 'killed') { drop(); m.kill(); status('The computer stopped. Use it to start a new one.'); } });
-      await compose(m).catch(() => {}); if (!c.isConnected) throw new Error('It stopped.');
+      await compose(m).catch(() => { }); if (!c.isConnected) throw new Error('It stopped.');
       status(slow ? 'Running' : `Started in ${count(ms)} ms`, true); live.append(Object.assign(document.createElement('span'), { textContent: slow ? ' in this tab' : ', in this tab' })); machine.setAttribute('data-live', ''); runs(true); vm = window.scuba = m;  // the header, the picture and the text change in one moment
       beside(`It ran the whole time, even in pieces.${touch.matches ? '' : ' Click its screen and type something.'}`, 'The comp<span class="sc-open">u</span>ter is <span class="sc-open">s</span>till running'); place(); void again(); void play(); return m;
     } catch (e) { drop(); status('The computer did not start. Try again.'); throw e; }
@@ -54,7 +60,7 @@ function play(): Promise<void> {
   return playing ??= (async () => {
     await rest(1200); hold.hidden = !free();
     while (free() && next < LINES.length) { const l = LINES[next]!, m = vm!; for (const c of l) { if (!free()) { await m.key('ctrl+u'); return; } await m.type(c); await rest(70 + Math.random() * 60); } await rest(160); if (!free()) { await m.key('ctrl+u'); return; } await m.type('\n'); next++; await rest(l === 'clear' ? 300 : 2200); }
-  })().catch(() => {}).finally(() => { playing = undefined; if (document.activeElement === hold) seat(); hold.hidden = true; });
+  })().catch(() => { }).finally(() => { playing = undefined; if (document.activeElement === hold) seat(); hold.hidden = true; });
 }
 hold.onclick = () => { mine = true; seat(); };
 /** The visitor gets the keyboard only if they are still at the machine when it is ready. */
@@ -64,7 +70,7 @@ function enter(): Promise<void> {
     try {
       const m = await start(); if (touch.matches) { const had = document.activeElement === use; use.hidden = true; if (had) seat(); return; } if (jobs) return; mine = true; await playing; place(true);
       const f = document.activeElement; if (jobs || m !== vm || !onStage || open_ > 0.05 || !machine.closest('#slot-top') || (f && f !== document.body && f !== use && f !== machine)) return;
-      detach = attachInput(canvas!, () => vm, { onPaste: (t) => void m.paste(t).catch(() => {}), onCopy: () => void m.getClipboard().then((t) => navigator.clipboard.writeText(t)).catch(() => {}), onRelease: leave });
+      detach = attachInput(canvas!, () => vm, { onPaste: (t) => void m.paste(t).catch(() => { }), onCopy: () => void m.getClipboard().then((t) => navigator.clipboard.writeText(t)).catch(() => { }), onRelease: leave });
       canvas!.tabIndex = 0; canvas!.focus({ preventScroll: true }); machine.setAttribute('data-using', ''); done.hidden = false; $('#keys').textContent = mac ? 'Ctrl+Option+Q' : 'Ctrl+Alt+Q'; wake();
     } catch (e) { status((e as Error).message.includes('lacks') ? (e as Error).message : 'The computer did not start. Try again.'); } finally { off(use, false); use.textContent = touch.matches ? 'Start the computer' : 'Use the computer'; }
   })().finally(() => { entering = undefined; });
@@ -75,7 +81,7 @@ machine.addEventListener('click', () => { if (!detach && machine.closest('#slot-
 if (touch.matches) use.textContent = 'Start the computer';
 // The first screen paints first. Then a computer with room for it gets the machine without a click.
 const saves = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
-if (!touch.matches && !saves) addEventListener('load', () => setTimeout(() => void start().catch(() => {}), 250));
+if (!touch.matches && !saves) addEventListener('load', () => setTimeout(() => void start().catch(() => { }), 250));
 else { status('Ready to start'); beside(`${touch.matches ? 'Tap' : 'Click'} it to start.`); }
 
 // ---- the stage
@@ -125,10 +131,12 @@ function pose(now: number): void {
   if (!still) texts.forEach((el, i) => { const v = i < 5 ? w[i]! : ending; el.style.opacity = String(win(v, 0.5, 1)); el.style.transform = `translateY(${(1 - v) * 26}px)`; });
   // The lower edge of the case runs: short lines on the closed computer, and they go in while it opens.
   const hung = wet ? k * (1 - win(o, 0, 0.06)) : 0; out = hung < out ? hung : ease(out, hung, 0.24);
-  let turning = false; { const m = new DOMMatrix(turned), W = 2 * base.W, lip = 3 * u + 1, at3 = (x: number, y: number, z = 0) => { const q = m.transformPoint({ x, y, z }); return [q.x + base.x * q.w, q.y + base.y * q.w, q.w]; }, corner = (x: number, z = 0) => { const [a, b, w] = at3(x * (W / 2 + lip), h / 2 + lip, z) as [number, number, number]; return { x: a / w, y: b / w }; };
+  let turning = false; {
+    const m = new DOMMatrix(turned), W = 2 * base.W, lip = 3 * u + 1, at3 = (x: number, y: number, z = 0) => { const q = m.transformPoint({ x, y, z }); return [q.x + base.x * q.w, q.y + base.y * q.w, q.w]; }, corner = (x: number, z = 0) => { const [a, b, w] = at3(x * (W / 2 + lip), h / 2 + lip, z) as [number, number, number]; return { x: a / w, y: b / w }; };
     const edge = [corner(-1), corner(1), corner(1, -thick * u)], low = Math.max(...edge.map((e) => e.y)), room = small ? (ending ? lastAt : sideAt) - low - 12 : still ? innerHeight - low - 14 : (innerHeight - low) * 1.8;
     if (upper) { const X = W / 2 + lip, Y = h / 2 + lip, under: Face = [at3(-X, Y), at3(X + 4, Y), at3(-X, Y, -thick * u)]; turning = upper.draw([at3(-W / 2, -h / 2), at3(W / 2, -h / 2), at3(-W / 2, h / 2)], now, o < 0.3 && k > 0.02 ? under : undefined, 1 - win(o, 0.02, 0.14), room, base.wide, base.high); const whole = upper.whole(); stage.toggleAttribute('data-off', whole); if (whole) stage.setAttribute('data-ready', ''); }
-    if (!o && !ending) spare = room; hang(edge, Math.min(room, ending ? room : spare) > 24 ? out : 0, room, base.x + W * 0.503, Math.floor(base.y), base.wide, base.high); }  // where the closed computer has no room for lines, none come while it opens
+    if (!o && !ending) spare = room; hang(edge, Math.min(room, ending ? room : spare) > 24 ? out : 0, room, base.x + W * 0.503, Math.floor(base.y), base.wide, base.high);
+  }  // where the closed computer has no room for lines, none come while it opens
   const line = small ? 0 : win(o, 0.75, 1); ties.style.opacity = String(line); if (line) { const c = corners.map((x) => x.getBoundingClientRect()), b = pin.getBoundingClientRect(), ends = posts.map((l) => l.map((x) => x.getBoundingClientRect())); ties.setAttribute('d', [0, 1, 2].map((k) => `M${ends.map((l) => `${l[k]!.left} ${l[k]!.top - b.top}`).join('L')}`).join('')); const x2 = Math.min(Math.max(...c.map((r) => r.left)) + 34 * u, innerWidth - 190); let floor = -99; c.map((r, i) => [r.top - b.top, i] as const).sort((a, z) => a[0] - z[0]).forEach(([y, i]) => { const g = leads[i]!, yy = Math.max(y, floor + 40); floor = yy; const l = g.firstElementChild!; for (const [n, v] of [['x1', c[i]!.left], ['y1', y], ['x2', x2], ['y2', yy]] as const) l.setAttribute(n, String(v)); g.children[1]!.setAttribute('cx', String(c[i]!.left)); g.children[1]!.setAttribute('cy', String(y)); for (const [t, d] of [[2, -2], [3, 15]] as const) { g.children[t]!.setAttribute('x', String(x2 + 10)); g.children[t]!.setAttribute('y', String(yy + d)); } g.style.opacity = String(line); g.toggleAttribute('data-now', w[i]! > 0.5); }); } else for (const g of leads) g.style.opacity = '0';
   machine.classList.toggle('slot-ready', o < 0.05 && !detach);
   if (seen && (at !== p || flat !== (detach ? 1 : 0) || px !== tx || py !== ty || out !== hung || slips || turning)) wake();
@@ -174,6 +182,14 @@ function yours(now: number): void { tries++; best = Math.min(best, now); const m
 // ---- undo
 const wreck = $<HTMLButtonElement>('#wreck'), back = $<HTMLButtonElement>('#back'), result = $('#result'); let saved = ''; off(back, true); back.disabled = false;
 const melt = melting($('#slot-undo'), $('#uses h2'), calm);
+const steps = $$('.checkpoint span'), [snapshotStep, deleteStep, restoreStep] = steps;
+function resetCheckpoint() {
+  for (const label of steps) { label.removeAttribute('data-current'); label.removeAttribute('data-complete'); }
+}
+function checkpoint(step: HTMLElement, message: string) {
+  for (const label of steps) label.toggleAttribute('data-current', label === step);
+  result.textContent = message;
+}
 const heading = () => $('#now').toggleAttribute('data-gone', gone);  // the headline marks the half that can be done now
 const word = $('#slot-undo .word'); let intact: number | boolean = false;  // true, or a place of the scroll: the visitor has just put the system back, and it stays whole until the scroll goes on
 /** While the scene holds, the scroll shows both halves on a print of the screen: it runs down, and it comes back. The computer is back before the hold ends, so a fast scroll sees it too. As soon as the visitor does it, the scene is theirs. */
@@ -183,25 +199,44 @@ if (!still) { for (const q of ['#undo', '#agents', '#copies', '#climb', '#climb 
 async function terminal(m: Sandbox): Promise<void> {
   const old = await m.windows(), under = old.find((w) => w.title === 'st'), known = new Set(old.map((w) => w.id)); let w: (typeof old)[number] | undefined;
   await m.exec(`DISPLAY=:0 setsid st -g 58x12+${under?.x ?? 80}+${under?.y ?? 320} > /dev/null 2>&1 &`); for (let i = 0; i < 60 && !w; i++) { await sleep(50); w = (await m.windows()).find((x) => !known.has(x.id)); }
-  if (!w) throw new Error('No terminal opened. Close a window in the computer and try again.'); await m.click(Math.max(20, w.x + 60), Math.max(4, w.y - 12)); await m.waitForIdle({ quietMs: 120, timeoutMs: 3000 }).catch(() => {});
+  if (!w) throw new Error('No terminal opened. Close a window in the computer and try again.'); await m.click(Math.max(20, w.x + 60), Math.max(4, w.y - 12)); await m.waitForIdle({ quietMs: 120, timeoutMs: 3000 }).catch(() => { });
 }
 wreck.onclick = async () => {
   if (isOff(wreck)) return; off(wreck, true); mine = true; leave(); let m: Sandbox | undefined;
   try {
-    if (!vm) result.textContent = 'Starting the computer.'; m = await start(); await playing; slot('#slot-undo'); jobs++; replay();
+    resetCheckpoint();
+    checkpoint(snapshotStep!, vm ? 'Preparing the guest.' : 'Starting Linux.');
+    m = await start(); await playing; slot('#slot-undo'); jobs++; replay();
     try {
-      saved = (await m.snapshot('Before the crash')).id; await terminal(m);
-      for (const c of 'rm -rf /*') { await m.type(c); await sleep(still ? 0 : 60); } melt.hold(m); result.textContent = 'Deleting every file.'; await m.type('\n'); await m.waitForIdle({ quietMs: 700, timeoutMs: 30_000 }).catch(() => {}); await m.type('ls\n'); await m.waitForIdle({ quietMs: 200, timeoutMs: 3000 }).catch(() => {});
-      gone = await m.exec('ls /etc').then((r) => r.exitCode !== 0, () => true);  // the page says so only when it is true
-      heading(); if (!gone) throw new Error('The files are still there. Put it back and try again.'); result.innerHTML = '<b>It is gone.</b>The terminal cannot even find <code>ls</code>.'; melt.run();
+      result.textContent = 'Saving guest memory and disk.';
+      saved = (await m.snapshot('Before the crash')).id;
+      snapshotStep!.setAttribute('data-complete', '');
+      checkpoint(deleteStep!, 'Snapshot saved. Opening the guest terminal.');
+      await terminal(m);
+      for (const c of 'rm -rf /*') { await m.type(c); await sleep(still ? 0 : 60); } melt.hold(m); result.textContent = 'Deleting every file.'; await m.type('\n'); await m.waitForIdle({ quietMs: 700, timeoutMs: 30_000 }).catch(() => { }); await m.type('ls\n'); await m.waitForIdle({ quietMs: 200, timeoutMs: 3000 }).catch(() => { });
+      gone = !(await m.list('/')).some((entry) => entry.name === 'etc');
+      heading(); if (!gone) throw new Error('The files are still there. Restore the snapshot and try again.');
+      deleteStep!.setAttribute('data-complete', '');
+      checkpoint(restoreStep!, 'The guest’s /etc directory is gone. Restore the saved snapshot.');
+      melt.run();
     } finally { jobs--; }
-  } catch (e) { result.textContent = m ? (e as Error).message : 'The computer did not start. Try again.'; }
+  } catch (e) {
+    const message = m ? (e as Error).message : 'The computer did not start. Try again.';
+    if (saved) checkpoint(restoreStep!, message);
+    else { resetCheckpoint(); result.textContent = message; }
+  }
   if (vm && vm === m && saved) off(back, false); else off(wreck, false); place();
 };
 back.onclick = async () => {
   if (isOff(back)) return; off(back, true); jobs++;
-  try { await melt.cover(); const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading(); result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>${count(r.pages)} pages of memory and the whole disk, as they were.`; void vm!.deleteSnapshot(saved).catch(() => {}); saved = ''; intact = true; word.lastElementChild!.textContent = `Back in ${short(r.restoreMs)}\u00a0ms.`; } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
-  jobs--; if (gone && saved && vm) off(back, false); else off(wreck, false); place(); setTimeout(replay, 900);  // after a failure, the visitor can try again. The lines have gathered before the scroll has the scene again
+  checkpoint(restoreStep!, 'Restoring guest memory and disk.');
+  try {
+    await melt.cover(); const r = await vm!.restore(saved); melt.gather(vm!); gone = false; heading();
+    restoreStep!.setAttribute('data-complete', '');
+    result.innerHTML = `<b>Back in ${short(r.restoreMs)} ms.</b>Restored ${count(r.pages)} memory pages and the guest disk.`;
+    void vm!.deleteSnapshot(saved).catch(() => { }); saved = ''; intact = true; word.lastElementChild!.textContent = `Back in ${short(r.restoreMs)}\u00a0ms.`;
+  } catch (e) { melt.clear(); result.textContent = (e as Error).message; }
+  jobs--; if (saved && vm) off(back, false); else off(wreck, false); place(); setTimeout(replay, 900);
 };
 
 // ---- size
@@ -242,12 +277,14 @@ go.onclick = () => { if (isOff(go)) return; const text = typed(command); if (tex
 // ---- a lesson. Before its first step it takes a snapshot, and a reset goes back to that.
 const lesson = $$('#lesson ol > li'), own = $('#own'), said = $('#said'), reset = $<HTMLButtonElement>('#reset'), example = own.textContent!; let origin: { m: Sandbox; id: string } | undefined; editable(own); off(reset, true); reset.disabled = false;
 const presses = lesson.map((li) => li.querySelector('button')!);  // one step at a time, so each result stands under its own step
-lesson.forEach((li, i) => { const b = presses[i]!; b.onclick = async () => {
-  if (presses.some(isOff)) return; const text = typed(li.querySelector('code')!); if (!text) { own.focus(); return; } mine = true; li.append(said); for (const x of presses) off(x, true); try {
-  const m = await order(text, said, b, { cwd: '/root', first: async (m) => { await playing; if (origin?.m !== m) { origin = { m, id: (await m.snapshot('Lesson')).id }; for (const x of lesson) x.removeAttribute('data-done'); } } }); if (!m) return; off(reset, false);
-  const has = await m.exec('cat shop.txt', { cwd: '/root' }).then((r) => r.stdout, () => ''), right = [has !== '', /^bread /m.test(has), /^coffee /m.test(has) && !/^tea /m.test(has)][i]!; li.toggleAttribute('data-done', right); if (i === 2) said.querySelector('b')!.textContent = right ? 'Right. Coffee is on the list.' : 'Not yet. The list needs coffee in place of tea.';
-  } finally { for (const x of presses) off(x, false); }
-}; });
+lesson.forEach((li, i) => {
+  const b = presses[i]!; b.onclick = async () => {
+    if (presses.some(isOff)) return; const text = typed(li.querySelector('code')!); if (!text) { own.focus(); return; } mine = true; li.append(said); for (const x of presses) off(x, true); try {
+      const m = await order(text, said, b, { cwd: '/root', first: async (m) => { await playing; if (origin?.m !== m) { origin = { m, id: (await m.snapshot('Lesson')).id }; for (const x of lesson) x.removeAttribute('data-done'); } } }); if (!m) return; off(reset, false);
+      const has = await m.exec('cat shop.txt', { cwd: '/root' }).then((r) => r.stdout, () => ''), right = [has !== '', /^bread /m.test(has), /^coffee /m.test(has) && !/^tea /m.test(has)][i]!; li.toggleAttribute('data-done', right); if (i === 2) said.querySelector('b')!.textContent = right ? 'Right. Coffee is on the list.' : 'Not yet. The list needs coffee in place of tea.';
+    } finally { for (const x of presses) off(x, false); }
+  };
+});
 onEnter(own, () => lesson[2]!.querySelector('button')!.click());
 reset.onclick = async () => { if (isOff(reset) || !origin || presses.some(isOff)) return; if (jobs || gone) { said.hidden = false; said.textContent = 'You deleted the system. Put it back first, in the orange part.'; return; } off(reset, true); try { if (origin.m !== vm) throw new Error('changed'); const r = await origin.m.restore(origin.id); own.textContent = example; reset.parentElement!.before(said); for (const x of lesson) x.removeAttribute('data-done'); said.innerHTML = `<b>Back at the first step, in ${short(r.restoreMs)} ms.</b>`; } catch { origin = undefined; said.textContent = 'The computer has changed since the lesson began. Run the first step again.'; } };
 

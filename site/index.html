@@ -90,9 +90,10 @@
   <div class="hold"><div class="pin"><div class="wrap">
     <h2 id="now" data-in><span>Break it.</span> <span>Put&nbsp;it&nbsp;back.</span></h2>
     <div class="say">
-      <p class="lead" data-in><span class="shows">Scrolling only shows it. </span>The button deletes the whole system on this computer. Then you put it back.</p><noscript><p class="lead">An agent can delete the whole system, then put it back in {{restore}}&nbsp;ms.</p></noscript>
-      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete everything</button> <button class="quiet" id="back" type="button" disabled>Put it back</button></p>
-      <output class="result" id="result" data-in>The first button types <code>rm -rf /*</code> in the terminal.</output>
+      <p class="lead" data-in><span class="shows">Scroll for a preview. </span>Restore brings back the guest disk and memory. It can’t undo anything sent outside the guest.</p>
+      <div class="checkpoint" aria-hidden="true"><span>Snapshot</span><span>Delete</span><span>Restore</span></div>
+      <p class="acts" data-in><button class="act" id="wreck" type="button">Delete guest files</button> <button class="quiet" id="back" type="button" disabled>Restore</button></p>
+      <output class="result" id="result" data-in>First we save a snapshot. Then the guest runs <code>rm -rf /*</code>.</output>
     </div>
     <div class="slot" id="slot-undo" data-moment="undo"><img src="assets/poster.webp" width="960" height="640" alt="" loading="lazy" decoding="async"><p class="word" aria-hidden="true"><span>Gone.</span><span>Back in {{restore}}&nbsp;ms.</span></p></div>
   </div></div></div>

@@ -1,10 +1,12 @@
-<a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="scuba os. A real Linux computer."></a>
+<a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="Scuba OS: A real Linux computer."></a>
 
 # scuba-os
 
-A real Linux computer for your AI agent, to work in, break, and put back in milliseconds. It has 12 MCP tools, and a desktop with a terminal, a text editor and a file manager.
+Give your agent a Linux computer with 12 MCP tools, a terminal, a text editor and a file manager.
 
-**[Try it in your browser](https://scubaos.pages.dev/)**, or open [only the computer](https://scubaos.pages.dev/computer/).
+**[Try two fixes from the same snapshot](docs/MCP.md#compare-two-fixes).** Run the first fix, restore guest memory and disk in milliseconds, then try the other. A snapshot cannot undo external changes, such as a message already sent.
+
+[Try it in your browser](https://scubaos.pages.dev/) or [open just the computer](https://scubaos.pages.dev/computer/).
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/hero-phone-still.webp">
@@ -79,7 +81,7 @@ A machine has no network until you name a host with `--allow <host>`. [The guide
 
 ## Delete everything, then undo it
 
-A snapshot holds the memory and the disk. This is `rm -rf /*` on the live computer, at true speed.
+The recording shows a snapshot restore at actual speed after `rm -rf /*` inside the Linux guest.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce) and (max-width: 600px)" srcset="docs/media/undo-phone-still.webp">
