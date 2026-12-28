@@ -17,12 +17,12 @@ Lock files are the source of truth: `guest/sources.lock`, `guest/git.lock`, `gue
 ## Host side
 | Component | License | Ships in |
 |---|---|---|
-| scuba-os core and web layer | Proprietary for now, see `LICENSE` | `core-*.wasm`, page |
+| scuba-os core and web layer | Apache-2.0, see [NOTICE](../NOTICE) for exceptions | `core-*.wasm`, page |
 | Berkeley SoftFloat 3 | BSD-3-Clause | `core-*.wasm`, `scuba` |
 | Zstandard 1.5.7 | BSD-3-Clause | `zstd-*.wasm`, `scuba` |
 | Rust crates | Permissive, listed in `THIRD_PARTY.md` | `scuba` |
 | Host Grotesk, Martian Mono (fonts) | OFL-1.1 | The website, with their license in `assets/fonts-license.txt` |
-| Distance functions of Inigo Quilez, in `site/brand/diver.js` | MIT | The website, with the license in `site/brand/THIRD-PARTY.txt` and in `assets/fonts-license.txt` |
+| Distance functions of Inigo Quilez | MIT | The earlier `site/brand/diver.js`, with the license in `site/brand/THIRD-PARTY.txt`. The current website does not load it. |
 
 Used only to build and test: TypeScript, esbuild, Playwright (Apache-2.0 and MIT) and the two official MCP clients (MIT).
 

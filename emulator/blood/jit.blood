@@ -1,0 +1,513 @@
+/// Turns decoded guest blocks into arm64 code. See docs/adr/009-block-compiler.md.
+///
+/// The core decodes guest code and interprets it. A block that runs often comes here. The code that comes out does exactly what the
+/// interpreter does: the same registers, the same memory, the same instruction count at each exit. What it does not know, it leaves to
+/// the interpreter: it returns the op that comes next.
+namespace jit
+
+@repr(C, u32) @derive(Copy)
+pub enum Code {
+    Exit
+    Li, Mv, Auipc, Addi, Slti, Sltiu, Xori, Ori, Andi, Slli, Srli, Srai, Addiw, Sextw, Slliw, Srliw, Sraiw
+    Add, Sub, Sll, Slt, Sltu, Xor, Srl, Sra, Or, And, Addw, Subw, Sllw, Srlw, Sraw, Mul, Mulw, Mulhu, Mulh, Mulhsu
+    Div, Divu, Rem, Remu, Divw, Divuw, Remw, Remuw
+    Lb, Lh, Lw, Ld, Lbu, Lhu, Lwu, Sb, Sh, Sw, Sd, Flw, Fld, Fsw, Fsd
+    Beq, Bne, Beqz, Bnez, Blt, Bge, Bltu, Bgeu, Jump, JumpFar, Jal, JalFar, Jr, Jalr
+    Helper, Csr, Nop
+}
+/// `n` counts the instructions of the block up to this one, `off` is the place in the block in half words.
+@repr(C) @derive(Copy)
+pub struct Op { code: Code, rd: u8, rs1: u8, rs2: u8, off: u8, imm: i32, aux: u32, n: u32 }
+
+/// Addresses in the core. Offsets count from the state.
+@repr(C)
+pub struct Env {
+    state: u64
+    run: u64
+    rt: u64
+    wt: u64
+    jc: u64
+    load: u64
+    store: u64
+    helper: u64
+    csr: u64
+    op_leave: u64
+    op_goto: u64
+    op_stale: u64
+    op_follow: u64
+    op_trap: u64
+    f: u32
+    fs_on: u32
+    fs_dirty: u32
+    op_bytes: u32
+}
+/// Offsets in the memory at `Env.run`: what crosses the border between the core and the code.
+const RUN_PC: u32 = 0
+const RUN_LEFT: u32 = 8
+const RUN_FROM: u32 = 16
+const RUN_SITE: u32 = 24
+
+/// Places of the shared code, in words.
+@repr(C)
+pub struct Stubs { enter: u32, next: u32, empty: u32, goto: u32, stale: u32, follow: u32, fault: u32, load: u32, store: u32, helper: u32, csr: u32, end: u32 }
+
+/// Guest registers that live in host registers while compiled code runs. 0: it stays in memory.
+/// x4 to x15 do not survive a call, x19 to x22 and x29 do.
+const HOST: [u32; 32] = [
+    0, 4, 5, 0, 0, 20, 21, 22, 6, 7, 8, 9, 10, 11, 12, 13,
+    14, 15, 19, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+/// The host register with this guest register. `spare` takes it when it lives in memory.
+fn src(mut a: Asm, r: u8, spare: u32) -> u32 {
+    if r == 0 { return ZR }
+    let h = HOST[(r & 31).to_u64()]
+    if h != 0 { return h }
+    ldr(mut a, spare, STATE, (r & 31).to_u32() * 8)
+    spare
+}
+fn dst(r: u8, spare: u32) -> u32 {
+    let h = HOST[(r & 31).to_u64()]
+    if h != 0 { h } else { spare }
+}
+fn done(mut a: Asm, r: u8, h: u32) { if HOST[(r & 31).to_u64()] == 0 { str(mut a, h, STATE, (r & 31).to_u32() * 8) } }
+
+/// Guest registers to or from their places in the state. `calls`: only those that a call destroys.
+fn spill(mut a: Asm, load: bool, calls: bool) {
+    for r in 1u32..32u32 {
+        let h = HOST[r.to_u64()]
+        if h != 0 && (!calls || h < 16) { if load { ldr(mut a, h, STATE, r * 8) } else { str(mut a, h, STATE, r * 8) } }
+    }
+}
+fn frame(mut a: Asm, load: bool) {
+    for i in 0u32..5u32 { if load { ldp(mut a, 19 + 2 * i, 20 + 2 * i, ZR, 16 + 16 * i) } else { stp(mut a, 19 + 2 * i, 20 + 2 * i, ZR, 16 + 16 * i) } }
+    if load { ldp(mut a, 29, 30, ZR, 0) } else { stp(mut a, 29, 30, ZR, 0) }
+}
+/// x2 = the memory at `Env.run`. The number of instructions that are left goes in or out.
+fn left(mut a: Asm, env: Env, load: bool) {
+    mov_imm(mut a, 2, env.run)
+    if load { ldr_w(mut a, LEFT, 2, RUN_LEFT) } else { str_w(mut a, LEFT, 2, RUN_LEFT) }
+}
+/// Calls a C function of the core from the middle of a block. Its arguments are in x0 to x3. `whole`: it uses the guest registers.
+fn call(mut a: Asm, env: Env, f: u64, whole: bool, tables: bool) -> u32 {
+    let at = a.at + a.n
+    spill(mut a, false, !whole)
+    emit(mut a, 0xD10083FF) // sub sp, sp, #32
+    stp(mut a, 16, 17, ZR, 0)
+    str(mut a, 30, ZR, 16)
+    mov_imm(mut a, 16, env.run)
+    str_w(mut a, LEFT, 16, RUN_LEFT)
+    mov_imm(mut a, 16, f)
+    emit(mut a, 0xD63F0200) // blr x16
+    left(mut a, env, true)
+    if tables { views(mut a, env) }
+    ldp(mut a, 16, 17, ZR, 0)
+    ldr(mut a, 30, ZR, 16)
+    emit(mut a, 0x910083FF) // add sp, sp, #32
+    spill(mut a, true, !whole)
+    emit(mut a, 0xD65F03C0)
+    at
+}
+/// The active translation tables. They change with the mode of the guest.
+fn views(mut a: Asm, env: Env) {
+    mov_imm(mut a, 3, env.rt)
+    ldr(mut a, RT, 3, 0)
+    mov_imm(mut a, 3, env.wt)
+    ldr(mut a, WT, 3, 0)
+}
+/// Returns `op` to the core. The guest is complete in memory then.
+fn leave(mut a: Asm, op: u64, next: u32) -> u32 {
+    let at = a.at + a.n
+    mov_imm(mut a, 0, op)
+    b_far(mut a, next)
+    at
+}
+
+/// Writes the shared code. The first word is at `a.at`.
+@export("jit_stubs")
+pub fn stubs(mut a: Asm, env: Env, mut s: Stubs) -> u32 {
+    // const Op *enter(code)
+    s.enter = a.at + a.n
+    emit(mut a, 0xD10183FF) // sub sp, sp, #96
+    frame(mut a, false)
+    mov(mut a, 16, 0)
+    mov_imm(mut a, STATE, env.state)
+    views(mut a, env)
+    mov_imm(mut a, 3, env.jc)
+    ldr(mut a, JC, 3, 0)
+    left(mut a, env, true)
+    ldr(mut a, PC, 2, RUN_PC)
+    spill(mut a, true, false)
+    emit(mut a, 0xD61F0200) // br x16
+    // x0: the op that the core runs next
+    s.next = a.at + a.n
+    spill(mut a, false, false)
+    left(mut a, env, false)
+    str(mut a, PC, 2, RUN_PC)
+    frame(mut a, true)
+    emit(mut a, 0x910183FF) // add sp, sp, #96
+    emit(mut a, 0xD65F03C0)
+    s.empty = leave(mut a, env.op_leave, s.next)
+    s.goto = leave(mut a, env.op_goto, s.next)
+    s.stale = leave(mut a, env.op_stale, s.next)
+    // x0: the branch op, x1: the instruction that jumps to its target from now on
+    s.follow = a.at + a.n
+    mov_imm(mut a, 2, env.run)
+    str(mut a, 0, 2, RUN_FROM)
+    str(mut a, 1, 2, RUN_SITE)
+    let _ = leave(mut a, env.op_follow, s.next)
+    // x0: the op that already faulted. Keep the first cause and address, even after a partial store.
+    s.fault = a.at + a.n
+    mov_imm(mut a, 2, env.run)
+    str(mut a, 0, 2, RUN_FROM)
+    let _ = leave(mut a, env.op_trap, s.next)
+    s.load = call(mut a, env, env.load, false, false)
+    s.store = call(mut a, env, env.store, false, false)
+    s.helper = call(mut a, env, env.helper, true, false)
+    s.csr = call(mut a, env, env.csr, true, true)
+    s.end = a.at + a.n
+    a.n
+}
+
+fn later(mut a: Asm, kind: ColdKind, op: u64, site: u32, x: u32, y: u32) {
+    let k = a.colds
+    a.cold[k.to_u64()] = Cold { kind: kind, op: op.to_u32(), site: site, back: 0, a: x, b: y }
+    a.colds = k + 1
+}
+fn exit_if(mut a: Asm, kind: ColdKind, i: u64, branch: u32) {
+    let at = a.n
+    emit(mut a, branch)
+    later(mut a, kind, i, at, 0, 0)
+}
+
+/// Counts `n` instructions. The machine leaves when none is left, so a guest loop always ends its slice.
+fn count(mut a: Asm, n: u32, s: Stubs) {
+    emit(mut a, 0x71000000 | n << 10 | LEFT << 5 | LEFT)
+    if a.out == 0 {
+        // Rare, so the way out may stand here: branches reach it from the whole block.
+        emit(mut a, 0x54000000 | 2u32 << 5 | (LE ^ 1))
+        a.out = a.n
+        b_far(mut a, s.empty)
+    } else { let d = near(a, a.out); emit(mut a, 0x54000000 | (d & 0x7ffff) << 5 | LE) }
+}
+/// The block at PC, by the jump table of this address space.
+fn go(mut a: Asm, s: Stubs) {
+    ubfm(mut a, 1, PC, 1, 10)
+    rrr(mut a, 0x8B000000 | 5u32 << 10, 1, JC, 1)
+    ldp(mut a, 2, 0, 1, 0)
+    rrr(mut a, 0xEB000000, ZR, 2, PC)
+    emit(mut a, 0x54000000 | 2u32 << 5 | NE)
+    emit(mut a, 0xD61F0000) // br x0
+    b_far(mut a, s.goto)
+}
+/// Takes the branch of op `i`.
+fn take(mut a: Asm, i: u64, o: Op, s: Stubs) {
+    add_imm(mut a, PC, PC, o.imm.to_i64())
+    count(mut a, o.n, s)
+    if o.imm == 0 { b_near(mut a, 0); return }
+    let at = a.n
+    emit(mut a, 0x14000000)
+    later(mut a, .Follow, i, at, 0, 0)
+}
+
+/// The address of an access in a register: the base itself, or x0.
+fn address(mut a: Asm, o: Op) -> u32 {
+    let base = src(mut a, o.rs1, 0)
+    if o.imm == 0 && base != ZR { return base }
+    add_imm(mut a, 0, base, o.imm.to_i64())
+    0
+}
+/// x2 = what turns the guest address in `va` into a host address. A page that is not in the table goes the slow way.
+/// The rule for memory: `va ^ tag` is below 4096 only in the page that the tag names, and never for an empty entry.
+fn translate(mut a: Asm, table: u32, va: u32, size: u32) -> u32 {
+    ubfm(mut a, 1, va, 12, 19)
+    rrr(mut a, 0x8B000000 | 4u32 << 10, 1, table, 1)
+    ldp(mut a, 1, 2, 1, 0)
+    rrr(mut a, 0xCA000000, 1, 1, va)
+    emit(mut a, 0xF1000000 | (4096 - size) << 10 | 1u32 << 5 | ZR)
+    let at = a.n
+    emit(mut a, 0x54000000 | HI)
+    at
+}
+fn load(mut a: Asm, i: u64, o: Op, size: u32, op: u32) {
+    let va = address(mut a, o)
+    let d = dst(o.rd, 0)
+    let site = translate(mut a, RT, va, size)
+    rrr(mut a, op, d, va, 2)
+    later(mut a, .Load, i, site, va, size)
+    a.cold[(a.colds - 1).to_u64()].back = a.n
+    done(mut a, o.rd, d)
+}
+fn store(mut a: Asm, i: u64, va: u32, value: u32, size: u32, op: u32) {
+    let site = translate(mut a, WT, va, size)
+    rrr(mut a, op, value, va, 2)
+    later(mut a, .Store, i, site, va, size | value << 8)
+    a.cold[(a.colds - 1).to_u64()].back = a.n
+}
+/// Floating point registers stay in memory. An access traps while the guest has the unit turned off.
+fn fp_on(mut a: Asm, env: Env, i: u64) {
+    ldr_w(mut a, 1, STATE, env.fs_on)
+    exit_if(mut a, .Resume, i, 0x34000001)
+}
+fn fp_load(mut a: Asm, env: Env, i: u64, o: Op, size: u32, op: u32) {
+    fp_on(mut a, env, i)
+    emit(mut a, 0x52800021) // mov w1, #1
+    str_w(mut a, 1, STATE, env.fs_dirty)
+    let va = address(mut a, o)
+    let site = translate(mut a, RT, va, size)
+    rrr(mut a, op, 3, va, 2)
+    later(mut a, .Load, i, site, va, size | 0x100)
+    a.cold[(a.colds - 1).to_u64()].back = a.n
+    if size == 4 { logic_imm(mut a, 0xB2000000, 0xAA000000, 3, 3, 0xffffffff00000000) }
+    str(mut a, 3, STATE, env.f + o.rd.to_u32() * 8)
+}
+fn fp_store(mut a: Asm, env: Env, i: u64, o: Op, size: u32, op: u32) {
+    fp_on(mut a, env, i)
+    ldr(mut a, 3, STATE, env.f + o.rs2.to_u32() * 8)
+    let va = address(mut a, o)
+    store(mut a, i, va, 3, size, op)
+}
+
+fn alu(mut a: Asm, op: u32, o: Op) {
+    let x = src(mut a, o.rs1, 0)
+    let y = src(mut a, o.rs2, 1)
+    let d = dst(o.rd, 0)
+    rrr(mut a, op, d, x, y)
+    done(mut a, o.rd, d)
+}
+/// The same for the instructions that work on 32 bits and extend the sign.
+fn alu_w(mut a: Asm, op: u32, o: Op) {
+    let x = src(mut a, o.rs1, 0)
+    let y = src(mut a, o.rs2, 1)
+    let d = dst(o.rd, 0)
+    rrr(mut a, op, d, x, y)
+    sxtw(mut a, d, d)
+    done(mut a, o.rd, d)
+}
+fn divide(mut a: Asm, op: u32, o: Op, word: bool) {
+    let x = src(mut a, o.rs1, 0)
+    let y = src(mut a, o.rs2, 1)
+    let d = dst(o.rd, 0)
+    rrr(mut a, op, 2, x, y)
+    if word { sxtw(mut a, 2, 2) }
+    rrr(mut a, if word { 0x6B000000 } else { 0xEB000000 }, ZR, y, ZR)
+    emit(mut a, 0xDA800000 | ZR << 16 | NE << 12 | 2u32 << 5 | d) // all ones for a division by zero
+    done(mut a, o.rd, d)
+}
+fn remainder(mut a: Asm, op: u32, o: Op, word: bool) {
+    let x = src(mut a, o.rs1, 0)
+    let y = src(mut a, o.rs2, 1)
+    let d = dst(o.rd, 0)
+    rrr(mut a, op, 2, x, y)
+    emit(mut a, (if word { 0x1B008000u32 } else { 0x9B008000u32 }) | y << 16 | x << 10 | 2u32 << 5 | d)
+    if word { sxtw(mut a, d, d) }
+    done(mut a, o.rd, d)
+}
+fn set(mut a: Asm, o: Op, cond: u32) {
+    let x = src(mut a, o.rs1, 0)
+    let y = src(mut a, o.rs2, 1)
+    let d = dst(o.rd, 0)
+    rrr(mut a, 0xEB000000, ZR, x, y)
+    cset(mut a, d, cond)
+    done(mut a, o.rd, d)
+}
+fn branch(mut a: Asm, i: u64, o: Op, s: Stubs, cond: u32, zero: bool) {
+    let x = src(mut a, o.rs1, 0)
+    let y = if zero { ZR } else { src(mut a, o.rs2, 1) }
+    if !zero { rrr(mut a, 0xEB000000, ZR, x, y) }
+    // `yes` jumps when the branch is taken. For a comparison with zero it is cbz or cbnz.
+    let yes: u32 = if zero { 0xB4000000 | cond << 24 | x } else { 0x54000000 | cond }
+    let flip: u32 = if zero { 0x01000000 } else { 1 }
+    let site = a.n
+    if o.imm <= o.off.to_i32() * 2 { // backwards: likely taken
+        emit(mut a, yes ^ flip)
+        take(mut a, i, o, s)
+        land(mut a, site)
+    } else {
+        emit(mut a, yes)
+        later(mut a, .Taken, i, site, 0, 0)
+    }
+}
+
+/// Returns false when the block ends here.
+fn one(mut a: Asm, env: Env, s: Stubs, i: u64, at: u64, o: Op) -> bool {
+    let imm = o.imm.to_i64()
+    let d = dst(o.rd, 0)
+    match o.code {
+        .Nop => {}
+        .Exit => { exit_if(mut a, .Resume, i, 0x14000000); return false }
+        .Li => { mov_imm(mut a, d, imm.to_u64()); done(mut a, o.rd, d) }
+        .Auipc => { add_imm(mut a, d, PC, imm + o.off.to_i64() * 2); done(mut a, o.rd, d) }
+        .Mv => { let x = src(mut a, o.rs1, 0); mov(mut a, d, x); done(mut a, o.rd, d) }
+        .Addi => { let x = src(mut a, o.rs1, 0); add_imm(mut a, d, x, imm); done(mut a, o.rd, d) }
+        .Slti => { let x = src(mut a, o.rs1, 0); cmp_imm(mut a, x, imm); cset(mut a, d, LT); done(mut a, o.rd, d) }
+        .Sltiu => { let x = src(mut a, o.rs1, 0); cmp_imm(mut a, x, imm); cset(mut a, d, LO); done(mut a, o.rd, d) }
+        .Xori => {
+            let x = src(mut a, o.rs1, 0)
+            if imm == -1 { rrr(mut a, 0xAA200000, d, ZR, x) } else { logic_imm(mut a, 0xD2000000, 0xCA000000, d, x, imm.to_u64()) }
+            done(mut a, o.rd, d)
+        }
+        .Ori => { let x = src(mut a, o.rs1, 0); logic_imm(mut a, 0xB2000000, 0xAA000000, d, x, imm.to_u64()); done(mut a, o.rd, d) }
+        .Andi => { let x = src(mut a, o.rs1, 0); logic_imm(mut a, 0x92000000, 0x8A000000, d, x, imm.to_u64()); done(mut a, o.rd, d) }
+        .Slli => { let x = src(mut a, o.rs1, 0); let k = o.imm.to_u32() & 63; ubfm(mut a, d, x, (64 - k) & 63, 63 - k); done(mut a, o.rd, d) }
+        .Srli => { let x = src(mut a, o.rs1, 0); ubfm(mut a, d, x, o.imm.to_u32() & 63, 63); done(mut a, o.rd, d) }
+        .Srai => { let x = src(mut a, o.rs1, 0); sbfm(mut a, d, x, o.imm.to_u32() & 63, 63); done(mut a, o.rd, d) }
+        .Addiw => { let x = src(mut a, o.rs1, 0); add_imm(mut a, d, x, imm); sxtw(mut a, d, d); done(mut a, o.rd, d) }
+        .Sextw => { let x = src(mut a, o.rs1, 0); sxtw(mut a, d, x); done(mut a, o.rd, d) }
+        .Slliw => { let x = src(mut a, o.rs1, 0); let k = o.imm.to_u32() & 31; sbfm(mut a, d, x, (64 - k) & 63, 31 - k); done(mut a, o.rd, d) }
+        .Srliw => {
+            let x = src(mut a, o.rs1, 0)
+            let k = o.imm.to_u32() & 31
+            if k == 0 { sxtw(mut a, d, x) } else { ubfm(mut a, d, x, k, 31) }
+            done(mut a, o.rd, d)
+        }
+        .Sraiw => { let x = src(mut a, o.rs1, 0); sbfm(mut a, d, x, o.imm.to_u32() & 31, 31); done(mut a, o.rd, d) }
+        .Add => alu(mut a, 0x8B000000, o),
+        .Sub => alu(mut a, 0xCB000000, o),
+        .Xor => alu(mut a, 0xCA000000, o),
+        .Or => alu(mut a, 0xAA000000, o),
+        .And => alu(mut a, 0x8A000000, o),
+        .Sll => alu(mut a, 0x9AC02000, o),
+        .Srl => alu(mut a, 0x9AC02400, o),
+        .Sra => alu(mut a, 0x9AC02800, o),
+        .Mul => alu(mut a, 0x9B007C00, o),
+        .Mulhu => alu(mut a, 0x9BC07C00, o),
+        .Mulh => alu(mut a, 0x9B407C00, o),
+        .Mulhsu => {
+            let x = src(mut a, o.rs1, 0)
+            let y = src(mut a, o.rs2, 1)
+            rrr(mut a, 0x9BC07C00, 2, x, y)
+            sbfm(mut a, 3, x, 63, 63)
+            rrr(mut a, 0x8A000000, 3, 3, y)
+            rrr(mut a, 0xCB000000, d, 2, 3)
+            done(mut a, o.rd, d)
+        }
+        .Addw => alu_w(mut a, 0x0B000000, o),
+        .Subw => alu_w(mut a, 0x4B000000, o),
+        .Mulw => alu_w(mut a, 0x1B007C00, o),
+        .Sllw => alu_w(mut a, 0x1AC02000, o),
+        .Srlw => alu_w(mut a, 0x1AC02400, o),
+        .Sraw => alu_w(mut a, 0x1AC02800, o),
+        .Slt => set(mut a, o, LT),
+        .Sltu => set(mut a, o, LO),
+        .Div => divide(mut a, 0x9AC00C00, o, false),
+        .Divu => divide(mut a, 0x9AC00800, o, false),
+        .Divw => divide(mut a, 0x1AC00C00, o, true),
+        .Divuw => divide(mut a, 0x1AC00800, o, true),
+        .Rem => remainder(mut a, 0x9AC00C00, o, false),
+        .Remu => remainder(mut a, 0x9AC00800, o, false),
+        .Remw => remainder(mut a, 0x1AC00C00, o, true),
+        .Remuw => remainder(mut a, 0x1AC00800, o, true),
+        .Lb => load(mut a, i, o, 1, 0x38A06800),
+        .Lh => load(mut a, i, o, 2, 0x78A06800),
+        .Lw => load(mut a, i, o, 4, 0xB8A06800),
+        .Ld => load(mut a, i, o, 8, 0xF8606800),
+        .Lbu => load(mut a, i, o, 1, 0x38606800),
+        .Lhu => load(mut a, i, o, 2, 0x78606800),
+        .Lwu => load(mut a, i, o, 4, 0xB8606800),
+        .Sb => { let va = address(mut a, o); let v = src(mut a, o.rs2, 3); store(mut a, i, va, v, 1, 0x38206800) }
+        .Sh => { let va = address(mut a, o); let v = src(mut a, o.rs2, 3); store(mut a, i, va, v, 2, 0x78206800) }
+        .Sw => { let va = address(mut a, o); let v = src(mut a, o.rs2, 3); store(mut a, i, va, v, 4, 0xB8206800) }
+        .Sd => { let va = address(mut a, o); let v = src(mut a, o.rs2, 3); store(mut a, i, va, v, 8, 0xF8206800) }
+        .Flw => fp_load(mut a, env, i, o, 4, 0xB8606800),
+        .Fld => fp_load(mut a, env, i, o, 8, 0xF8606800),
+        .Fsw => fp_store(mut a, env, i, o, 4, 0xB8206800),
+        .Fsd => fp_store(mut a, env, i, o, 8, 0xF8206800),
+        .Beq => branch(mut a, i, o, s, EQ, false),
+        .Bne => branch(mut a, i, o, s, NE, false),
+        .Blt => branch(mut a, i, o, s, LT, false),
+        .Bge => branch(mut a, i, o, s, GE, false),
+        .Bltu => branch(mut a, i, o, s, LO, false),
+        .Bgeu => branch(mut a, i, o, s, HS, false),
+        .Beqz => branch(mut a, i, o, s, 0, true),
+        .Bnez => branch(mut a, i, o, s, 1, true),
+        .Jump => { take(mut a, i, o, s); return false }
+        .JumpFar => { add_imm(mut a, PC, PC, imm); count(mut a, o.n, s); go(mut a, s); return false }
+        .Jal => { add_imm(mut a, d, PC, o.rs1.to_i64() * 2); done(mut a, o.rd, d); take(mut a, i, o, s); return false }
+        .JalFar => {
+            add_imm(mut a, d, PC, o.rs1.to_i64() * 2)
+            done(mut a, o.rd, d)
+            add_imm(mut a, PC, PC, imm)
+            count(mut a, o.n, s)
+            go(mut a, s)
+            return false
+        }
+        .Jr | .Jalr => {
+            let x = src(mut a, o.rs1, 0)
+            add_imm(mut a, 0, x, imm)
+            if o.rd != 0 { let r = dst(o.rd, 1); add_imm(mut a, r, PC, o.aux.to_i64()); done(mut a, o.rd, r) }
+            logic_imm(mut a, 0x92000000, 0x8A000000, PC, 0, std.u64.MAX - 1)
+            count(mut a, o.n, s)
+            go(mut a, s)
+            return false
+        }
+        .Helper | .Csr => {
+            mov_imm(mut a, 0, at)
+            bl_far(mut a, match o.code { .Csr => s.csr, _ => s.helper })
+            exit_if(mut a, .Trap, i, 0x34000000)
+        }
+    }
+    true
+}
+
+fn cold(mut a: Asm, s: Stubs, c: Cold, at: u64, o: Op) {
+    land(mut a, c.site)
+    match c.kind {
+        .Resume => { let _ = leave(mut a, at, s.next) }
+        .Trap => { let _ = leave(mut a, at, s.fault) }
+        .Taken => take(mut a, c.op.to_u64(), o, s),
+        .Follow => {
+            mov_imm(mut a, 0, at)
+            let d = near(a, c.site)
+            emit(mut a, 0x10000001 | (d & 0x7ffff) << 5) // adr x1, site
+            b_far(mut a, s.follow)
+        }
+        .Load => {
+            mov(mut a, 0, c.a)
+            mov_imm(mut a, 1, c.b.to_u64())
+            bl_far(mut a, s.load)
+            exit_if(mut a, .Trap, c.op.to_u64(), 0xB4000001)
+            let d = if c.b & 0x100 != 0 { 3 } else { dst(o.rd, 0) }
+            match o.code {
+                .Lb => sbfm(mut a, d, 0, 0, 7),
+                .Lh => sbfm(mut a, d, 0, 0, 15),
+                .Lw => sbfm(mut a, d, 0, 0, 31),
+                // A device answers with more bits than the access has.
+                .Lbu => ubfm(mut a, d, 0, 0, 7),
+                .Lhu => ubfm(mut a, d, 0, 0, 15),
+                .Lwu | .Flw => ubfm(mut a, d, 0, 0, 31),
+                _ => mov(mut a, d, 0),
+            }
+            b_near(mut a, c.back)
+        }
+        .Store => {
+            mov(mut a, 2, c.b >> 8)
+            mov(mut a, 0, c.a)
+            mov_imm(mut a, 1, (c.b & 0xff).to_u64())
+            bl_far(mut a, s.store)
+            exit_if(mut a, .Trap, c.op.to_u64(), 0xB4000000)
+            b_near(mut a, c.back)
+        }
+    }
+}
+
+/// Compiles one block. `ops_at` is the address of its first op in the core. Returns the number of words, or 0 when the interpreter
+/// should keep the block.
+@export("jit_block")
+pub fn block(mut a: Asm, env: Env, s: Stubs, ops: [Op], ops_at: u64) -> u32 {
+    if ops.len() == 0 { return 0 }
+    if ops[0].code is .Exit { return 0 }
+    a.n = 0
+    a.out = 0
+    a.colds = 0
+    let step = env.op_bytes.to_u64()
+    for i in 0u64..ops.len() { if !one(mut a, env, s, i, ops_at + i * step, ops[i]) { break } }
+    let k: u32 = 0
+    while k < a.colds {
+        let c = a.cold[k.to_u64()]
+        let i = c.op.to_u64()
+        cold(mut a, s, c, ops_at + i * step, ops[i])
+        k = k + 1
+    }
+    a.n
+}

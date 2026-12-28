@@ -5,6 +5,7 @@ import { constants, zstdCompressSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import type { ImageIndex } from '../../web/src/disk.ts';
 import type { Manifest } from '../../web/src/machine.ts';
+import { withWriter } from './web-writer.ts';
 const root = fileURLToPath(new URL('../../', import.meta.url)), out = `${root}dist/images/`, CHUNK = 131072;
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const z = (b: Uint8Array) => zstdCompressSync(b, { params: { [constants.ZSTD_c_compressionLevel]: 19 } });
@@ -19,5 +20,5 @@ const disk = (name: string, path: string): string | undefined => {
   console.log(`${name}: ${raw.length} -> ${body.length} in ${parts.length} of ${chunks.length} chunks`);
   const index: ImageIndex = { format: 1, size: raw.length, chunkSize: CHUNK, file: put(name, 'scz', body), chunks, hot }; return put(name, 'json', Buffer.from(JSON.stringify(index)));
 };
-const m: Manifest = { version: 1, core: put('core', 'wasm', readFileSync(`${root}build/core/core-switch.wasm`)), coreTail: put('core-tail', 'wasm', readFileSync(`${root}build/core/core-tail.wasm`)), zstd: put('zstd', 'wasm', readFileSync(`${root}build/core/zstd.wasm`)), kernel: packed('kernel', 'guest/out/Image'), initramfs: packed('initramfs', 'guest/out/initramfs.cpio'), root: disk('root', 'guest/out/root.erofs'), data: disk('data', 'guest/out/data.ext4') };
+const m: Manifest = { version: 1, core: put('core', 'wasm', withWriter(readFileSync(`${root}build/core/core-switch.wasm`))), coreTail: put('core-tail', 'wasm', readFileSync(`${root}build/core/core-tail.wasm`)), zstd: put('zstd', 'wasm', readFileSync(`${root}build/core/zstd.wasm`)), kernel: packed('kernel', 'guest/out/Image'), initramfs: packed('initramfs', 'guest/out/initramfs.cpio'), root: disk('root', 'guest/out/root.erofs'), data: disk('data', 'guest/out/data.ext4') };
 writeFileSync(`${out}manifest.json`, JSON.stringify(m, null, 1)); console.log(readdirSync(out).join('\n'));

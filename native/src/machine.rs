@@ -1,5 +1,5 @@
 //! The machine process: `scuba vm`. It owns the core, reads requests from stdin and writes replies to stdout.
-use crate::{core::{Core, flag, run}, disk::{Cow, Image, unzip}, images::Site, keys, lockdown, snapshot::{Snapshot, Snapshots}, wire};
+use crate::{core::{self, Core, flag, run}, disk::{Cow, Image, unzip}, images::Site, keys, lockdown, snapshot::{Snapshot, Snapshots}, wire};
 use serde_json::{Map, Value, json};
 use std::{collections::{HashMap, VecDeque}, io, rc::Rc, sync::mpsc::{self, Receiver, RecvTimeoutError}, time::{Duration, Instant}};
 
@@ -40,7 +40,12 @@ struct Machine {
 
 pub fn main() -> Result<(), String> {
     let mut input = io::stdin().lock();
-    let (cfg, from) = wire::recv(&mut input).map_err(|e| e.to_string())?;
+    let (cfg, mut from) = wire::recv(&mut input).map_err(|e| e.to_string())?;
+    let overlay = if cfg["prepare"] == true {
+        std::mem::take(&mut from)
+    } else {
+        Vec::new()
+    };
     drop(input);
     let (n, s) = (|k: &str, d: u64| cfg[k].as_u64().unwrap_or(d) as u32, |k: &str| cfg[k].as_str().unwrap_or(""));
     let (ram, w, h, virt, desktop) = (n("ram_mib", 128), n("width", 1024), n("height", 768), s("clock") == "virtual", s("mode") != "shell");
@@ -48,7 +53,23 @@ pub fn main() -> Result<(), String> {
     // Read every file now: the sandbox forbids it later.
     let site = Site::find(cfg["dist"].as_str())?; let m = site.image_json("manifest.json")?;
     let packed = |k: &str| -> Result<Vec<u8>, String> { unzip(&site.image(m[k]["file"].as_str().ok_or("bad manifest")?)?, m[k]["size"].as_u64().ok_or("bad manifest")? as usize) };
-    let kernel = if from.is_empty() { Some((packed("kernel")?, packed("initramfs")?)) } else { None };
+    let prepared = crate::images::SHELL.filter(|_| {
+        cfg["prepared"] == true
+            && from.is_empty()
+            && site.arg().is_none()
+            && !desktop
+            && !virt
+            && cfg["net"] != true
+            && (ram, w, h) == (128, 1024, 768)
+            && s("cmdline").is_empty()
+    });
+    let kernel = if from.is_empty() && prepared.is_none() {
+        let mut init = packed("initramfs")?;
+        init.extend_from_slice(&overlay);
+        Some((packed("kernel")?, init))
+    } else {
+        None
+    };
     let (mut disks, mut blocks): (Vec<(Box<dyn crate::core::Block>, u64, bool)>, _) = (vec![], vec![]);
     if desktop { for (i, k) in ["root", "data"].into_iter().enumerate() {
         let ix = site.image_json(m[k].as_str().ok_or("this build has no desktop image")?)?; let im = Image::new(&ix, site.image(ix["file"].as_str().ok_or("bad image index")?)?)?;
@@ -58,6 +79,7 @@ pub fn main() -> Result<(), String> {
     let (up, begun) = mpsc::channel();
     std::thread::spawn(move || { let _ = up.send(()); let mut r = io::stdin().lock(); while let Ok(m) = wire::recv(&mut r) { if tx.send(m).is_err() { return; } } std::process::exit(0) });  // the parent is gone
     let _ = begun.recv();  // glibc registers a new thread with the kernel, and the sandbox does not allow that: the thread must run first
+    let _ = cfg["jit"] != false && core::compile_after(24);
     if cfg["os_sandbox"] != false { lockdown::apply().map_err(|e| format!("the operating system sandbox did not start: {e}"))?; }
     if cfg["probe"] == true { return wire::send(&mut io::stdout(), &json!({ "leaks": lockdown::leaks() }), &[]).map_err(|e| e.to_string()); }
 
@@ -65,12 +87,52 @@ pub fn main() -> Result<(), String> {
     let mut snaps = Snapshots::default(); snaps.disks = blocks; let mut skew_us = 0.0;
     match &kernel {
         Some((k, i)) => core.boot(k, i, format!("quiet console=hvc0 panic=-1 scuba.mode={} {}", if desktop { "desktop" } else { "shell" }, s("cmdline")).trim(), &crate::random::<64>(), crate::now_ms() as f64 * 1000.0)?,
-        None => { skew_us = snaps.load(&mut core, &cfg["from"], &from)?; snaps.take(&mut core, "origin"); }
+        None => {
+            if let Some((meta, data)) = prepared {
+                let meta =
+                    serde_json::from_str(meta).map_err(|e| format!("bad shell image: {e}"))?;
+                skew_us = snaps.load(&mut core, &meta, data)?;
+                core.set_epoch(crate::now_ms() as f64 * 1000.0);
+            } else {
+                skew_us = snaps.load(&mut core, &cfg["from"], &from)?;
+                snaps.take(&mut core, "origin");
+            }
+        }
     }
     let now = Instant::now();
     let mut v = Machine { core, snaps, rx, later: VecDeque::new(), ops: HashMap::new(), next: u32::from_le_bytes(crate::random::<4>()) >> 1, waits: vec![], boot: None, agent: vec![], ready: false, to_guest: VecDeque::new(), partial: false, draining: false, net: VecDeque::new(), serial: vec![], t0: now, skew_us, virt, mips: 300.0, slice: 1e6, last_fb: now, fb_us: skew_us, busy_us: skew_us, busy: true, still: 0, holds: 0, pointer: (w / 2, h / 2), meta: json!({ "ram_mib": ram, "width": w, "height": h, "clock": s("clock"), "mode": if desktop { "desktop" } else { "shell" } }) };
     drop(from);
-    if kernel.is_none() { v.ready = true; v.sync(json!(0), json!({ "guest_ms": skew_us / 1000.0 })); } else { v.boot = Some((json!(0), now + Duration::from_millis(cfg["boot_timeout_ms"].as_u64().unwrap_or(60_000)))); }
+    if prepared.is_some() {
+        // Only PID 1 reads this port. The normal agent cannot send HELLO until PID 1
+        // has reseeded Linux and exec'd /init. Do not service even pipelined requests yet.
+        let mut msg = crate::random::<56>();
+        msg[..8].copy_from_slice(&(crate::now_ms() * 1000).to_le_bytes());
+        v.to_guest.push_back((1, msg.into()));
+        let deadline = now + Duration::from_secs(5);
+        while !v.ready {
+            if Instant::now() > deadline {
+                return Err("prepared guest did not start".into());
+            }
+            // The port can wake a CPU that just stopped at WFI. Check for work
+            // before sleeping until the next timer tick.
+            if !v.step()? && v.still > 1 {
+                v.nap();
+            }
+        }
+        v.reply(
+            &json!(0),
+            json!({ "guest_ms": v.core.guest_us() / 1000.0 }),
+            &[],
+        );
+    } else if kernel.is_none() {
+        v.ready = true;
+        v.sync(json!(0), json!({ "guest_ms": skew_us / 1000.0 }));
+    } else {
+        v.boot = Some((
+            json!(0),
+            now + Duration::from_millis(cfg["boot_timeout_ms"].as_u64().unwrap_or(60_000)),
+        ));
+    }
     drop(kernel); v.main_loop()
 }
 
@@ -169,14 +231,32 @@ impl Machine {
         while let Some(h) = buf.get(at..at + 9) {
             let (len, id) = (u32::from_le_bytes(h[..4].try_into().unwrap()) as usize, u32::from_le_bytes(h[5..9].try_into().unwrap()));
             if len > MAX_FRAME { return Err("the guest agent sent a damaged message".into()); }
-            let Some(body) = buf.get(at + 9..at + 9 + len) else { break }; self.on_frame(h[4], id, body); at += 9 + len;
+            let Some(body) = buf.get(at + 9..at + 9 + len) else {
+                break;
+            };
+            // At resume only the newly exec'd agent may make the machine ready.
+            if !self.ready
+                && self.boot.is_none()
+                && (h[4] != t::HELLO || id != 0 || body != b"version=1\0")
+            {
+                return Err("the prepared guest refused startup".into());
+            }
+            self.on_frame(h[4], id, body);
+            at += 9 + len;
         }
         let rest = buf[at..].to_vec(); self.agent.splice(0..0, rest); Ok(())
     }
     fn on_frame(&mut self, kind: u8, id: u32, body: &[u8]) {
         if kind == t::HELLO {
             if self.ready { for (_, o) in std::mem::take(&mut self.ops) { self.fail(&o.req, "agent-unavailable", "the guest agent restarted"); } }
-            self.ready = true; if let Some((req, _)) = self.boot.take() { self.reply(&req, json!({ "guest_ms": self.core.guest_us() / 1000.0, "instructions": self.core.counter(0) }), &[]); }
+            self.ready = true;
+            if let Some((req, _)) = self.boot.take() {
+                let mut reply = json!({ "guest_ms": self.core.guest_us() / 1000.0, "instructions": self.core.counter(0) });
+                if body == b"gate\0" {
+                    reply["gate"] = json!(true);
+                }
+                self.reply(&req, reply, &[]);
+            }
             return;
         }
         let Some(o) = self.ops.get_mut(&id) else { return };
@@ -249,7 +329,7 @@ impl Machine {
             "idle" => { let from = self.core.guest_us(); self.waits.push(Wait { req: id.clone(), from, quiet_us: n("quiet_ms", 100) as f64 * 1000.0, deadline: Instant::now() + Duration::from_millis(n("timeout_ms", 10_000)) }); }
             "serial_in" => { self.to_guest.push_back((0, blob)); }
             "serial" => { let b = self.serial.clone(); self.reply(id, json!({}), &b); }
-            "stats" => { let c = |i| self.core.counter(i); self.reply(id, json!({ "instructions": c(0), "guest_ms": self.core.guest_us() / 1000.0, "mips": self.mips.round(), "idle": !self.busy, "traps": c(4), "interrupts": c(5), "snapshots": self.snaps.all.len(), "machine": self.meta }), &[]); }
+            "stats" => { let c = |i| self.core.counter(i); self.reply(id, json!({ "instructions": c(0), "guest_ms": self.core.guest_us() / 1000.0, "mips": self.mips.round(), "idle": !self.busy, "traps": c(4), "interrupts": c(5), "snapshots": self.snaps.all.len(), "compiled_blocks": c(8), "machine": self.meta }), &[]); }
             m => return invalid(format!("unknown request {m:?}")),
         }
         Ok(())

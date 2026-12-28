@@ -22,17 +22,17 @@ function canvas2d(w: number): Painter | undefined {
 const next = typeof requestAnimationFrame === 'function' ? (f: () => void) => requestAnimationFrame(f) : (f: () => void) => setTimeout(f, 16);
 function frame(id: number): void {
   if (id !== run || !d || !painter) return;
-  const seq = Atomics.load(ctl, 0), stride = d.width * 4, dirty = new Uint8Array(d.height); let any = all;
+  const seq = Atomics.load(ctl, 0), stride = d.width * 4, dirty = new Uint8Array(d.height), first = all; let any = all;
   for (let i = 1; i < ctl.length; i++) { let b = Atomics.exchange(ctl, i, 0) >>> 0; while (b) { const p = (i - 1) * 32 + (31 - Math.clz32(b & -b)); b &= b - 1; any = true; dirty.fill(1, Math.floor((p * 4096) / stride), Math.floor((p * 4096 + 4095) / stride) + 1); } }
   if (all) { dirty.fill(1); all = false; }
   if (any) {
     for (let y = 0; y < d.height;) { if (!dirty[y]) { y++; continue; } let n = 1; while (y + n < d.height && dirty[y + n]) n++; stage.set(px.subarray(y * stride, (y + n) * stride), y * stride); painter.rows(y, n); y += n; }
-    painter.present(); if (report) postMessage({ frame: seq, at: performance.timeOrigin + performance.now(), kind: painter.kind });
+    painter.present(); if (first || report) postMessage({ frame: seq, at: performance.timeOrigin + performance.now(), kind: painter.kind });
   }
   const w = waitAsync?.(ctl, 0, seq); if (w?.async) void (w.value as Promise<string>).then(() => next(() => frame(id))); else next(() => frame(id));
 }
 self.onmessage = ({ data }: MessageEvent<{ canvas?: OffscreenCanvas; force2d?: boolean; report?: boolean; display?: Display }>) => {
   if (data.canvas) { canvas = data.canvas; report = !!data.report; canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => { painter = d && webgl(d.width, d.height); all = true; }); force2d = !!data.force2d; }
-  if (data.display) { d = data.display; canvas.width = d.width; canvas.height = d.height; ctl = new Int32Array(d.control); px = new Uint8Array(d.memory.buffer, d.offset, d.width * d.height * 4); stage = new Uint8Array(px.length); painter?.free?.(); painter = (force2d ? undefined : webgl(d.width, d.height)) ?? canvas2d(d.width); all = true; postMessage({ kind: painter?.kind ?? 'none' }); const id = ++run; next(() => frame(id)); }
+  if (data.display) { d = data.display; canvas.width = d.width; canvas.height = d.height; ctl = new Int32Array(d.control); px = new Uint8Array(d.memory.buffer, d.offset, d.width * d.height * 4); stage = new Uint8Array(px.length); painter?.free?.(); painter = (force2d ? undefined : webgl(d.width, d.height)) ?? canvas2d(d.width); all = true; ++run; if (painter) frame(run); else postMessage({ kind: 'none' }); }
 };
 let force2d = false;

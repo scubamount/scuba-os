@@ -34,9 +34,14 @@ struct Op {
 };
 
 struct TlbE { u64 tag; uptr add; };
+#if SC_JIT
+struct JEntry { u64 pc; const void *code; const Op *op; u64 pad; };  // `code`: what compiled code jumps to
+#else
 struct JEntry { u64 pc; const Op *op; };
+#endif
 constexpr u32 TLB_N = 256, JC_N = 1024, SLOTS = 8;
-constexpr u64 TLB_INVALID = 0x800, JC_INVALID = 1;
+constexpr u64 JC_INVALID = 1;
+constexpr u64 tlb_invalid(u32 i) { return (u64)((i ^ 2) & (TLB_N - 1)) << 12; }  // a page that entry i can never be for, so no address matches it
 enum { MODE_U = 0, MODE_S = 1, MODE_SUM = 2 };
 struct Space { TlbE r[3][TLB_N], w[3][TLB_N]; JEntry jc[2][JC_N]; };
 

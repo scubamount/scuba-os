@@ -93,6 +93,7 @@ export class Machine {
       await this.agent.whenReady(); this.emit({ type: 'stage', stage: 'desktop' });
       if (this.opt.mode === 'desktop') { const r = await this.agent.exec('i=0; while [ ! -e /run/desktop-ready ]; do i=$((i+1)); [ $i -gt 3000 ] && exit 1; sleep 0.01; done', { timeoutMs: 60_000 }); if (r.exitCode) throw new SandboxError('agent-unavailable', `desktop did not start: ${this.serialLog.slice(-400)}`); }
     })()])).finally(() => { this.lost = undefined; });
+    this.core.compile();  // not earlier: a start runs too little code twice to pay for a compiler
     return { bootMs: performance.now() - start, instructions: this.core.x.sc_counter(0) };
   }
   async reset(): Promise<{ bootMs: number; instructions: number }> {

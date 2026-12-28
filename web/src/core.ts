@@ -1,5 +1,6 @@
 /** Thin wrapper over the Wasm core. ABI: emulator/include/scuba.h. */
 import { SandboxError } from './errors.ts';
+import { blockCompiler } from './webjit.ts';
 export interface CoreExports {
   sc_abi(): number; sc_heap_base(): number; sc_ram(): number; sc_scratch(): number; sc_page_flags(): number;
   sc_init(ramMib: number, w: number, h: number, flags: number): number;
@@ -30,19 +31,25 @@ export class Core {
   readonly ramBytes: number;
   readonly width: number;
   readonly height: number;
+  /** Turns hot guest blocks into WebAssembly from now on. A block counts as hot after this many visits. */
+  readonly compile: (visits?: number) => void;
   u8: Uint8Array;
   constructor(module: WebAssembly.Module, hooks: CoreHooks, o: { ramMib: number; width: number; height: number; flags: number }) {
     this.memory = new WebAssembly.Memory({ initial: 320, maximum: 10240, shared: true });
     const view = () => new Uint8Array(this.memory.buffer);
-    this.x = new WebAssembly.Instance(module, {
+    const jit = blockCompiler(module, this.memory);
+    const instance = new WebAssembly.Instance(module, {
       env: { memory: this.memory },
       host: {
+        host_compile: jit.compile,
         host_console_out: (port: number, p: number, n: number) => hooks.console(port, view().slice(p, p + n)),
         host_blk: (dev: number, type: number, sector: number, segs: number, n: number, tag: number) =>
           hooks.blk(dev, type, sector >>> 0, new Uint32Array(this.memory.buffer, segs, n * 2).slice(), tag),
         host_net_tx: (p: number, n: number) => hooks.net(view().slice(p, p + n)),
       },
-    }).exports as unknown as CoreExports;
+    });
+    this.x = instance.exports as unknown as CoreExports;
+    this.compile = (visits = 3000) => jit.start(instance.exports, visits);
     if (this.x.sc_abi() !== 1) throw new Error('core ABI mismatch');
     this.ramBytes = o.ramMib * 1048576;
     const need = this.x.sc_heap_base() + this.ramBytes - this.memory.buffer.byteLength;

@@ -1,0 +1,186 @@
+/// Writes one Wasm function (block PC, budget) -> (budget << 32 | next decoded op).
+/// A miss returns before the access, so the interpreter owns every fault and device side effect.
+/// Guest registers live in locals between entry and exit. Nothing else runs in between, so nobody can see the old ones in memory.
+namespace webjit
+
+@repr(C) @derive(Copy)
+pub struct Op { code: u32, rd: u8, a: u8, b: u8, off: u8, imm: i32, aux: u32, guard: u32, slot: u32 }
+@repr(C)
+pub struct Input { ops: [Op; 128] }
+@repr(C)
+pub struct Writer { code: [u8; 16384], at: u32, state: u32, tables: u32, used: u32, written: u32 }
+
+@inline
+fn byte(mut w: Writer, b: u8) { w.code[w.at.to_u64()] = b; w.at = w.at + 1 }
+fn leb(mut w: Writer, x: u32) {
+    let v = x
+    while v >= 128 { byte(mut w, ((v & 127) | 128).to_u8()); v = v >> 7 }
+    byte(mut w, v.to_u8())
+}
+fn constant(mut w: Writer, kind: u8, x: i64) {
+    byte(mut w, kind)
+    let v = x
+    while v < -64 || v > 63 { byte(mut w, ((v & 127) | 128).to_u8()); v = v >> 7 }
+    byte(mut w, (v & 127).to_u8())
+}
+fn i32c(mut w: Writer, x: u32) { constant(mut w, 0x41, x.to_i64()) }
+fn i64c(mut w: Writer, x: i64) { constant(mut w, 0x42, x) }
+fn get(mut w: Writer, i: u8) { byte(mut w, 0x20); byte(mut w, i) }
+fn mem(mut w: Writer, op: u8, align: u8, offset: u32) {
+    byte(mut w, op); byte(mut w, align); leb(mut w, offset)
+}
+fn reg(mut w: Writer, r: u8) {
+    if r == 0 { i64c(mut w, 0) }
+    else { w.used = w.used | (1u32 << (r.to_u32() >> 3)); get(mut w, 3 + (r >> 3)) }
+}
+fn put(mut w: Writer, r: u8) {
+    w.written = w.written | (1u32 << (r.to_u32() >> 3))
+    byte(mut w, 0x21); byte(mut w, 3 + (r >> 3))
+}
+/// Leave through the one epilogue, `depth` labels out, and let the interpreter go on at op i.
+fn resume(mut w: Writer, i: u32, depth: u8) {
+    get(mut w, 1); byte(mut w, 0xad); i64c(mut w, 32); byte(mut w, 0x86)
+    if i != 0 { i64c(mut w, i.to_i64()); byte(mut w, 0x84) }
+    byte(mut w, 0x0c); byte(mut w, depth)
+}
+
+/// Index by the switch opcodes in exec.inc. Word operations wrap both inputs and sign-extend the result.
+const ALU: [u8; 34] = [
+    0, 0, 0x7c, 0x7c, 0x53, 0x54, 0x85, 0x84, 0x83, 0x86, 0x88, 0x87,
+    0x6a, 0, 0x74, 0x76, 0x75, 0x7c, 0x7d, 0x86, 0x53, 0x54, 0x85, 0x88,
+    0x87, 0x84, 0x83, 0x6a, 0x6b, 0x74, 0x76, 0x75, 0x7e, 0x6c,
+]
+fn alu(mut w: Writer, o: Op) {
+    let c = o.code
+    let word = (c >= 12 && c <= 16) || (c >= 27 && c <= 31) || c == 33
+    if c == 0 { i64c(mut w, o.imm.to_i64()) }
+    else if c == 2 { get(mut w, 0); i64c(mut w, o.imm.to_i64() + 2 * o.off.to_i64()); byte(mut w, 0x7c) }
+    else {
+        reg(mut w, o.a)
+        if word { byte(mut w, 0xa7) }
+        if c != 1 && c != 13 {
+            if c < 17 { constant(mut w, if word { 0x41 } else { 0x42 }, o.imm.to_i64()) }
+            else { reg(mut w, o.b); if word { byte(mut w, 0xa7) } }
+            byte(mut w, ALU[c.to_u64()])
+        }
+        if word { byte(mut w, 0xac) }
+        if c == 4 || c == 5 || c == 20 || c == 21 { byte(mut w, 0xad) }
+    }
+    put(mut w, o.rd)
+}
+
+const ACCESS: [u8; 11] = [0x30, 0x32, 0x34, 0x29, 0x31, 0x33, 0x35, 0x3c, 0x3d, 0x3e, 0x37]
+const WIDTH: [u8; 11] = [0, 1, 2, 3, 0, 1, 2, 0, 1, 2, 3]
+fn access(mut w: Writer, o: Op, i: u32) {
+    let k = (o.code - 45).to_u64()
+    let width = WIDTH[k]
+    let store = k >= 7
+    reg(mut w, o.a)
+    if o.imm != 0 { i64c(mut w, o.imm.to_i64()); byte(mut w, 0x7c) }
+    byte(mut w, 0x22); byte(mut w, 2) // local 2: virtual address
+    i32c(mut w, 0); mem(mut w, 0x28, 2, w.tables + if store { 4 } else { 0 })
+    get(mut w, 2); byte(mut w, 0xa7); i32c(mut w, 8); byte(mut w, 0x76)
+    i32c(mut w, 0xff0); byte(mut w, 0x71); byte(mut w, 0x6a)
+    byte(mut w, 0x22); byte(mut w, 3) // local 3: first-byte TLB entry, 16 bytes each
+    mem(mut w, 0x29, 3, 0); byte(mut w, 0x85)
+    i64c(mut w, 4096 - (1i64 << width.to_i64())); byte(mut w, 0x56) // (va ^ tag) > page - size, unsigned
+    byte(mut w, 0x04); byte(mut w, 0x40); resume(mut w, i, 2); byte(mut w, 0x0b)
+    get(mut w, 2); byte(mut w, 0xa7); get(mut w, 3); mem(mut w, 0x28, 2, 8); byte(mut w, 0x6a)
+    if store { reg(mut w, o.b) }
+    mem(mut w, ACCESS[k], width, 0)
+    if !store { put(mut w, o.rd) }
+}
+
+const BRANCH: [u8; 8] = [0x51, 0x52, 0x51, 0x52, 0x53, 0x59, 0x54, 0x5a]
+fn transfer(mut w: Writer, o: Op) {
+    let c = o.code & 127
+    let conditional = c < 72
+    if conditional {
+        reg(mut w, o.a); reg(mut w, o.b); byte(mut w, BRANCH[(c - 64).to_u64()])
+        if o.code >= 128 { byte(mut w, 0x45) }
+        byte(mut w, 0x04); byte(mut w, 0x40); resume(mut w, o.aux, 2); byte(mut w, 0x0b)
+    }
+    if o.code < 128 { return }
+    if o.guard != 0 {
+        if c == 76 { reg(mut w, o.a) } else { get(mut w, 0) }
+        if o.imm != 0 { i64c(mut w, o.imm.to_i64()); byte(mut w, 0x7c) }
+        if c == 76 { i64c(mut w, -2); byte(mut w, 0x83) }
+        byte(mut w, 0x22); byte(mut w, 2)
+        i32c(mut w, 0); mem(mut w, 0x28, 2, w.tables + 8)
+        byte(mut w, 0x22); byte(mut w, 3)
+        mem(mut w, 0x29, 3, o.slot * 16); byte(mut w, 0x52)
+        get(mut w, 3); mem(mut w, 0x28, 2, o.slot * 16 + 8)
+        i32c(mut w, o.guard); byte(mut w, 0x47); byte(mut w, 0x72)
+        i32c(mut w, 0); mem(mut w, 0x28, 2, o.guard)
+        i32c(mut w, 80); byte(mut w, 0x46); byte(mut w, 0x72)
+        byte(mut w, 0x04); byte(mut w, 0x40); resume(mut w, o.aux, 2); byte(mut w, 0x0b)
+    }
+    // The interpreter takes the last branch when the timer expires.
+    let cost = if conditional { o.rd.to_u32() } else { o.b.to_u32() }
+    get(mut w, 1); i32c(mut w, cost); byte(mut w, 0x4c)
+    byte(mut w, 0x04); byte(mut w, 0x40); resume(mut w, o.aux, 2); byte(mut w, 0x0b)
+    get(mut w, 1); i32c(mut w, cost); byte(mut w, 0x6b); byte(mut w, 0x21); byte(mut w, 1)
+    if c == 73 || c == 75 {
+        get(mut w, 0); i64c(mut w, 2 * o.a.to_i64()); byte(mut w, 0x7c)
+        put(mut w, o.rd)
+    }
+    if o.guard != 0 { get(mut w, 2); byte(mut w, 0x21); byte(mut w, 0) }
+    else if o.imm != 0 {
+        get(mut w, 0); i64c(mut w, o.imm.to_i64()); byte(mut w, 0x7c); byte(mut w, 0x21); byte(mut w, 0)
+    }
+    if o.code >= 256 { byte(mut w, 0x0c); byte(mut w, 0) }
+}
+
+/// A module with one shared env.memory import (maximum 10240 pages) and a single exported function.
+const PREFIX: [u8; 51] = [
+    0, 97, 115, 109, 1, 0, 0, 0,
+    1, 7, 1, 0x60, 2, 0x7e, 0x7f, 1, 0x7e,
+    2, 17, 1, 3, 101, 110, 118, 6, 109, 101, 109, 111, 114, 121, 2, 3, 0, 128, 80,
+    3, 2, 1, 0, 7, 7, 1, 3, 114, 117, 110, 0, 0, 10, 0,
+]
+fn patch(mut w: Writer, at: u64, n: u32) {
+    w.code[at] = ((n & 127) | 128).to_u8()
+    w.code[at + 1] = (n >> 7).to_u8()
+}
+/// The path as one loop. Returns how many ops it took.
+fn body(mut w: Writer, input: Input, n: u32) -> u32 {
+    byte(mut w, 0x03); byte(mut w, 0x40)
+    let i = 0u32
+    while i < n {
+        let o = input.ops[i.to_u64()]
+        if o.code < 34 { alu(mut w, o) }
+        else if o.code >= 45 && o.code <= 55 { access(mut w, o, o.aux) }
+        else if (o.code >= 64 && o.code <= 71) || o.code >= 128 { transfer(mut w, o) }
+        else { break }
+        i = i + 1
+    }
+    if i < n { resume(mut w, input.ops[i.to_u64()].aux, 1) }
+    byte(mut w, 0x0b); byte(mut w, 0x00)
+    i
+}
+@export("write_block")
+pub fn write_block(mut w: Writer, input: Input, n: u32, state: u32, tables: u32) -> u32 {
+    w.at = 0; w.state = state; w.tables = tables; w.used = 0; w.written = 0
+    // The first pass only finds the registers.
+    if body(mut w, input, n) == 0 { return 0 }
+    w.at = 0
+    for b in PREFIX { byte(mut w, b) }
+    byte(mut w, 0); byte(mut w, 1); byte(mut w, 0); byte(mut w, 0)
+    byte(mut w, 3); byte(mut w, 1); byte(mut w, 0x7e); byte(mut w, 1); byte(mut w, 0x7f)
+    byte(mut w, 31); byte(mut w, 0x7e)
+    for r in 1u32..32 {
+        if (w.used | w.written) & (1u32 << r) != 0 {
+            i32c(mut w, 0); mem(mut w, 0x29, 3, w.state + r * 8); byte(mut w, 0x21); byte(mut w, (3 + r).to_u8())
+        }
+    }
+    byte(mut w, 0x02); byte(mut w, 0x7e)
+    body(mut w, input, n)
+    byte(mut w, 0x0b)
+    i32c(mut w, 0); get(mut w, 0); mem(mut w, 0x37, 3, w.state + 512)
+    for r in 1u32..32 {
+        if w.written & (1u32 << r) != 0 { i32c(mut w, 0); get(mut w, (3 + r).to_u8()); mem(mut w, 0x37, 3, w.state + r * 8) }
+    }
+    byte(mut w, 0x0b)
+    patch(mut w, 50, w.at - 52); patch(mut w, 53, w.at - 55)
+    w.at
+}

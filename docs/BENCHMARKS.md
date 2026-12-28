@@ -31,6 +31,19 @@ A bold number is the median. The numbers in brackets are the lowest and the high
 | Memory of the largest process with a desktop, MB | **67.4** (67.4 to 68.3) | not measured | **266** (261 to 266) | **609** (577 to 620) | **268** (266 to 268) |
 <!-- end -->
 
+## Native arm64 comparison, 2026-12-27
+
+These are separate from the generated table above. Each time starts at process launch and ends at exit. The comparison used `76fa14c` and the build with the Blood block compiler. One warm-up each, then seven pairs in alternating order. The guest output, standard error and exit status had to match. Apple M4 Pro, macOS 27.3, Blood 0.0.23, load 8.3 to 9.2.
+
+| `scuba run` workload | Interpreter, median ms | With compiler, median ms |
+|---|---:|---:|
+| `true` | 107.8 | 79.0 |
+| `--desktop true` | 353.8 | 227.4 |
+| Count to 12,000 in a shell loop and print the count | 778.9 | 132.3 |
+| `head -c 2097152 /dev/zero \| sha256sum` | 325.5 | 125.5 |
+
+The [lockstep test](adr/009-block-compiler.md) checks the core separately. It fixes the guest clock, seed and slice size. The whole-command comparison uses the normal wall clock.
+
 ## Against the budgets
 
 | Budget | Limit | How it is checked |

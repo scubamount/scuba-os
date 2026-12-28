@@ -1,0 +1,37 @@
+/// The loop of spike.cpp in Blood, without raw pointers: every index is masked to its array, so no bounds check is left.
+namespace spike
+
+@repr(C) @derive(Copy)
+pub struct Op { k: u32, rd: u8, a: u8, b: u8, pad: u8, imm: i32, fill: u32 }
+/// The caller owns this memory.
+@repr(C)
+pub struct Machine { x: [u64; 32], prog: [Op; 16], mem: [u64; 512] }
+
+@inline(always) @overflow(wrap)
+priv fn cell(m: Machine, o: Op) -> u64 { ((m.x[(o.a & 31).to_u64()] + o.imm.to_i64().to_u64()) & 4088) >> 3 }
+
+@export("spike_run") @overflow(wrap)
+pub fn run(mut m: Machine, n: u32) -> u64 {
+    for r in 0u64..32u64 { m.x[r] = 0 }
+    m.x[5] = n.to_u64()
+    let at: u64 = 0
+    while true {
+        let o = m.prog[at & 15]
+        let d = (o.rd & 31).to_u64()
+        let a = m.x[(o.a & 31).to_u64()]
+        let b = m.x[(o.b & 31).to_u64()]
+        match o.k {
+            0 => m.x[d] = a + o.imm.to_i64().to_u64(),
+            1 => m.x[d] = a + b,
+            2 => m.x[d] = a ^ b,
+            3 => m.x[d] = a << o.imm.to_u64(),
+            4 => m.x[d] = a >> o.imm.to_u64(),
+            5 => m.x[d] = m.mem[cell(m, o)],
+            6 => m.mem[cell(m, o)] = b,
+            7 => if a != b { at = at + o.imm.to_i64().to_u64(); continue },
+            _ => break,
+        }
+        at = at + 1
+    }
+    m.x[12] >> 12
+}

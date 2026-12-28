@@ -16,7 +16,12 @@ void host_net_tx(const uint8_t *, uint32_t) {}
 }
 template <class T> static T rd(const std::vector<uint8_t> &v, size_t o) { T t; memcpy(&t, &v.at(o), sizeof t); return t; }
 static int isa(const char *path) {
-  auto e = slurp(path); if (sc_init(32, 0, 0, SC_FLAG_BARE)) return 2;
+  auto e = slurp(path);
+#if SC_JIT
+  if (sc_jit(getenv("SCUBA_JIT") ? (uint32_t)atoi(getenv("SCUBA_JIT")) : 1)) return 2;
+  const double entered = sc_counter(9);
+#endif
+  if (sc_init(32, 0, 0, SC_FLAG_BARE)) return 2;
   uint64_t phoff = rd<uint64_t>(e, 32), shoff = rd<uint64_t>(e, 40), tohost = 0; int phn = rd<uint16_t>(e, 56), shn = rd<uint16_t>(e, 60);
   for (int i = 0; i < phn; i++) { size_t p = phoff + 56 * i; if (rd<uint32_t>(e, p) != 1) continue; uint64_t off = rd<uint64_t>(e, p + 8), pa = rd<uint64_t>(e, p + 24), fs = rd<uint64_t>(e, p + 32); if (fs) memcpy(sc_ram() + (pa - 0x80000000), &e.at(off), fs); }
   for (int i = 0; i < shn; i++) { size_t s = shoff + 64 * i; if (rd<uint32_t>(e, s + 4) != 2) continue; uint64_t off = rd<uint64_t>(e, s + 24), sz = rd<uint64_t>(e, s + 32), str = rd<uint64_t>(e, shoff + 64 * rd<uint32_t>(e, s + 40) + 24);
@@ -24,7 +29,11 @@ static int isa(const char *path) {
   ((State *)sc_state())->pc = rd<uint64_t>(e, 24);  // ELF entry
   if (!tohost) { printf("no tohost\n"); return 2; }
   if (getenv("TRACE")) { const State *s = (const State *)sc_state(); uint64_t traps = 0; for (long i = 0, k = 0; i < 3000000 && k < atoi(getenv("TRACE")); i++) { sc_run(1, i); if ((uint64_t)sc_counter(4) != traps) { traps = (uint64_t)sc_counter(4); k++; printf("trap %ld priv=%u pc=%llx scause=%llx sepc=%llx stval=%llx mcause=%llx mepc=%llx mtval=%llx\n", i, s->priv, (unsigned long long)s->pc, (unsigned long long)s->scause, (unsigned long long)s->sepc, (unsigned long long)s->stval, (unsigned long long)s->mcause, (unsigned long long)s->mepc, (unsigned long long)s->mtval); } } }
-  for (int i = 0; i < 4000; i++) { sc_run(5000, i * 100.0); uint64_t t; memcpy(&t, sc_ram() + (tohost - 0x80000000), 8); if (t == 1) return 0; if (t) { printf("test %llu failed\n", (unsigned long long)(t >> 1)); return 1; } }
+  for (int i = 0; i < 4000; i++) { sc_run(5000, i * 100.0); uint64_t t; memcpy(&t, sc_ram() + (tohost - 0x80000000), 8); if (t == 1) {
+#if SC_JIT
+    if ((!getenv("SCUBA_JIT") || atoi(getenv("SCUBA_JIT"))) && sc_counter(9) == entered) { printf("passed, but never in compiled code\n"); return 4; }
+#endif
+    return 0; } if (t) { printf("test %llu failed\n", (unsigned long long)(t >> 1)); return 1; } }
   printf("timeout pc=%08x\n", (unsigned)sc_counter(6)); return 3;
 }
 int main(int c, char **v) {

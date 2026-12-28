@@ -1,5 +1,4 @@
-<a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="Scuba OS: A real Linux computer."></a>
-
+<a href="https://scubaos.pages.dev/"><img src="docs/media/header.png" width="100%" alt="Scuba OS: A real Linux computer. A monitor shows a desktop with a terminal and a text editor."></a>
 # scuba-os
 
 Give your agent a Linux computer with 12 MCP tools, a terminal, a text editor and a file manager.
@@ -25,7 +24,7 @@ curl -fsSL https://github.com/scubamount/scuba-os/releases/latest/download/scuba
 ./scuba serve
 ```
 
-Then open http://localhost:8080. The program is for macOS on Apple silicon or Linux on x86-64 with glibc 2.39 or later. For one command in a clean machine, use `./scuba run uname -a`. It starts a machine, runs the command and deletes the machine, in about 100 ms.
+Then open http://localhost:8080. The program is for macOS on Apple silicon or Linux on x86-64 with glibc 2.39 or later. For one command in a clean machine, use `./scuba run uname -a`. It starts a machine, runs the command and deletes the machine.
 
 ## Give your agent a computer that it can break
 
@@ -115,7 +114,7 @@ Middle of three runs on an Apple M4 Pro, with the files already there. Other com
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/media/size-phone.webp">
-  <img src="docs/media/size.webp" width="100%" alt="10,629 squares, one for each kilobyte: processor 22.9 KB, page and scripts 25.0 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,717 KB. Together 10.6 MB.">
+  <img src="docs/media/size.webp" width="100%" alt="10,635 squares, one for each kilobyte: processor 27.3 KB, page and scripts 26.1 KB, unpacker 18.8 KB, Linux 2,846 KB, desktop, tools and editor 7,717 KB. Together 10.6 MB.">
 </picture>
 
 ## Put it in your page
@@ -143,7 +142,29 @@ It is good for tutorials, demos, bug reports and tests that need a clean Linux. 
 
 ## The emulator
 
-The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are written in C++. As compressed WebAssembly, they are 22.9 KB. That computer starts Linux 6.18 with programs from Alpine Linux.
+The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the memory unit and the devices are written in C++. With the [block compiler](emulator/webjit) written in Blood, the compressed core is 27.3 KB. That computer starts Linux 6.18 with programs from Alpine Linux.
+
+### Native arm64 builds
+
+With [Blood](emulator/blood) 0.0.23 on `PATH`, `npm run build:native` also builds a compiler for frequently executed RISC-V blocks. Run `native/target/release/scuba run 'uname -m'`. Compare with `scuba run --no-jit 'uname -m'` or set `SCUBA_JIT=0`. The executable needs no Blood tools to run.
+
+Blood writes arm64 code. The interpreter, memory checks and devices stay in C++. The host stays in Rust. Other CPU architectures use the interpreter. [How to compare the two paths](docs/adr/009-block-compiler.md).
+
+In a browser, a second compiler in Blood turns such blocks into WebAssembly. It is part of the page, so there is nothing to install. [How it works](docs/adr/010-web-block-compiler.md).
+
+### Start a command from a prepared shell
+
+**Cold boot is the default.** The optional prepared machine copies a running Linux kernel. Every copy shares the kernel’s early history and any secrets it created before the copy. Fresh random bytes cannot change that. Use `scuba run --cold true` for a new kernel.
+
+On our Mac, `scuba run true` took 27.07 ms with a prepared machine and 73.37 ms with `--cold`. These are launch-to-exit medians from 30 alternating pairs after warm-up, not desktop or browser times.
+
+To try it, build `dist/` and run `npm run build:prepared`. This also needs Clang with RISC-V support, LLD (or stable Rust through rustup), `cpio` and `curl`. On macOS use Homebrew LLVM, not Apple Clang. The script uses the two Alpine packages pinned in `guest/apk.lock` for musl headers and Linux headers. It downloads them if they are missing.
+
+The resulting `native/target/release/scuba` includes about 14 MB of memory from a clean boot. It stops with only a small startup program running, before any shell, agent or user command. It never saves a user's machine. On every `scuba run`, the host sends the time, 32 fresh random bytes and a separate machine ID. The guest checks that Linux accepted the randomness, reseeded its generator and set the clock. It then replaces the startup program with a fresh init and starts the agent and shell. If startup fails, the host discards the copy and boots Linux before sending files, input or a command.
+
+The copies share the initial random pool, uptime history and any TCP sequence secret already in use. No external network is attached. Linux creates the boot ID on its first read, after reseeding. Init, the agent and the command get new address layouts and new inputs for their stack guards. The shell image has no SSH host keys. Its hostname is always `scuba`. The prepared shell gets a new `/etc/machine-id`; the ordinary shell has no such file.
+
+Use `scuba run --cold true` or `SCUBA_PREPARED=0 scuba run true` when those differences matter. A desktop, networking, a virtual clock, nondefault memory, `--dist`, `shell` and `mcp` always boot normally. Run `node tests/native/starts.ts 200` to compare prepared and cold starts. The test checks the start mode, clock, random samples, IDs and process layouts. It checks for TCP traffic before the first command, not the kernel's private keys.
 
 ## Documentation
 
@@ -159,4 +180,7 @@ The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the me
 
 ## License
 
-[Apache-2.0](LICENSE). The Linux guest is a collection of separate programs, and many of them are under the GPL or the LGPL. [NOTICE](NOTICE) says which parts have another license. [THIRD_PARTY.md](THIRD_PARTY.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) list them, and each release has their complete source.
+The code is open under the [Apache License 2.0](LICENSE).
+The Scuba Labs name, signs, pictures, films and design are not part of that license.
+
+The Linux guest is a collection of separate programs, and many of them are under the GPL or the LGPL. [NOTICE](NOTICE) says which parts have another license. [THIRD_PARTY.md](THIRD_PARTY.md) and [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md) list them, and each release has their complete source.

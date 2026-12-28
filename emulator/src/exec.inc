@@ -20,8 +20,9 @@ ALU(divuw, (u32)B ? W32((u32)A / (u32)B) : ~0ull) ALU(remuw, (u32)B ? W32((u32)A
 ALU(divw, !(u32)B ? ~0ull : ((u32)A == 0x80000000u && (u32)B == ~0u) ? W32(A) : W32((i32)A / (i32)B)) ALU(remw, !(u32)B ? W32(A) : ((u32)A == 0x80000000u && (u32)B == ~0u) ? 0 : W32((i32)A % (i32)B))
 
 // ---- memory ----
-// The index comes from the first byte and the compare uses the last byte, so one test covers page crossing too.
-#define HIT(e, T) LIKELY(((va + sizeof(T) - 1) & ~(u64)(PAGE - 1)) == (e)->tag)
+// The page of the first byte selects the entry. `va ^ tag` is the offset in the page when the entry is for that page, and at least 4096 when it is
+// for another page or empty, so one test covers page crossing too. Compiled code has the same test (jit.blood).
+#define HIT(e, T) LIKELY((va ^ (e)->tag) <= PAGE - sizeof(T))
 #define LOAD(name, T, U) H(name, { const u64 va = A + (u64)I; const TlbE *e = &E.rt[(va >> 12) & (TLB_N - 1)]; \
     if (HIT(e, T)) { X(op->rd) = (u64)(U)*(const T *)((uptr)va + e->add); NEXT; } \
     if (!load_slow(va, sizeof(T))) TRAP; X(op->rd) = (u64)(U)(T)slow_val; KICK; NEXT; })
@@ -80,6 +81,23 @@ H(wfi, { if (S.priv == 0 || (S.priv == 1 && (S.mstatus & MS_TW))) { E.cause = EX
   S.wfi = 1; S.pc = pc + (u64)I; budget -= op->rs2; LEAVE; })
 H(sfence_vma, { if (S.priv == 0 || (S.priv == 1 && (S.mstatus & MS_TVM))) { E.cause = EXC_ILLEGAL; E.tval = op->aux; TRAP; }
   sfence(op->rs1 != 0, A, op->rs2 != 0, B); pc += (u64)I; COUNT(op->rd); GOTO_PC; })
+#if SC_WEB_JIT
+H(plain, { NEXT; })
+H(head, { if (UNLIKELY(web_count(const_cast<Op *>(op), pc))) GOTO(op); NEXT; })
+H(compiled, { op = web_enter(op, pc, budget); pc = S.pc; budget = web_budget; continue; })
+#endif
+#if SC_JIT
+// ---- compiled blocks, see jit.cpp ----
+H(plain, { NEXT; })
+H(head, { Op *h = const_cast<Op *>(op); if (UNLIKELY(++h->aux == jit_hot)) { jit_compile(h); GOTO(op); } NEXT; })
+H(native, { JEntry *e = &E.jc[(pc >> 1) & (JC_N - 1)]; if (e->pc == pc && e->op == op) e->code = op->link;
+  jit.n_enter++; const Op *t_ = jit_enter(op, pc, budget); pc = J.pc; budget = (i32)J.budget; GOTO(t_); })
+H(goto_pc, { GOTO_PC; })
+H(jit_trap, { op = J.from; TRAP; })
+H(follow, { const Op *from = J.from; u32 *site = J.site; const u64 flushes = E.n_flush; const Op *t_ = from->link; if (!t_) { t_ = link_to(from, pc); pc = S.pc; }
+  if (t_->fn == OP_native && flushes == E.n_flush && from->link == t_) jit_link(site, t_);
+  GOTO(t_); })
+#endif
 #undef ALU
 #undef A
 #undef B

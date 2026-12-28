@@ -9,10 +9,11 @@
 
 **Numbers come from a measurement.** `npm run bench -- --write` writes `docs/BENCHMARKS.md`. The website and the README take their numbers from there.
 
-**Pictures come from the live machine.** `npm run site:capture`, `npm run site` and `npm run site:pictures` make all of them again. They need `cwebp`, `ffmpeg` and Chromium.
+**The desktop pictures come from the live machine.** To take new captures, run `npm run site:capture`, `npm run site` and `npm run site:pictures` in that order. They need `cwebp`, `img2webp`, `ffmpeg` and Chromium. You don't need to take pictures to build or test the site.
 
-**Colours, the mark, the signal flags, the divers and the lines that run down come from Flame Carbon, the design of [Scuba Labs](https://github.com/scubamount/scuba-labs).** `site/brand/flame-carbon.json` lists the files, their version and their hashes. Do not change these files here: a unit test compares them with the list. The two fonts come from npm. The website takes its colours by role from `site/brand/tokens.css`. The computer page has its own short copy, because its size counts.
+**The website uses the same browser SDK as the standalone computer.** Run `npm run build` after changing `web/`, then `npm run site`. The site build combines the current SDK, workers and guest with the finished presentation in `site/showcase/`. The earlier scene scripts and styles in `site/` do not drive this presentation. The two fonts come from npm.
 
+The Scuba Labs signs, covers and presentation come ready to display. `site/brand/flame-carbon.json` records checksums of the finished files. `node --test tests/unit/mark.test.ts` checks those files and compares the computer page's mark and colours with the website.
 Record a decision that others will ask about in `docs/adr/`.
 
 Contributions are under the [Apache License 2.0](LICENSE), like the project. Changes in `guest/patches/` have the license of the program that they change.

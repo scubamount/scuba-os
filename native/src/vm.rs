@@ -9,7 +9,7 @@ impl std::fmt::Display for Error { fn fmt(&self, f: &mut std::fmt::Formatter) ->
 pub fn err<T>(code: &str, message: impl Into<String>) -> Result<T, Error> { Err(Error { code: code.into(), message: message.into() }) }
 
 #[derive(Clone, Default)]
-pub struct Options { pub desktop: bool, pub ram_mib: Option<u64>, pub width: Option<u64>, pub height: Option<u64>, pub virtual_clock: bool, pub cmdline: String, pub dist: Option<String>, pub allow: Vec<net::Rule>, pub no_os_sandbox: bool }
+pub struct Options { pub desktop: bool, pub ram_mib: Option<u64>, pub width: Option<u64>, pub height: Option<u64>, pub virtual_clock: bool, pub cmdline: String, pub dist: Option<String>, pub allow: Vec<net::Rule>, pub no_os_sandbox: bool, pub no_jit: bool, pub prepared: bool }
 type Reply = (Value, Vec<u8>);
 type Sink = Box<dyn FnMut(&str, &[u8]) + Send>;
 #[derive(Default)]
@@ -18,7 +18,16 @@ pub struct Vm { shared: Arc<Mutex<Shared>>, stdin: Arc<Mutex<ChildStdin>>, child
 pub struct Exec { pub exit_code: i64, pub signal: i64, pub timed_out: bool, pub left_out: u64, pub duration_ms: i64, pub stdout: Vec<u8>, pub stderr: Vec<u8> }
 
 impl Vm {
-    pub fn boot(o: Options) -> Result<Vm, Error> { Vm::start(o, &json!(null), &[], None) }
+    pub fn boot(mut o: Options) -> Result<Vm, Error> {
+        // Never retry work. Only the boot handshake can fall back, in a new process.
+        if o.prepared {
+            if let Ok(vm) = Vm::start(o.clone(), &Value::Null, &[], None) {
+                return Ok(vm);
+            }
+            o.prepared = false;
+        }
+        Vm::start(o, &Value::Null, &[], None)
+    }
     pub fn boot_with_serial(o: Options, serial: Sink) -> Result<Vm, Error> { Vm::start(o, &json!(null), &[], Some(serial)) }
     /// A copy of a running machine, or of one of its snapshots, in a new process, and the snapshot that it was made from.
     pub fn fork(&self, snapshot: Option<&str>) -> Result<(Vm, Value), Error> { let (r, data) = self.call(json!({ "m": "export", "snapshot": snapshot }), &[], 30_000)?; let v = Vm::start(self.options.clone(), &r["from"], &data, None)?; Ok((v, json!({ "snapshot": r["snapshot"], "label": r["label"] }))) }
@@ -26,7 +35,7 @@ impl Vm {
         let io = |e: std::io::Error| Error { code: "io".into(), message: e.to_string() };
         let mut cmd = Command::new(std::env::current_exe().map_err(io)?); cmd.arg("vm").env_clear().stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = cmd.spawn().map_err(io)?; let (mut stdin, mut stdout, mut stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
-        let cfg = json!({ "mode": if o.desktop { "desktop" } else { "shell" }, "ram_mib": o.ram_mib, "width": o.width, "height": o.height, "clock": if o.virtual_clock { "virtual" } else { "wall" }, "cmdline": o.cmdline, "dist": o.dist, "net": !o.allow.is_empty(), "os_sandbox": !o.no_os_sandbox, "from": from });
+        let cfg = json!({ "mode": if o.desktop { "desktop" } else { "shell" }, "ram_mib": o.ram_mib, "width": o.width, "height": o.height, "clock": if o.virtual_clock { "virtual" } else { "wall" }, "cmdline": o.cmdline, "dist": o.dist, "net": !o.allow.is_empty(), "os_sandbox": !o.no_os_sandbox, "jit": !o.no_jit, "prepared": o.prepared, "from": from });
         let _ = wire::send(&mut stdin, &cfg, data);  // a child that already failed explains itself on stderr
         let shared = Arc::new(Mutex::new(Shared { serial, ..Default::default() })); let stdin = Arc::new(Mutex::new(stdin)); let (tx, rx) = mpsc::channel(); shared.lock().unwrap().calls.insert(0, tx);
         let guest = stdin.clone(); let to_net = (!o.allow.is_empty()).then(|| net::start(o.allow.clone(), Box::new(move |f| wire::send(&mut *guest.lock().unwrap(), &json!({ "m": "net" }), f).is_ok())));

@@ -1,0 +1,141 @@
+/// Writes arm64 instructions. Every write goes through `emit`, and Blood checks its place in the buffer.
+namespace jit
+
+pub const WORDS: u64 = 8192
+/// Where the code of one block grows. The caller copies it into the memory for code.
+@repr(C)
+pub struct Asm {
+    /// Words written so far.
+    n: u32
+    /// The place of `code[0]` in the memory for code, in words.
+    at: u32
+    /// The jump to the exit for an empty budget, once it exists.
+    out: u32
+    colds: u32
+    cold: [Cold; 512]
+    code: [u32; 8192]
+}
+/// Code that rarely runs. It stands after the block, so that the hot path has no holes.
+@repr(C) @derive(Copy)
+pub struct Cold { kind: ColdKind, op: u32, site: u32, back: u32, a: u32, b: u32 }
+@repr(C, u32) @derive(Copy)
+pub enum ColdKind { Resume, Trap, Taken, Follow, Load, Store }
+
+pub const ZR: u32 = 31
+/// Registers with a fixed meaning. x0 to x3 are free for one operation, x16 and x17 between two of them.
+pub const JC: u32 = 23
+pub const PC: u32 = 24
+pub const WT: u32 = 25
+pub const RT: u32 = 26
+pub const LEFT: u32 = 27
+pub const STATE: u32 = 28
+
+pub const EQ: u32 = 0
+pub const NE: u32 = 1
+pub const HS: u32 = 2
+pub const LO: u32 = 3
+pub const HI: u32 = 8
+pub const GE: u32 = 10
+pub const LT: u32 = 11
+pub const LE: u32 = 13
+
+@inline
+fn emit(mut a: Asm, w: u32) {
+    a.code[a.n.to_u64()] = w
+    a.n = a.n + 1
+}
+@inline
+fn rrr(mut a: Asm, base: u32, d: u32, n: u32, m: u32) { emit(mut a, base | m << 16 | n << 5 | d) }
+fn mov(mut a: Asm, d: u32, m: u32) { if d != m { rrr(mut a, 0xAA000000, d, ZR, m) } }
+
+/// Distance to a word of the block, or to a stub outside it.
+@inline @overflow(wrap)
+fn near(a: Asm, to: u32) -> u32 { to - a.n }
+@inline @overflow(wrap)
+fn far(a: Asm, to: u32) -> u32 { to - (a.at + a.n) }
+fn b_far(mut a: Asm, to: u32) { let d = far(a, to); emit(mut a, 0x14000000 | d & 0x3ffffff) }
+fn bl_far(mut a: Asm, to: u32) { let d = far(a, to); emit(mut a, 0x94000000 | d & 0x3ffffff) }
+fn b_near(mut a: Asm, to: u32) { let d = near(a, to); emit(mut a, 0x14000000 | d & 0x3ffffff) }
+/// Points the branch at `site` to the next word.
+@overflow(wrap)
+fn land(mut a: Asm, site: u32) {
+    let w = a.code[site.to_u64()]
+    let d = a.n - site
+    a.code[site.to_u64()] = if w >> 26 == 5 { w | d & 0x3ffffff } else { w | (d & 0x7ffff) << 5 }
+}
+
+fn mov_imm(mut a: Asm, d: u32, v: u64) {
+    let zeros: u32 = 0
+    let ones: u32 = 0
+    for i in 0u64..4u64 {
+        let h = (v >> (16 * i)) & 0xffff
+        if h == 0 { zeros = zeros + 1 }
+        if h == 0xffff { ones = ones + 1 }
+    }
+    let inverted = ones > zeros
+    let skip: u64 = if inverted { 0xffff } else { 0 }
+    let first = true
+    for i in 0u64..4u64 {
+        let h = (v >> (16 * i)) & 0xffff
+        let hw = i.to_u32() << 21
+        if h != skip {
+            if first {
+                if inverted { emit(mut a, 0x92800000 | hw | ((h ^ 0xffff).to_u32()) << 5 | d) }
+                else { emit(mut a, 0xD2800000 | hw | h.to_u32() << 5 | d) }
+                first = false
+            } else { emit(mut a, 0xF2800000 | hw | h.to_u32() << 5 | d) }
+        }
+    }
+    if first { emit(mut a, (if inverted { 0x92800000u32 } else { 0xD2800000u32 }) | d) }
+}
+/// d = n + v, in 64 bits. `n` may be the zero register.
+@overflow(wrap)
+fn add_imm(mut a: Asm, d: u32, n: u32, v: i64) {
+    if n == ZR { mov_imm(mut a, d, v.to_u64()); return }
+    if v == 0 { mov(mut a, d, n); return }
+    let neg = v < 0
+    let m = (if neg { 0 - v } else { v }).to_u64()
+    let base: u32 = if neg { 0xD1000000 } else { 0x91000000 }
+    if m < 4096 { emit(mut a, base | m.to_u32() << 10 | n << 5 | d) }
+    else if m < 0x1000000 {
+        emit(mut a, base | 1u32 << 22 | (m >> 12).to_u32() << 10 | n << 5 | d)
+        if m & 0xfff != 0 { emit(mut a, base | (m & 0xfff).to_u32() << 10 | d << 5 | d) }
+    } else { mov_imm(mut a, 1, v.to_u64()); rrr(mut a, 0x8B000000, d, n, 1) }
+}
+/// Flags of n - v.
+fn cmp_imm(mut a: Asm, n: u32, v: i64) {
+    if n == ZR || v == 0 {
+        if v == 0 { rrr(mut a, 0xEB000000, ZR, n, ZR) } else { mov_imm(mut a, 1, v.to_u64()); rrr(mut a, 0xEB000000, ZR, n, 1) }
+    } else if v > 0 { emit(mut a, 0xF1000000 | v.to_u32() << 10 | n << 5 | ZR) }
+    else { emit(mut a, 0xB1000000 | (0 - v).to_u32() << 10 | n << 5 | ZR) }
+}
+/// N, immr and imms for a run of ones, or 0 when the value has another form. All zeros and all ones have no form.
+fn bitmask(v: u64) -> u32 {
+    if v == 0 || v == std.u64.MAX { return 0 }
+    let ones = std.u64.popcount(v)
+    let low = std.u64.trailing_zeros(v)
+    let run = v >> low
+    if run & (run.wrapping_add(1)) == 0 { return 1u32 << 22 | (((64 - low) & 63) << 16).to_u32() | ((ones - 1) << 10).to_u32() }
+    let gap = v ^ std.u64.MAX
+    let at = std.u64.trailing_zeros(gap)
+    let hole = gap >> at
+    if hole & (hole.wrapping_add(1)) != 0 { return 0 }
+    1u32 << 22 | ((64 - (at + 64 - ones)) << 16).to_u32() | ((ones - 1) << 10).to_u32()
+}
+/// `imm` is the opcode with a bit pattern, `reg` the one with a register.
+fn logic_imm(mut a: Asm, imm: u32, reg: u32, d: u32, n: u32, v: u64) {
+    let m = bitmask(v)
+    if m != 0 { emit(mut a, imm | m | n << 5 | d) } else { mov_imm(mut a, 1, v); rrr(mut a, reg, d, n, 1) }
+}
+/// Bit field moves: signed and unsigned, in 64 bits.
+@inline fn sbfm(mut a: Asm, d: u32, n: u32, r: u32, s: u32) { emit(mut a, 0x93400000 | r << 16 | s << 10 | n << 5 | d) }
+@inline fn ubfm(mut a: Asm, d: u32, n: u32, r: u32, s: u32) { emit(mut a, 0xD3400000 | r << 16 | s << 10 | n << 5 | d) }
+@inline fn sxtw(mut a: Asm, d: u32, n: u32) { sbfm(mut a, d, n, 0, 31) }
+@inline fn cset(mut a: Asm, d: u32, cond: u32) { emit(mut a, 0x9A800400 | ZR << 16 | (cond ^ 1) << 12 | ZR << 5 | d) }
+
+@inline fn ldr(mut a: Asm, t: u32, n: u32, off: u32) { emit(mut a, 0xF9400000 | (off >> 3) << 10 | n << 5 | t) }
+@inline fn str(mut a: Asm, t: u32, n: u32, off: u32) { emit(mut a, 0xF9000000 | (off >> 3) << 10 | n << 5 | t) }
+@inline fn ldr_w(mut a: Asm, t: u32, n: u32, off: u32) { emit(mut a, 0xB9400000 | (off >> 2) << 10 | n << 5 | t) }
+@inline fn str_w(mut a: Asm, t: u32, n: u32, off: u32) { emit(mut a, 0xB9000000 | (off >> 2) << 10 | n << 5 | t) }
+@inline fn ldp(mut a: Asm, t: u32, u: u32, n: u32, off: u32) { emit(mut a, 0xA9400000 | (off >> 3) << 15 | u << 10 | n << 5 | t) }
+@inline fn stp(mut a: Asm, t: u32, u: u32, n: u32, off: u32) { emit(mut a, 0xA9000000 | (off >> 3) << 15 | u << 10 | n << 5 | t) }

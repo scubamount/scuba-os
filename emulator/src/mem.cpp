@@ -36,7 +36,7 @@ static u8 *gpa(u64 pa, u32 len, bool write) {
   return ram + o;
 }
 
-static void tlb_clear(TlbE *t, u32 n) { for (u32 i = 0; i < n; i++) t[i].tag = TLB_INVALID; }
+static void tlb_clear(TlbE *t, u32 n) { for (u32 i = 0; i < n; i++) t[i].tag = tlb_invalid(i); }  // `t` is the start of a table
 static void jc_clear(Space &s) { for (u32 m = 0; m < 2; m++) for (u32 i = 0; i < JC_N; i++) s.jc[m][i].pc = JC_INVALID; }
 static void space_clear(Space &s) { tlb_clear(&s.r[0][0], 6 * TLB_N); jc_clear(s); }
 static void flush_wtlb() { for (auto &s : spaces) tlb_clear(&s.w[0][0], 3 * TLB_N); }
@@ -69,7 +69,7 @@ static void sfence(bool has_va, u64 va, bool has_asid, u64 asid) {
     Space &s = spaces[i];
     if (has_va && !slot_big[i][va >> 63]) {  // a large page has many entries, and one address must flush them all
       u32 k = (va >> 12) & (TLB_N - 1);
-      for (u32 m = 0; m < 3; m++) s.r[m][k].tag = s.w[m][k].tag = TLB_INVALID;
+      for (u32 m = 0; m < 3; m++) s.r[m][k].tag = s.w[m][k].tag = tlb_invalid(k);
       u64 vp = va >> 12;
       for (u32 m = 0; m < 2; m++) for (u32 j = 0; j < JC_N; j++) if ((s.jc[m][j].pc >> 12) == vp) s.jc[m][j].pc = JC_INVALID;
     } else { space_clear(s); slot_big[i][0] = slot_big[i][1] = false; }

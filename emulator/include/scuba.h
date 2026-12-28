@@ -45,7 +45,10 @@ int32_t SC_EXPORT(sc_page_zero)(uint32_t page); // 1 when the page is all zero
 uint32_t SC_EXPORT(sc_state_size)(void);
 uint8_t *SC_EXPORT(sc_state)(void);
 int32_t SC_EXPORT(sc_state_loaded)(void);  // call after writing sc_state and RAM
-double SC_EXPORT(sc_counter)(uint32_t id); // 0 insns, 1 time ticks, 2 blocks decoded, 3 arena flushes, 4 traps, 5 irqs, 6 pc, 7 walks
+// Compiles a block to machine code after it ran `visits` times, from the next sc_init on. 0 turns the compiler off. Reserves memory for code, so call it
+// before the process gives up its rights. Returns 0, or -errno. Only in a build with SC_JIT.
+int32_t sc_jit(uint32_t visits);
+double SC_EXPORT(sc_counter)(uint32_t id); // 8 compiled blocks, 9 entries into them, 0 insns, 1 time ticks, 2 blocks decoded, 3 arena flushes, 4 traps, 5 irqs, 6 pc, 7 walks
 
 void SC_IMPORT(host_console_out)(uint32_t port, const uint8_t *p, uint32_t len);
 int32_t SC_IMPORT(host_blk)(uint32_t dev, uint32_t type, uint32_t sector, const struct sc_seg *segs, uint32_t nsegs, uint32_t tag); // 0 done, 1 pending, -1 error

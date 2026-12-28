@@ -1,5 +1,5 @@
 /* The roles and colours of the website. Flame marks the main action. The white stop is the snapshot that the machine is at. */
-:root { color-scheme: dark; --canvas: #080B0D; --surface: #22282D; --text: #FFF; --soft: #CAD0D3; --line: #8E9194; --rule: #525456; --mark: #FF7839; font: 14px/1.4 "Host Grotesk", system-ui, sans-serif; color: var(--text); background: var(--canvas); accent-color: var(--mark); }
+:root { color-scheme: dark; --canvas: #12181B; --surface: #1B2327; --text: #EFE9D8; --soft: #C3C0B5; --line: #969488; --rule: #50534F; --mark: #FF7839; font: 14px/1.4 "Host Grotesk", system-ui, sans-serif; color: var(--text); background: var(--canvas); accent-color: var(--mark); }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; }

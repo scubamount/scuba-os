@@ -6,13 +6,16 @@
 <title>scuba-os: a real Linux computer for your AI agent</title>
 <meta name="description" content="An MCP server that gives an AI agent a real Linux computer to work in, break and put back. It also runs in a browser tab. {{all}} MB in all.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#080B0D">
+<meta name="theme-color" content="#12181B">
 <meta property="og:type" content="website">
 <meta property="og:title" content="scuba-os: a real Linux computer for your AI agent">
 <meta property="og:description" content="Twelve MCP tools, a whole desktop in {{all}} MB, and a snapshot that puts it all back in {{restore}} ms. Try it in your browser.">
 <meta property="og:image" content="{{url}}{{share}}">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Scuba OS: A real Linux computer. A monitor shows a desktop with a terminal and a text editor.">
+<meta name="twitter:image" content="{{url}}{{share}}">
+<meta name="twitter:image:alt" content="Scuba OS: A real Linux computer. A monitor shows a desktop with a terminal and a text editor.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <link rel="icon" href="assets/icon-32.png" sizes="32x32" type="image/png">
@@ -314,14 +317,18 @@ await vm.exec('<span id="command" role="textbox" aria-label="Command to run in t
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/ARCHITECTURE.md">Architecture</a></li>
       <li><a href="https://github.com/scubamount/scuba-os/blob/main/THIRD_PARTY.md">Parts and licenses</a></li>
       <li><a href="licenses.txt">Guest licenses</a></li>
-      <li><a href="assets/fonts-license.txt">Font and drawing licenses</a></li>
+      <li><a href="assets/fonts-license.txt">Font licenses</a></li>
       <li><a href="https://scubalabs.pages.dev/">Part of Scuba Labs</a></li>
     </ul>
     <div class="sign"><p class="sc-name" id="big" aria-hidden="true">Scuba <span>O</span>S</p></div>
   </div>
-  <nav class="sc-crew" aria-label="Scuba Labs projects">
-    <canvas aria-hidden="true"></canvas>
-{{crew}}
+  <nav class="project-signs" aria-label="Scuba Labs projects">
+    <a href="https://scubaos.pages.dev/" aria-current="page"><img src="assets/signs/scuba-os.svg" width="100" height="100" alt=""><span>Scuba OS</span></a>
+    <a href="https://scubamount.github.io/scubadive/"><img src="assets/signs/scubadive.svg" width="100" height="100" alt=""><span>Scubadive</span></a>
+    <a href="https://scubamount.github.io/agent-inflight/"><img src="assets/signs/agent-inflight.svg" width="100" height="100" alt=""><span>Agent Inflight</span></a>
+    <a href="https://github.com/scubamount/scuba-replay"><img src="assets/signs/scuba-replay.svg" width="100" height="100" alt=""><span>Scuba Replay</span></a>
+    <a href="https://github.com/scubamount/scuba-filter"><img src="assets/signs/scuba-filter.svg" width="100" height="100" alt=""><span>Scuba Filter</span></a>
+    <a href="https://github.com/scubamount/model-mesh"><img src="assets/signs/model-mesh.svg" width="100" height="100" alt=""><span>Model Mesh</span></a>
   </nav>
 </footer>
 <script type="module" src="{{main}}"></script>

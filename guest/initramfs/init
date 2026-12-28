@@ -2,6 +2,7 @@
 # PID 1 for scuba-os. Mounts the basics, starts the agent, then runs a shell or hands over to the desktop root.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin HOME=/root TERM=linux
 B=/bin/busybox
+if [ "$1" != --resume ]; then
 $B mount -t devtmpfs dev /dev; $B mkdir -p /dev/pts /dev/shm
 # Linux adds the console in the background. When the host pauses at the wrong time, it is not there yet, and a failed exec would end PID 1.
 n=0; until true 2>/dev/null </dev/console || [ $n -ge 2000 ]; do n=$((n+1)); $B usleep 1000; done
@@ -13,6 +14,9 @@ $B ifconfig lo 127.0.0.1 up 2>/dev/null
 [ -e /sys/class/net/eth0 ] && ifconfig eth0 10.0.2.15 netmask 255.255.255.0 up && route add default gw 10.0.2.2 && echo 'nameserver 10.0.2.3' > /etc/resolv.conf  # only with an egress proxy
 MODE=shell; for a in $($B cat /proc/cmdline); do case $a in scuba.mode=*) MODE=${a#*=};; esac; done
 if [ "$MODE" = desktop ] && [ -b /dev/vda ]; then exec /sbin/start-root; fi
+# Only the prepared build adds this program. It replaces PID 1 again after reseeding.
+if [ -x /sbin/scuba-start ]; then exec /sbin/scuba-start; fi
+fi
 while :; do /sbin/scuba-agentd; $B sleep 1; done &  # restart it when it stops
 echo "scuba-os: shell ready"
 while :; do $B setsid -c /bin/sh -l </dev/hvc0 >/dev/hvc0 2>&1; done

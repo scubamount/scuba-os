@@ -22,10 +22,35 @@ export function launch(o: LaunchOptions = {}): Promise<Sandbox> {
   const spawn = (): Endpoint => { const w = new Worker(new URL(VM_WORKER, import.meta.url), { type: 'module', name: 'scuba-vm' }); w.postMessage({ base }); return { post: (m) => w.postMessage(m), onMessage: (f) => { w.onmessage = (e) => f(e.data as never); }, onLost: (f) => { w.onerror = (e) => f(e.message || 'its script did not load'); }, close: () => { w.postMessage({ close: true }); setTimeout(() => w.terminate(), 300); } }; };  // the worker first deletes its overlay file
   const vm = new Sandbox(spawn); onCreate?.(vm); return (async () => { if (onLoaded) { await vm.prepare(boot); await onLoaded(); } return vm.boot(boot); })().catch((e: unknown) => { vm.kill(); throw e; });
 }
-export interface Screen { attach(vm: Sandbox): void; onFrame?: (at: number, seq: number) => void; kind: string; close(): void }
+export interface Screen {
+  attach(vm: Sandbox): void;
+  /** The first frame of a new or restored display, then every frame if report is set. */
+  onFrame?: (at: number, seq: number) => void;
+  onError?: () => void;
+  kind: string;
+  close(): void;
+}
 /** Draws a sandbox on a canvas from its own worker. A canvas can be used once. */
 export function createScreen(canvas: HTMLCanvasElement, o: { force2d?: boolean; report?: boolean } = {}): Screen {
   const w = new Worker(new URL(RENDER_WORKER, import.meta.url), { type: 'module', name: 'scuba-render' }), off = canvas.transferControlToOffscreen(); w.postMessage({ canvas: off, ...o }, [off]); let undo: (() => void) | undefined;
   const s: Screen = { kind: 'pending', close: () => { undo?.(); w.terminate(); }, attach(vm) { undo?.(); const show = (d: NonNullable<Sandbox['display']>) => w.postMessage({ display: { memory: d.memory, offset: d.offset, width: d.width, height: d.height, control: d.control } }); if (vm.display) show(vm.display); undo = vm.on((e) => { if (e.type === 'display') show(e); }); } };
-  w.onmessage = ({ data }: MessageEvent<{ kind?: string; frame?: number; at?: number }>) => { if (data.kind) s.kind = data.kind; if (data.frame !== undefined) s.onFrame?.(data.at!, data.frame); }; return s;
+  w.onerror = (e) => { if (s.onError) { e.preventDefault(); s.onError(); } };
+  w.onmessage = ({ data }: MessageEvent<{ kind?: string; frame?: number; at?: number }>) => {
+    if (data.kind) s.kind = data.kind;
+    if (data.kind === 'none') s.onError?.();
+    if (data.frame !== undefined) s.onFrame?.(data.at!, data.frame);
+  };
+  return s;
+}
+/** Attach after boot so the first picture cannot be the empty startup screen. */
+export async function showDesktop(screen: Screen, vm: Sandbox): Promise<void> {
+  // Chrome 114 and Safari 17.0 predate Promise.withResolvers.
+  const painted = new Promise<void>((resolve, reject) => {
+    screen.onFrame = () => resolve();
+    screen.onError = () => reject(new Error('The screen did not start.'));
+  });
+  const timer = setTimeout(screen.onError!, 10_000);
+  const unsubscribe = vm.on((e) => { if (e.type === 'exit') screen.onError?.(); });
+  try { screen.attach(vm); await painted; }
+  finally { clearTimeout(timer); unsubscribe(); delete screen.onFrame; delete screen.onError; }
 }

@@ -32,7 +32,7 @@ static bool irq_ready();
 #define KICK { if (UNLIKELY(E.kick)) { E.kick = 0; if (budget > 0) { E.adj += budget; budget = 0; } } }
 #define TRAP { budget -= (op->off >> 1) + 1; pc = take_trap(pc + ((u64)op->off << 1), E.cause, E.tval, false); GOTO_PC; }
 #define FPCHECK { if (UNLIKELY(!S.fs_on)) { E.cause = EXC_ILLEGAL; E.tval = 0; TRAP; } }
-#define GOTO_PC { if (UNLIKELY(budget <= 0)) { S.pc = pc; LEAVE; } const JEntry *j_ = &E.jc[(pc >> 1) & (JC_N - 1)]; const Op *t_ = j_->op; if (UNLIKELY(j_->pc != pc)) { t_ = resolve(pc); pc = S.pc; } GOTO(t_); }
+#define GOTO_PC { if (UNLIKELY(budget <= 0)) { S.pc = pc; LEAVE; } const JEntry *j_ = &E.jc[jump_slot(pc)]; const Op *t_ = j_->op; if (UNLIKELY(j_->pc != pc)) { t_ = resolve(pc); pc = S.pc; } GOTO(t_); }
 #define GOTO_RESOLVE { const Op *t_ = resolve(pc); pc = S.pc; GOTO(t_); }
 #define LEAVE { E.budget = budget; return; }
 #if SC_TAIL
@@ -69,7 +69,11 @@ extern "C" void __multi3(U128 *r, u64 al, u64 ah, u64 bl, u64 bh) { r->lo = al *
 extern "C" int memcmp(const void *x, const void *y, size_t n) { const u8 *a = (const u8 *)x, *b = (const u8 *)y; for (; n; n--, a++, b++) if (*a != *b) return *a - *b; return 0; }
 #else
 #include <sys/mman.h>
+#ifdef RAM_PLACE
+static u8 *ram_place(u32 n) { return (u8 *)RAM_PLACE(n); }
+#else
 static u8 *ram_place(u32 n) { void *p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0); return p == MAP_FAILED ? nullptr : (u8 *)p; }
+#endif
 #endif
 
 extern "C" {
@@ -173,11 +177,26 @@ int32_t sc_state_loaded(void) {
   if (!state_ok()) { mset(&S, 0, sizeof S); S.ipt = 1; S.priv = 3; S.pc = RAM_BASE; S.wfi = 1; S.ram_mib = ram_size >> 20; S.fb_off = made.fb_off; return -1; }  // nothing of it stays: a machine that sleeps for ever
   devices_identify(); S.pc &= ~1ull; S.sepc &= ~1ull; S.mepc &= ~1ull; S.x[0] = 0; S.frm &= 7; S.fflags &= 31; S.blk_inflight = 0;
   for (auto &v : slot_satp) v = ~0ull; slot_next = slot_cur = 0; flush_all_spaces(); set_satp(S.satp);
+#if SC_JIT
+  if (jit.on) cache_reset();  // A restored image never inherits compiled code or direct branches.
+#elif SC_WEB_JIT
+  cache_reset();
+#endif
   for (auto &r : breq) r.used = 0;
   hwip = 0; update_timers(); plic_update(); return 0;
 }
+#if SC_WEB_JIT
+// Blocks get their counters when they are decoded, so the ones from before must go.
+void SC_EXPORT(sc_web_jit)(uint32_t visits) { web_hot = visits; cache_reset(); }
+#endif
 double sc_counter(uint32_t i) {
-  switch (i) { case 0: return (double)S.insns; case 1: return (double)get_time(); case 2: return (double)E.n_blocks; case 3: return (double)E.n_flush; case 4: return (double)E.n_trap; case 5: return (double)E.n_irq; case 6: return (double)(u32)S.pc; case 7: return (double)E.n_walk; }
+  switch (i) { case 0: return (double)S.insns; case 1: return (double)get_time(); case 2: return (double)E.n_blocks; case 3: return (double)E.n_flush; case 4: return (double)E.n_trap; case 5: return (double)E.n_irq; case 6: return (double)(u32)S.pc; case 7: return (double)E.n_walk;
+#if SC_JIT
+    case 8: return (double)jit.n_code; case 9: return (double)jit.n_enter;
+#elif SC_WEB_JIT
+    case 8: return (double)web_compiled; case 9: return (double)web_entered;
+#endif
+  }
   return 0;
 }
 }

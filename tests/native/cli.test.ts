@@ -17,6 +17,20 @@ test('run passes on output, exit codes, input and files', () => {
   assert.deepEqual(run(['run', 'echo out; echo err >&2; exit 5']), { code: 5, out: 'out\n', err: 'err\n' }); assert.equal(run(['run', '--stdin', 'wc -c'], 'x'.repeat(100_000)).out.trim(), '100000'); assert.equal(run(['run', '--', 'printf', '%s|', 'a b', '*']).out, 'a b|*|');
   const f = join(mkdtempSync(join(tmpdir(), 'scuba-')), 'job.sh'); writeFileSync(f, 'echo "job $1"'); assert.equal(run(['run', '--put', `${f}:/tmp/job.sh`, 'sh /tmp/job.sh 7']).out, 'job 7\n'); assert.equal(run(['run', '--timeout', '1', 'sleep 20']).code, 124); assert.equal(run(['run', 'kill -9 $$']).code, 137);
 });
+test('each run starts with the current time, fresh randomness and no files from the last run', () => {
+  const ids = new Set(), samples = new Set();
+  for (let i = 0; i < 4; i++) {
+    const start = Date.now(), r = run(['run', 'test ! -e /tmp/previous || exit 1; touch /tmp/previous; date +%s; cat /proc/sys/kernel/random/boot_id; head -c 32 /dev/urandom | od -An -tx1']);
+    assert.equal(r.code, 0, r.err);
+    const [seconds, id, ...bytes] = r.out.trim().split('\n');
+    assert.ok(Number(seconds) >= Math.floor(start / 1000) - 1 && Number(seconds) <= Math.ceil(Date.now() / 1000));
+    assert.match(id!, /^[0-9a-f-]{36}$/);
+    const sample = bytes.join('').replace(/\s/g, '');
+    assert.match(sample, /^[0-9a-f]{64}$/);
+    ids.add(id); samples.add(sample);
+  }
+  assert.equal(ids.size, 4); assert.equal(samples.size, 4);
+});
 test('run can skip the waiting', () => { const t = performance.now(); assert.deepEqual(run(['run', '--clock', 'virtual', 'sleep 3600; echo done']), { code: 0, out: 'done\n', err: '' }); assert.ok(performance.now() - t < 20_000); assert.equal(run(['run', '--clock', 'virtual', '--timeout', '1', 'while :; do sleep 9; done']).code, 124); });
 test('bad options stop with a clear message', () => { for (const [a, m] of [[['run', '--clock', 'fast', 'ls'], /wall or virtual/], [['run', '--clock', 'virtual', '--allow', 'example.com', 'ls'], /no network/], [['shell', '--clock', 'virtual'], /run and mcp/], [['run'], /say what to run/], [['nope'], /unknown command/], [['run', '--ram', '9', 'ls'], /32 to 512/], [['run', '--allow', 'http://x', 'ls'], /bad port|bad host/], [['run', '--frob', 'ls'], /unknown option/], [['run', '--dist', '/nope', 'ls'], /manifest/]] as const) { const r = run([...a]); assert.equal(r.code, 125, a.join(' ')); assert.match(r.err, m); } });
 test('the console works through a pipe', () => assert.match(run(['shell'], 'echo $((6*7)) > /tmp/a; cat /tmp/a; poweroff -f\n').out, /\n42\r?\n/));

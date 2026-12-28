@@ -39,7 +39,7 @@ static u32 build_fdt(u8 *out, u32 mem_bytes, u64 initrd, u32 initrd_len, const c
   f.text("riscv,isa", "rv64imafdc_zicboz_zicntr_zicsr_zifencei_sstc"); f.text("riscv,isa-base", "rv64i"); f.prop("riscv,isa-extensions", isa_ext, sizeof isa_ext); f.cells("riscv,cboz-block-size", 64);
   f.begin("interrupt-controller"); f.cells("#interrupt-cells", 1); f.flag("interrupt-controller"); f.text("compatible", "riscv,cpu-intc"); f.cells("phandle", 1); f.end(); f.end(); f.end();
   f.begin("soc"); f.cells("#address-cells", 2); f.cells("#size-cells", 2); f.text("compatible", "simple-bus"); f.flag("ranges");
-  unit_name(nm, "plic", PLIC_BASE); f.begin(nm); f.text("compatible", "sifive,plic-1.0.0\0riscv,plic0", 31); f.cells("reg", 0, PLIC_BASE, 0, 0x400000); f.flag("interrupt-controller");
+  unit_name(nm, "plic", PLIC_BASE); f.begin(nm); f.text("compatible", "sifive,plic-1.0.0\0riscv,plic0", 30); f.cells("reg", 0, PLIC_BASE, 0, 0x400000); f.flag("interrupt-controller");
   f.cells("#interrupt-cells", 1); f.cells("#address-cells", 0); f.cells("interrupts-extended", 1, 11, 1, 9); f.cells("riscv,ndev", 31); f.cells("phandle", 2); f.end();
   unit_name(nm, "rtc", RTC_BASE); f.begin(nm); f.text("compatible", "google,goldfish-rtc"); f.cells("reg", 0, RTC_BASE, 0, 0x100); f.cells("interrupts", 20); f.cells("interrupt-parent", 2); f.end();
   for (u32 i = 0; i < N_DEV; i++) {

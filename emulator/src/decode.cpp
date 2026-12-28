@@ -2,20 +2,128 @@
 struct Block { u32 pa_off, next; const Op *ops; };  // pa_off: offset from RAM_BASE
 constexpr u32 ARENA_OPS = 384 * 1024, MAX_BLOCKS = 96 * 1024, HASH_N = 65536, MAX_OPS = 64;
 static Op arena[ARENA_OPS]; static u32 arena_n;
+#if SC_WEB_JIT
+// The last block touching each group bounds the search for a branch's physical page.
+constexpr u32 GROUP_OPS = 8;
+static u32 last_block[ARENA_OPS / GROUP_OPS];
+#endif
 static Block blocks[MAX_BLOCKS]; static u32 blocks_n = 1;  // 0 = none
 static u32 bhash[HASH_N], page_blocks[MAX_PAGES];
 static Op cross_ops[2][4]; static u32 cross_i;
 static Op leave_op, stale_op;
+// Mix in the page number so aligned targets on different pages need not evict one another.
+INLINE u32 jump_slot(u64 pc) {
+#if SC_WEB_JIT
+  return (u32)((pc >> 1) ^ (pc >> 12)) & (JC_N - 1);
+#else
+  return (u32)(pc >> 1) & (JC_N - 1);
+#endif
+}
+#if SC_JIT
+#include "jit.cpp"
+#define HEAD (jit.on ? 1u : 0u)  // with the compiler, the first op of a block counts how often it runs
+#elif SC_WEB_JIT
+using WebBlock = u64 (*)(u64 pc, i32 budget);
+struct WebOp { Op op; const Op *guard; u32 slot; };
+extern "C" u32 SC_IMPORT(host_compile)(const WebOp *, u32, u32, const State *, TlbE **);
+static u32 web_hot, web_slots;
+static u64 web_compiled, web_entered;
+#define HEAD (web_hot && (!S.hle || S.priv == 0) ? 1u : 0u)
+static_assert(sizeof(Op) == 16 && sizeof(TlbE) == 16 && offsetof(TlbE, add) == 8 && offsetof(decltype(E), wt) == 4 && TLB_N == 256);
+static_assert(OP_li == 0 && OP_add == 17 && OP_mulw == 33 && OP_lb == 45 && OP_sd == 55 && OP_beq == 64 && OP_j == 72);
+static_assert(offsetof(State, pc) == 512 && OP_jal == 73 && OP_end == 78 && OP_stale == 80);
+static_assert(sizeof(WebOp) == 24 && offsetof(decltype(E), jc) == 8 && sizeof(JEntry) == 16 && JC_N == 1024);
+
+static bool web_header(const Op *h) { return h->fn == OP_head || h->fn == OP_compiled || h->fn == OP_plain; }
+
+// Same-page links survive remapping. Other predictions need a fresh PC, jump-cache and stale check on every execution.
+static NOINLINE u32 web_compile(const Op *root, u64 pc) {
+  static WebOp path[128];
+  const Op *h = root;
+  u32 n = 0;
+  for (u32 depth = 0; ; depth++) {
+    const Op *next = nullptr;
+    for (const Op *o = h + 1; ; o++) {
+      WebOp &step = path[n++];
+      step = {*o, nullptr, 0};
+      Op &p = step.op;
+      p.aux = (u32)(uptr)o;
+      if (n == 128) { p.fn = OP_plain; break; }
+      if (o->fn <= OP_mulw || (o->fn >= OP_lb && o->fn <= OP_sd)) continue;
+      if (o->fn < OP_beq || o->fn > OP_end_far || o->fn == OP_jalr) break;
+      const bool branch = o->fn <= OP_bgeu;
+      u64 to = pc + (u64)(i64)o->imm;
+      if (branch && (u32)to != (u32)h->imm) continue;
+      const bool linked = branch || o->fn == OP_j || o->fn == OP_jal || o->fn == OP_end;
+      if (linked && o->link && web_header(o->link)) next = o->link;
+      else {
+        const u32 slot = jump_slot(o->fn == OP_jr ? (u32)h->imm : to);
+        const JEntry &j = E.jc[slot];
+        if (o->fn == OP_jr) to = j.pc;
+        if (j.pc != JC_INVALID && j.pc == to && web_header(j.op)) {
+          step.guard = next = j.op; step.slot = slot;
+        }
+      }
+      if (!next || (depth >= 16 && next != root)) {
+        next = nullptr;
+        if (branch) continue;
+        break;
+      }
+      pc = to;
+      p.fn += next == root ? 256 : 128;
+      break;
+    }
+    if (!next || next == root) break;
+    h = next;
+  }
+  return host_compile(path, n, web_slots, &S, &E.rt);
+}
+
+// A warm head remembers where it went last. That is the way a compiled path follows, so a wrong guess costs time, never correctness.
+static Op *web_last;
+static i32 web_budget;  // not E.budget: that one is part of the guest's clock
+static NOINLINE void web_try(Op *h, u64 pc) {
+  const u32 slot = web_compile(h, pc);
+  h->fn = slot ? OP_compiled : OP_plain;
+  if (slot) { h->aux = slot; web_slots++; web_compiled++; }
+}
+static NOINLINE bool web_count(Op *h, u64 pc) {
+  if (LIKELY(++h->aux < web_hot / 2)) return false;
+  web_last->imm = (i32)pc; web_last = h;
+  if (LIKELY(h->aux < web_hot)) return false;
+  web_try(h, pc); return true;
+}
+// Outside the interpreter loop, so the loop keeps the machine code that it has without a compiler.
+static NOINLINE const Op *web_enter(const Op *op, u64 pc, i32 budget) {
+  web_last->imm = (i32)pc; web_last = &leave_op;
+  do {
+    web_entered++;
+    const u64 r = ((WebBlock)(uptr)op->aux)(pc, budget);
+    op = (const Op *)(uptr)(u32)r; budget = (i32)(r >> 32); pc = S.pc;
+  } while (op->fn == OP_compiled);
+  web_budget = budget; return op;
+}
+#else
+constexpr u32 HEAD = 0;
+#endif
 
 static void cache_reset() {
   arena_n = 0; blocks_n = 1; mset(bhash, 0, sizeof bhash); mset(page_blocks, 0, sizeof page_blocks);
   for (u32 i = 0; i < ram_pages; i++) pflags[i] &= (u8)~SC_PAGE_CODE;
   for (auto &s : spaces) jc_clear(s);
+#if SC_JIT
+  jit_reset();
+#elif SC_WEB_JIT
+  web_slots = 0; web_last = &leave_op;
+#endif
   E.n_flush++;
 }
 // Drop every block of a page. Its first op becomes `stale`, so any pointer to it re-resolves.
 static NOINLINE void inval_page(u32 page) {
   for (u32 b = page_blocks[page]; b; b = blocks[b].next) {
+#if SC_JIT
+    if (blocks[b].ops->fn == OPC(native)) jit_drop(blocks[b].ops);
+#endif
     const_cast<Op *>(blocks[b].ops)->fn = stale_op.fn;
     u32 h = (blocks[b].pa_off >> 1) & (HASH_N - 1);
     if (bhash[h] == b) bhash[h] = 0;
@@ -212,12 +320,26 @@ static const Op *find_block(u64 pc) {
   u32 b = bhash[h];
   if (!b || blocks[b].pa_off != off) {
     if ((off & (PAGE - 1)) == PAGE - 2) { u16 lo; mcpy(&lo, ram + off, 2); if ((lo & 3) == 3) return decode_cross(pc, lo); }
-    if (arena_n + MAX_OPS + 2 > ARENA_OPS || blocks_n == MAX_BLOCKS) cache_reset();
+#if SC_JIT
+    if (jit.full) cache_reset();
+#endif
+    if (arena_n + MAX_OPS + 2 + HEAD > ARENA_OPS || blocks_n == MAX_BLOCKS) cache_reset();
     if (!(pflags[page] & SC_PAGE_CODE)) { pflags[page] |= SC_PAGE_CODE; if (pflags[page] & SC_PAGE_WMAP) { flush_wtlb(); pflags[page] &= (u8)~SC_PAGE_WMAP; } }
-    Op *o = arena + arena_n; arena_n += decode_block(off, o);
+    Op *o = arena + arena_n;
+#if SC_JIT || SC_WEB_JIT
+    if (HEAD) { *o = Op{}; o->fn = OPC(head); }
+#endif
+    const u32 count = HEAD + decode_block(off, o + HEAD);
+#if SC_WEB_JIT
+    for (u32 i = arena_n / GROUP_OPS; i <= (arena_n + count - 1) / GROUP_OPS; i++) last_block[i] = blocks_n;
+#endif
+    arena_n += count;
     b = blocks_n++; blocks[b] = {off, page_blocks[page], o}; page_blocks[page] = b; bhash[h] = b; E.n_blocks++;
   }
-  JEntry &j = E.jc[(pc >> 1) & (JC_N - 1)]; j.pc = pc; j.op = blocks[b].ops;
+  JEntry &j = E.jc[jump_slot(pc)]; j.pc = pc; j.op = blocks[b].ops;
+#if SC_JIT
+  j.code = j.op->fn == OPC(native) ? (const void *)j.op->link : (const void *)(jit.code + jit.stubs.goto_);
+#endif
   return blocks[b].ops;
 }
 
@@ -231,11 +353,19 @@ static NOINLINE const Op *resolve(u64 pc) {
   }
   S.pc = pc; return &leave_op;  // trap vector itself faults: hand control back to the host
 }
+#if SC_WEB_JIT
+static u32 page_of(const Op *o) {
+  u32 b = last_block[(o - arena) / GROUP_OPS];
+  while (blocks[b].ops > o) b--;
+  return blocks[b].pa_off / PAGE;
+}
+#else
 // Physical page of the block that holds `o`. Blocks lie in the arena in the order of their numbers.
 static u32 page_of(const Op *o) { u32 lo = 0, hi = blocks_n; while (hi - lo > 1) { const u32 m = (lo + hi) / 2; if (blocks[m].ops <= o) lo = m; else hi = m; } return blocks[lo].pa_off / PAGE; }
+#endif
 // Taken branch without a link yet. Link only inside one page, virtual and physical: such a link stays right when the mapping changes.
 static NOINLINE const Op *link_to(const Op *from, u64 pc) {
-  u64 flushes = E.n_flush; const JEntry &j = E.jc[(pc >> 1) & (JC_N - 1)];
+  u64 flushes = E.n_flush; const JEntry &j = E.jc[jump_slot(pc)];
   const Op *t = j.op;
   if (j.pc != pc) t = resolve(pc); else S.pc = pc;
   if (S.pc == pc && ((pc - (u64)(i64)from->imm) >> 12) == (pc >> 12) && flushes == E.n_flush && from >= arena && from < arena + ARENA_OPS && t >= arena && t < arena + ARENA_OPS && page_of(from) == page_of(t))
