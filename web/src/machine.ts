@@ -8,7 +8,7 @@ import { encodePng } from './png.ts';
 import { SnapshotManager, type SnapshotImage } from './snapshot.ts';
 import { zstdDecoder } from './zstd.ts';
 
-export interface Manifest { version: 1; core: string; coreTail: string; zstd: string; kernel: { file: string; size: number }; initramfs: { file: string; size: number }; root?: string; data?: string }
+export interface Manifest { version: 1; core: string; coreTail: string; zstd: string; kernel: { file: string; size: number }; initramfs: { file: string; size: number }; root?: string; data?: string; prefetchRoot?: boolean }
 /** How the machine reaches its files. HTTP in browsers, the filesystem in Node. */
 export interface Assets { bytes(name: string): Promise<Uint8Array<ArrayBuffer>>; range(name: string, start: number, end: number): Promise<Uint8Array>; cache?(name: string, size: number): Promise<ChunkCache | undefined>; log?(name: string): Promise<BlockLog | undefined> }
 export interface BootOptions {
@@ -51,14 +51,19 @@ export class Machine {
   /** Downloads, checks and compiles everything that `boot` needs with these options, and starts nothing. The start then has no download in it. */
   async prepare(o: BootOptions = {}): Promise<void> {
     if (this.state === 'running' || this.booting) throw new SandboxError('busy', 'already running');
-    const files = this.load(o); this.loaded = { key: needs(o), files }; try { await Promise.all((await files).images.map((i) => i.prefetch())); } catch (e) { this.loaded = undefined; throw e; }
+    const files = this.load(o, true); this.loaded = { key: needs(o), files }; try { await Promise.all((await files).images.map((i) => i.prefetch())); } catch (e) { this.loaded = undefined; throw e; }
   }
-  private async load(o: BootOptions): Promise<Loaded> {
+  private async load(o: BootOptions, preparing = false): Promise<Loaded> {
     const im = o.from, m = JSON.parse(new TextDecoder().decode(await this.assets.bytes('manifest.json'))) as Manifest, images: ChunkedImage[] = [];
     const [core, zstd, kernel, initramfs] = await Promise.all([this.assets.bytes(o.dispatch === 'tail' ? m.coreTail : m.core).then((b) => WebAssembly.compile(b)), this.assets.bytes(m.zstd).then((b) => WebAssembly.compile(b)), im ? null : this.assets.bytes(m.kernel.file), im ? null : this.assets.bytes(m.initramfs.file)]), unzip = zstdDecoder(zstd);
     if ((im?.mode ?? o.mode) === 'desktop') {
       if (!m.root || !m.data) throw new SandboxError('unsupported', 'this build has no desktop image');
-      for (const name of [m.root, m.data]) { const index = JSON.parse(new TextDecoder().decode(await this.assets.bytes(name))) as ImageIndex, base = new ChunkedImage(index, (a, b) => this.assets.range(index.file, a, b), unzip, await this.assets.cache?.(index.file, index.chunks.reduce((n, c) => n + c[0], 0))); images.push(base); void base.prefetch(); }
+      for (const name of [m.root, m.data]) {
+        const index = JSON.parse(new TextDecoder().decode(await this.assets.bytes(name))) as ImageIndex;
+        if (preparing && m.prefetchRoot && name === m.root) index.hot = index.chunks.map((_, i) => i);
+        const base = new ChunkedImage(index, (a, b) => this.assets.range(index.file, a, b), unzip, await this.assets.cache?.(index.file, index.chunks.reduce((n, c) => n + c[0], 0)));
+        images.push(base); void base.prefetch();
+      }
     }
     return { m, core, unzip, kernel, initramfs, images };
   }

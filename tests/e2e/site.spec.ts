@@ -54,8 +54,8 @@ test('a visitor can type into the machine, and leave it', async ({ page }) => {
   const b = (await page.locator('#machine canvas').boundingBox())!; expect(Math.abs(b.width / b.height - 1.5)).toBeLessThan(0.02); await page.mouse.click(b.x + b.width * (300 / 960), b.y + b.height * (100 / 640)); await expect.poll(() => page.evaluate(async () => (await window.scuba!.windows()).find((w) => w.focused)?.title)).toMatch(/Xfe/);
   await page.keyboard.press('Control+Alt+KeyQ'); await expect(page.locator('#done')).toBeHidden(); await expect(page.locator('#use')).toBeFocused();
 });
-/** The print of the screen while the computer does not run: how many white and how many Flame dots there are in it. */
-const dots = (page: Page, q: string) => page.evaluate((s) => { const n = { white: 0, flame: 0 }; for (const c of document.querySelectorAll<HTMLCanvasElement>(`${s} .dots`)) if (!c.hidden) for (const v of new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)) { if (v === 0xffffffff) n.white++; else if (v === 0xff3978ff) n.flame++; } return n; }, q);
+/** The screen print uses warm white (#EFEBDD) and Flame (#FF7839), stored as ABGR words. */
+const dots = (page: Page, q: string) => page.evaluate((s) => { const n = { white: 0, flame: 0 }; for (const c of document.querySelectorAll<HTMLCanvasElement>(`${s} .dots`)) if (!c.hidden) for (const v of new Uint32Array(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data.buffer)) { if (v === 0xffddebef) n.white++; else if (v === 0xff3978ff) n.flame++; } return n; }, q);
 test('the screen is a print until the computer runs, and again when it has stopped', async ({ page }) => {
   await page.goto('/'); await expect.poll(async () => { const d = await dots(page, '#scene'); return d.white > 1000 && d.flame > 100; }, { intervals: [100] }).toBe(true); expect(await page.evaluate(() => { const i = document.querySelector<HTMLImageElement>('#machine > img')!, c = document.querySelector('.dots')!; return [getComputedStyle(i).opacity, i.alt.length > 40, getComputedStyle(c).pointerEvents, c.getAttribute('aria-hidden')]; })).toEqual(['0', true, 'none', 'true']);  // the picture is under its print, and a screen reader still finds it
   await live(page); await expect.poll(async () => (await dots(page, '#scene')).white, { timeout: 15_000 }).toBe(0); expect((await dots(page, '#scene')).flame).toBeGreaterThan(100);  // the lower side of the computer keeps its dots
@@ -87,11 +87,25 @@ test('the deleted screen runs down and leaves the true one, and its lines gather
   expect(await page.evaluate(() => { const s = getComputedStyle(document.querySelector('.melt')!); return [s.pointerEvents, document.querySelector('.melt')!.getAttribute('aria-hidden')]; })).toEqual(['none', 'true']);
 });
 test('lines hide the screen before the machine changes it, also while they still fall', async ({ page }) => {
-  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); type Wait = { goOn?: (() => void) | undefined };
+  await page.goto('/'); await live(page); test.skip(!(await drawsLines(page)), 'no WebGL 2 here'); await to(page, '#undo'); type Wait = { goOn?: (() => void) | undefined; beforeRestore?: string };
   await page.evaluate(() => { const vm = window.scuba!, restore = vm.restore.bind(vm), w = window as Wait; vm.restore = async (id) => { await new Promise<void>((r) => { w.goOn = r; }); w.goOn = undefined; return restore(id); }; });
   for (const wait of [0, 300, 1300, 2600]) {  // the print has not begun, it is whole, its lines fall, only the short ones are left
-    await page.evaluate((ms) => { new MutationObserver((_, o) => { if (document.querySelector('#now')!.hasAttribute('data-gone')) { o.disconnect(); setTimeout(() => document.querySelector<HTMLButtonElement>('#back')!.click(), ms); } }).observe(document.querySelector('#now')!, { attributes: true }); }, wait);
-    await page.locator('#wreck').click(HERE); await page.waitForFunction(() => !!(window as Wait).goOn, null, { timeout: 45_000 }); expect((await melt(page)).covers, `after ${wait} ms`).toBeGreaterThan(0.9); await expect(page.locator('#result')).toContainText('The guest’s /etc directory is gone');
+    await page.evaluate((ms) => {
+      const now = document.querySelector('#now')!;
+      new MutationObserver((_, o) => {
+        if (!now.hasAttribute('data-gone')) return;
+        o.disconnect();
+        setTimeout(() => {
+          (window as Wait).beforeRestore = document.querySelector('#result')!.textContent!;
+          document.querySelector<HTMLButtonElement>('#back')!.click();
+        }, ms);
+      }).observe(now, { attributes: true });
+    }, wait);
+    await page.locator('#wreck').click(HERE); await page.waitForFunction(() => !!(window as Wait).goOn, null, { timeout: 45_000 });
+    expect((await melt(page)).covers, `after ${wait} ms`).toBeGreaterThan(0.9);
+    expect(await page.evaluate(() => (window as Wait).beforeRestore)).toContain('The guest’s /etc directory is gone');
+    await expect(page.locator('#now')).toHaveAttribute('data-gone', '');
+    await expect(page.locator('#result')).toHaveText('Restoring guest memory and disk.');
     await page.evaluate(() => (window as Wait).goOn!()); await expect(page.locator('#result')).toContainText('Back in'); await expect.poll(async () => (await melt(page)).there, { timeout: 10_000 }).toBe(false);
   }
 });

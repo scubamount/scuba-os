@@ -15,6 +15,9 @@ const text = (f: string) => readFileSync(f, 'utf8'), json = <T>(f: string) => JS
 const esc = (t: string) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 rmSync(out, { recursive: true, force: true }); mkdirSync(`${out}computer`, { recursive: true });
 cpSync(`${dist}app`, `${out}app`, { recursive: true }); cpSync(`${dist}images`, `${out}images`, { recursive: true });
+// Opening the file manager, editor and terminal reads the entire root disk, not just the boot chunks.
+const manifest = `${out}images/manifest.json`;
+writeFileSync(manifest, JSON.stringify({ ...json<object>(manifest), prefetchRoot: true }, null, 1));
 cpSync(`${site}assets`, `${out}assets`, { recursive: true, filter: (path) => !/\/(crew|lost)\.png$/.test(path) });
 const put = (dir: string, name: string, ext: string, b: Uint8Array | string) => { const f = `${dir}/${name}-${createHash('sha256').update(b).digest('hex').slice(0, 12)}.${ext}`; writeFileSync(out + f, b); return f; };
 
