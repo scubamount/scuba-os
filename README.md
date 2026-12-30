@@ -146,7 +146,7 @@ The page emulates a 64-bit RISC-V computer in WebAssembly. The processor, the me
 
 ### Native arm64 builds
 
-With [Blood](emulator/blood) 0.0.23 on `PATH`, `npm run build:native` also builds a compiler for frequently executed RISC-V blocks. Run `native/target/release/scuba run 'uname -m'`. Compare with `scuba run --no-jit 'uname -m'` or set `SCUBA_JIT=0`. The executable needs no Blood tools to run.
+With [Blood](emulator/blood) 0.0.28 on `PATH`, `npm run build:native` also builds a compiler for frequently executed RISC-V blocks. Run `native/target/release/scuba run 'uname -m'`. Compare with `scuba run --no-jit 'uname -m'` or set `SCUBA_JIT=0`. The executable needs no Blood tools to run.
 
 Blood writes arm64 code. The interpreter, memory checks and devices stay in C++. The host stays in Rust. Other CPU architectures use the interpreter. [How to compare the two paths](docs/adr/009-block-compiler.md).
 

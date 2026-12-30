@@ -1,6 +1,6 @@
 Package {
     name: "spike"
-    toolchain: "0.0.23"
+    toolchain: "0.0.28"
     entry: "spike"
     ffi: Ffi { symbols: ["spike_run"] }
 }
